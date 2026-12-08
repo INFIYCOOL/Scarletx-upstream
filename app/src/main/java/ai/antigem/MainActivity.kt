@@ -17,6 +17,7 @@ import androidx.compose.animation.togetherWith
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.zIndex
 import androidx.compose.ui.graphics.toArgb
 import androidx.lifecycle.lifecycleScope
 import kotlinx.coroutines.launch
@@ -561,6 +562,14 @@ class MainActivity : ComponentActivity() {
                             ai.antigem.ui.components.LocalCoveredForTalkBack provides (showPageOverview && talkBackOn)
                         ) {
                             Box(modifier = Modifier.fillMaxSize()) {
+                                // An agent opened a page (browser MCP): the browser comes to the front on that tab
+                                val showBrowserRequest = ai.antigem.ui.browser.BrowserSessionManager.instance.showBrowserRequest
+                                LaunchedEffect(showBrowserRequest) {
+                                    if (showBrowserRequest > 0 && currentViewMode != AppViewMode.BROWSER) {
+                                        previousViewMode = currentViewMode
+                                        currentViewMode = AppViewMode.BROWSER
+                                    }
+                                }
                                 // Persistent Chat Screen (Never destroyed on toggle)
                                 Box(
                                     modifier = Modifier
@@ -668,11 +677,16 @@ class MainActivity : ComponentActivity() {
                                 }
 
                                 // Persistent Web Preview Browser Screen (Retains open tabs, WebViews, state & navigation)
+                                // While an agent works on a tab this screen keeps drawing under the one on top (zIndex
+                                // below, alpha 1): a WebView that isn't drawn gets no frames, and a page that never gets
+                                // frames never finishes loading its own overlays (Flow stays behind its loading page).
+                                val agentDriving = ai.antigem.ui.browser.BrowserSessionManager.instance.agentWorking
                                 Box(
                                     modifier = Modifier
                                         .fillMaxSize()
+                                        .zIndex(if (currentViewMode != AppViewMode.BROWSER && agentDriving) -1f else 0f)
                                         .graphicsLayer {
-                                            val isVisible = currentViewMode == AppViewMode.BROWSER
+                                            val isVisible = currentViewMode == AppViewMode.BROWSER || agentDriving
                                             alpha = if (isVisible) 1f else 0f
                                             translationX = if (isVisible) 0f else 20000f
                                         }

@@ -588,6 +588,9 @@ object BrowserMcp {
                 }
             }
         }
+        // The user follows the agent into the page it opened, and the page gets frames from the start: a page loaded
+        // while another screen is on top never runs its loading animations (Flow's overlay stays over everything).
+        withContext(Dispatchers.Main) { manager.requestShowBrowser(tab.id) }
         val opening = when (url.lowercase()) {
             "back" -> "Going back"; "forward" -> "Going forward"; "reload" -> "Reloading"
             else -> "Opening ${runCatching { android.net.Uri.parse(BrowserSessionManager.formatUrl(url)).host?.removePrefix("www.") }.getOrNull() ?: clip(url, 24)}"

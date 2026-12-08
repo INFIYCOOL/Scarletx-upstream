@@ -286,6 +286,36 @@ class BrowserSessionManager private constructor() {
     /** Asks before a page opens another app (item 36). */
     private val confirmScope = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + kotlinx.coroutines.Dispatchers.Main)
 
+    /** A page video playing fullscreen: the view laid over the Activity, and the page's own end-of-fullscreen callback. */
+    private var fullscreenView: View? = null
+    private var fullscreenCallback: WebChromeClient.CustomViewCallback? = null
+    private var fullscreenActivity: Activity? = null
+
+    /** True while a page video fills the screen. The Back button leaves it first (see [exitFullscreen]). */
+    var isFullscreen by mutableStateOf(false)
+        private set
+
+    /** Android permission requests started here, answered by MainActivity's onRequestPermissionsResult. */
+    private val permissionResults = ConcurrentHashMap<Int, (Boolean) -> Unit>()
+    private var nextPermissionRequest = 4200
+
+    /**
+     * Bumped when an agent opens a page: MainActivity shows the browser on [activeTabId]. A page only renders while
+     * its WebView is drawn, and a page that never gets frames (an agent working with the chat on screen) never finishes
+     * its own loading animations: Flow's loading overlay, for one, stays over the page for good.
+     */
+    var showBrowserRequest by mutableStateOf(0)
+        private set
+
+    fun requestShowBrowser(tabId: String) {
+        activeTabId = tabId
+        showBrowserRequest++
+    }
+
+    /** True while an agent (browser MCP or a plugin) is working on any tab. */
+    val agentWorking: Boolean
+        get() = tabs.any { it.aiBusy || BrowserAgentLock.isAgentActive(it) }
+
     companion object {
         private const val TAG = "BrowserSessionManager"
         val instance: BrowserSessionManager by lazy { BrowserSessionManager() }
