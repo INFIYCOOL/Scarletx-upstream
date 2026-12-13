@@ -1275,6 +1275,9 @@ private fun MainSettingsMenu(
     val codexOn = ai.antigem.domain.model.AgentKind.CODEX in enabledAgents
     val localOn = ai.antigem.domain.model.AgentKind.LOCAL in enabledAgents
     val codexState = codex?.state?.collectAsState()?.value
+    val codexAccount = codex?.account?.collectAsState()?.value
+    val codexHasCustomModels = codex?.providers?.collectAsState()?.value?.any { it.models.isNotEmpty() } == true
+    val codexApiReady = codexState?.isReadyViaApi(codexAccount, codexHasCustomModels) == true
     val dshOn = ai.antigem.domain.model.AgentKind.DSH in enabledAgents
     val dshState = dsh?.state?.collectAsState()?.value
     val c = ai.antigem.theme.AppColors
@@ -1334,14 +1337,17 @@ private fun MainSettingsMenu(
     if (claude != null && claudeOn) {
         val status by claude.account.status.collectAsState()
         val state by claude.account.state.collectAsState()
+        val providers by claude.backend.providers.collectAsState()
+        val apiReady = state.needsSignIn && providers.any { it.models.isNotEmpty() }
         LaunchedEffect(Unit) { if (status == null) claude.account.refreshStatus() }
-        claudeValue = when (state) {
-            ai.antigem.data.agent.claude.ClaudeStatus.READY ->
+        claudeValue = when {
+            apiReady -> L.common.apiConfigured
+            state == ai.antigem.data.agent.claude.ClaudeStatus.READY ->
                 status?.auth?.subscriptionType?.let { ai.antigem.ui.agents.claudePlanLabel(it) } ?: L.common.signedIn
-            ai.antigem.data.agent.claude.ClaudeStatus.SIGNED_OUT -> L.settings.dialog.signedOut
+            state == ai.antigem.data.agent.claude.ClaudeStatus.SIGNED_OUT -> L.settings.dialog.signedOut
             else -> state.label
         }
-        claudeColor = state.dotColor
+        claudeColor = if (apiReady) QuotaGreen else state.dotColor
     }
 
     // Pets row: the chosen pet's name, or Off
@@ -1400,8 +1406,9 @@ private fun MainSettingsMenu(
                 if (claude != null && claudeOn) agentRow(SettingsSection.CLAUDE, AgentKind.CLAUDE, claudeValue, claudeColor) else null,
                 if (openCode != null && openCodeOn) agentRow(SettingsSection.OPENCODE, AgentKind.OPENCODE, openCodeState?.label,
                     if (openCodeState == ai.antigem.data.agent.opencode.OpenCodeState.READY) QuotaGreen else c.warning) else null,
-                if (codex != null && codexOn) agentRow(SettingsSection.CODEX, AgentKind.CODEX, codexState?.label,
-                    if (codexState == ai.antigem.data.agent.codex.CodexState.READY) QuotaGreen else c.warning) else null,
+                if (codex != null && codexOn) agentRow(SettingsSection.CODEX, AgentKind.CODEX,
+                    if (codexApiReady) L.common.apiConfigured else codexState?.label,
+                    if (codexApiReady || codexState == ai.antigem.data.agent.codex.CodexState.READY) QuotaGreen else c.warning) else null,
                 if (dsh != null && dshOn) agentRow(SettingsSection.DSH, AgentKind.DSH, dshState?.label,
                     if (dshState == ai.antigem.data.agent.dsh.DshState.READY) QuotaGreen else c.warning) else null,
                 if (localOn) row(SettingsSection.LOCAL, Icons.Outlined.Memory, ai.antigem.ui.components.LocalAccent) else null,

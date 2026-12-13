@@ -62,10 +62,19 @@ enum class CodexState(private val labelText: () -> String) {
 
     /** Sending a message cannot work in this state. */
     val isBlocking get() = this == NOT_INSTALLED || this == DISABLED || this == OUTDATED || this == OFFLINE || this == SIGNED_OUT
+
+    internal fun withCustomModels(hasCustomModels: Boolean): CodexState =
+        if (this == SIGNED_OUT && hasCustomModels) READY else this
+
+    /** A saved API route can replace sign-in, but cannot fix an unavailable CLI or server. */
+    internal fun isReadyViaApi(account: CodexAccount?, hasCustomModels: Boolean): Boolean =
+        withCustomModels(hasCustomModels) == READY && (account?.isApiKey ?: hasCustomModels)
 }
 
 /** The signed-in account (`account/read`). */
-data class CodexAccount(val type: String, val email: String?, val plan: String?)
+data class CodexAccount(val type: String, val email: String?, val plan: String?) {
+    val isApiKey: Boolean get() = type == "apiKey"
+}
 
 /** One usage-limit window (`account/rateLimits/read`): share used, its length and when it resets (epoch seconds). */
 data class CodexLimitWindow(val usedPercent: Double, val windowMinutes: Long?, val resetsAt: Long?)
@@ -137,6 +146,9 @@ class CodexChatBackend(
 
     @Volatile
     var teamSetup: TeamThreadSetup? = null
+    /** True when the caller explicitly picked a model/effort on the open chat (prevents async reload from overwriting it). */
+    @Volatile
+    private var controlsOverridden = false
 
     // ---- custom providers (OpenAI Responses-compatible APIs; their models are "@provider/model")
     private val _providers = MutableStateFlow<List<CodexProvider>>(emptyList())
@@ -146,11 +158,10 @@ class CodexChatBackend(
     val pendingProviderSwitch: StateFlow<CodexProviderSwitch?> = _pendingProviderSwitch.asStateFlow()
 
     /**
-     * [state] as a chat sees it: signed out of ChatGPT is no obstacle when custom providers have models (the chat
-     * screen lets you write; a ChatGPT model then answers with Codex's own sign-in error).
+     * [state] as a chat sees it: when custom providers have models, a chat can use one while signed out of ChatGPT.
      */
     val chatState: StateFlow<CodexState> = combine(_state, _providers) { st, ps ->
-        if (st == CodexState.SIGNED_OUT && ps.any { it.models.isNotEmpty() }) CodexState.READY else st
+        st.withCustomModels(ps.any { it.models.isNotEmpty() })
     }.stateIn(backendScope, SharingStarted.Eagerly, CodexState.CHECKING)
     private val _status = MutableStateFlow<CodexStatus?>(null)
     /** The bridge's last status answer (version, binary, error). */
@@ -840,6 +851,7 @@ class CodexChatBackend(
     }
 
     override fun selectConversation(id: String) {
+        controlsOverridden = false
         val conv = _conversations.value.find { it.id == id }
             ?: Conversation(id = id, title = L.agent.codexChatBackend.codexChat, sessionId = id, agent = AgentKind.CODEX)
         store.currentConversation.value = conv
@@ -851,6 +863,7 @@ class CodexChatBackend(
         charsLoaded.remove(id)
         _conversationError.value = null
         _isLoadingConversation.value = true
+        _isStreaming.value = conv.isRunning
         _pendingApprovals.value = emptyList()
         _queuedMessages.value = emptyList()
         _notice.value = null
@@ -936,7 +949,7 @@ class CodexChatBackend(
         }
         ai.antigem.ui.chat.ChatPerf.mark("history applied", "turns=${turns.size} pages=$pages merge=$merge", id)
         meta?.let { transcript.applyMeta(it) }
-        if (restoreChoices) {
+        if (restoreChoices && !controlsOverridden) {
             // the picker shows what the chat last ran on: its newest turn's model and effort (the thread's own setting
             // can differ, e.g. changed elsewhere without a message)
             val last = turns.firstNotNullOfOrNull { t -> t.str("id")?.let { meta?.get(it) }?.takeIf { it.model != null } }
@@ -1268,6 +1281,15 @@ class CodexChatBackend(
         applyModel(modelId)
     }
 
+    /** Headless model switch (Teams): applies [modelId] directly without prompting a provider-switch dialog. */
+    fun selectModelDirect(modelId: String) {
+        controlsOverridden = true
+        applyModel(modelId)
+    }
+
+    /** The model Codex uses when no explicit model is chosen. */
+    fun resolvedDefaultModel(): String = prefs.model.value.ifBlank { _availableModels.value.firstOrNull()?.id.orEmpty() }
+
     private fun applyModel(modelId: String) {
         val previous = _selectedModelId.value
         _selectedModelId.value = modelId
@@ -1309,6 +1331,7 @@ class CodexChatBackend(
         client.rpc("thread/settings/update", buildJsonObject { put("threadId", threadId); put("model", modelId) }).map { }
 
     fun selectEffort(effort: String) {
+        controlsOverridden = true
         _effort.value = effort
         if (rememberChoices) prefs.setEffort(effort)
     }

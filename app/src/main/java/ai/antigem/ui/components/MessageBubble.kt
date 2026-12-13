@@ -1004,14 +1004,18 @@ fun TokenUsageTelemetryPill(
     val isDark = colors.surface.luminance() < 0.5f
     val metadataColor = AppColors.textSecondary
     val valueColor = lerp(colors.onSurface, metadataColor, 0.55f)
+    val inputColor = lerp(valueColor, AppColors.info, 0.48f)
+    val outputColor = lerp(valueColor, AppColors.success, 0.48f)
+    val cacheColor = lerp(valueColor, AppColors.warning, 0.55f)
+    val costColor = lerp(valueColor, AppColors.accentTeal, 0.50f)
+    val modelColor = lerp(valueColor, AppColors.accentAlt, 0.48f)
     // tap: the reply's full usage and model (the raw payload, when there is one, opens from there)
     var showDetails by remember { mutableStateOf(false) }
     val showCost by ai.antigem.data.preferences.ReplyCostSetting.show.collectAsState()
 
     Surface(
         shape = RoundedCornerShape(6.dp),
-        color = colors.surfaceVariant.copy(alpha = if (isDark) 0.45f else 0.7f),
-        border = BorderStroke(0.5.dp, colors.onSurface.copy(alpha = if (isDark) 0.12f else 0.18f)),
+        color = colors.surfaceVariant.copy(alpha = if (isDark) 0.35f else 0.55f),
         modifier = Modifier
             .clip(RoundedCornerShape(6.dp))
             .clickable(onClickLabel = L.common.details, role = Role.Button) { showDetails = true }
@@ -1036,14 +1040,14 @@ fun TokenUsageTelemetryPill(
             TokenUsageMetric(
                 value = formatCompactTokens(usage.promptTokens),
                 icon = Icons.Outlined.ArrowDownward,
-                iconTint = lerp(metadataColor, AppColors.info, 0.22f),
-                color = valueColor
+                iconTint = lerp(metadataColor, AppColors.info, 0.75f),
+                color = inputColor
             )
             TokenUsageMetric(
                 value = formatCompactTokens(usage.outputTokens),
                 icon = Icons.Outlined.ArrowUpward,
-                iconTint = lerp(metadataColor, AppColors.success, 0.22f),
-                color = valueColor
+                iconTint = lerp(metadataColor, AppColors.success, 0.75f),
+                color = outputColor
             )
             if (usage.cachedTokens > 0) {
                 val cacheCount = remember(usage.cachedTokens) {
@@ -1052,8 +1056,8 @@ fun TokenUsageTelemetryPill(
                 TokenUsageMetric(
                     value = "$cacheCount ($cachePct%)",
                     icon = Icons.Outlined.Storage,
-                    iconTint = lerp(metadataColor, AppColors.warning, 0.22f),
-                    color = valueColor,
+                    iconTint = lerp(metadataColor, AppColors.warning, 0.80f),
+                    color = cacheColor,
                     fontWeight = FontWeight.Bold
                 )
             }
@@ -1074,7 +1078,7 @@ fun TokenUsageTelemetryPill(
                     fontSize = 10.5.sp,
                     fontFamily = FontFamily.Monospace,
                     fontWeight = FontWeight.Bold,
-                    color = valueColor,
+                    color = costColor,
                     maxLines = 1,
                     softWrap = false
                 )
@@ -1084,7 +1088,7 @@ fun TokenUsageTelemetryPill(
                     text = shortModelName(model),
                     fontSize = 10.5.sp,
                     fontFamily = FontFamily.Monospace,
-                    color = metadataColor,
+                    color = modelColor,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f, fill = false)

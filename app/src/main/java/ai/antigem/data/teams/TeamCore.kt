@@ -323,13 +323,31 @@ object TeamCore {
 
     fun cleanName(raw: String) = raw.trim().split(Regex("\\s+")).firstOrNull()?.filter { it.isLetterOrDigit() || it == '-' || it == '_' }.orEmpty().take(24)
 
-    /** Saves [m] (the persona reaches its chats on their next message: setups are compared by key). */
+    /** Saves [m] (model/persona changes reach live chats on their next turn; agent changes archive old-agent sessions cleanly). */
     fun updateMember(m: Member): Result<Unit> = runCatching {
-        // a changed agent or model: try again at once
-        member(m.id)?.let { old -> if (old.agent != m.agent || old.talk != m.talk || old.work != m.work) blocked.remove(m.id) }
+        val old = member(m.id)
         require(_members.value.none { it.id != m.id && it.name.equals(m.name, true) }) { "There is already a member called ${m.name}" }
+        val agentChanged = old != null && old.agent != m.agent
+        val modelChanged = old != null && (old.talk != m.talk || old.work != m.work)
+        if (agentChanged || modelChanged) blocked.remove(m.id)
         files.writeMember(m.copy(updatedAt = System.currentTimeMillis()))
+        if (agentChanged) {
+            val stale = db.sessions(m.id).filter { it.agent != m.agentKind }
+            stale.forEach { s ->
+                live.remove(s.id)?.let { runCatching { it.release() } }
+                db.putSession(s.copy(archived = true))
+                if (s.agent == AgentKind.OPENCODE) scope.launch { engine.removeOpenCodeAgent(s.id) }
+            }
+            val staleLinks = pendingLinks.entries.filter { it.value == m.id }.map { it.key }
+            if (staleLinks.isNotEmpty()) {
+                staleLinks.forEach { pendingLinks.remove(it) }
+                _pending.value = HashMap(pendingLinks)
+            }
+            askGlobalToolsOnce(m.agentKind)
+            refreshHidden()
+        }
         reload()
+        if (agentChanged || modelChanged) ai.antigem.data.teams.mail.Scheduler.kick()
     }
 
     fun readFile(memberId: String, name: String) = files.readMemberFile(memberId, name)
@@ -517,6 +535,7 @@ object TeamCore {
         if (!attached) return null
         val s = db.sessionByNative(nativeId) ?: return null
         val m = member(s.memberId) ?: return null
+        if (s.agent != m.agentKind) return null
         return setupFor(m, s.id, MemberHealth.check(vm, m))
     }
 
@@ -542,7 +561,8 @@ object TeamCore {
             key = Persona.hash(persona, m.access, h.model, h.effort.ifBlank { choice.effort }),
             sessionId = sessionId, persona = persona, token = token, access = m.access,
             folder = m.folder, model = h.model.ifBlank { choice.model }, effort = h.effort.ifBlank { choice.effort },
-            title = "◆ ${m.name}"
+            title = "◆ ${m.name}",
+            personaKey = Persona.hash(persona, m.access)
         )
     }
 
