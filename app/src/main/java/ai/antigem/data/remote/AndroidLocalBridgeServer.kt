@@ -182,18 +182,16 @@ class AndroidLocalBridgeServer private constructor() {
     }
 
     /**
-     * Keeps built-in local bridge MCP URLs across all harnesses pointing at [boundPort]
-     * so switching between release (8767) and debug (8768) builds does not break MCP connections.
+     * Keeps built-in local bridge MCP URLs across all harnesses pointing at [boundPort], so switching builds (or
+     * running the full app beside Lite) does not break MCP connections.
      */
+    /** Every loopback browser-MCP port an install of this app may have used: full app release/debug, Lite release/debug. */
+    private val KNOWN_MCP_PORTS = setOf(8767, 8768, 8777, 8778)
+
     private fun syncLocalBridgeMcpPorts(context: Context) {
-        val otherPort = when (boundPort) {
-            8767 -> 8768
-            8768 -> 8767
-            else -> return
-        }
-        val oldPrefix = "http://127.0.0.1:$otherPort/"
+        val otherPorts = KNOWN_MCP_PORTS - boundPort
+        if (otherPorts.isEmpty()) return
         val newPrefix = "http://127.0.0.1:$boundPort/"
-        val oldEscapedPrefix = "http:\\/\\/127.0.0.1:$otherPort\\/"
         val newEscapedPrefix = "http:\\/\\/127.0.0.1:$boundPort\\/"
 
         val targets = listOf(
@@ -209,15 +207,22 @@ class AndroidLocalBridgeServer private constructor() {
         for (file in targets) {
             if (!file.exists()) continue
             runCatching {
-                val raw = file.readText()
-                if (!raw.contains(oldPrefix) && !raw.contains(oldEscapedPrefix)) return@runCatching
-                val updated = raw
-                    .replace(oldPrefix, newPrefix)
-                    .replace(oldEscapedPrefix, newEscapedPrefix)
+                var updated = file.readText()
+                var changed = false
+                for (otherPort in otherPorts) {
+                    val oldPrefix = "http://127.0.0.1:$otherPort/"
+                    val oldEscapedPrefix = "http:\\/\\/127.0.0.1:$otherPort\\/"
+                    if (!updated.contains(oldPrefix) && !updated.contains(oldEscapedPrefix)) continue
+                    updated = updated
+                        .replace(oldPrefix, newPrefix)
+                        .replace(oldEscapedPrefix, newEscapedPrefix)
+                    changed = true
+                    Log.i(TAG, "Synced local bridge MCP port $otherPort -> $boundPort in ${file.name}")
+                }
+                if (!changed) return@runCatching
                 val tmp = File(file.parentFile, "${file.name}.tmp")
                 tmp.writeText(updated)
                 if (!tmp.renameTo(file)) file.writeText(updated)
-                Log.i(TAG, "Synced local bridge MCP port $otherPort -> $boundPort in ${file.name}")
             }
         }
     }

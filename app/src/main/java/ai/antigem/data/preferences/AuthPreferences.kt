@@ -243,8 +243,34 @@ class AuthPreferences(private val context: Context) {
         private const val LEGACY_HUB_URL = "http://127.0.0.1:1235"
         private const val LEGACY_BRIDGE_HTTP_URL = "http://127.0.0.1:1234"
 
-        fun migrateHubUrl(url: String): String = if (url.trimEnd('/') == LEGACY_HUB_URL) DEFAULT_HUB_URL else url
-        fun migrateBridgeUrl(url: String): String = if (url.trimEnd('/') == LEGACY_BRIDGE_HTTP_URL) DEFAULT_BRIDGE_HTTP_URL else url
+        /** Loopback ports a sibling build may have saved in this app's settings: full app release/debug, Lite release/debug. */
+        private val KNOWN_HUB_PORTS = setOf(1237, 1239, 1247, 1249)
+        private val KNOWN_BRIDGE_PORTS = setOf(1236, 1238, 1246, 1248)
+
+        /**
+         * A saved loopback URL is moved to this build's [port]: switching between a release and a debug build (they
+         * share one data folder) must not leave the app talking to the other one's server. A server-mode URL (any
+         * other host) is returned unchanged.
+         */
+        private fun migrateLoopbackPort(url: String, knownPorts: Set<Int>, port: Int): String {
+            val uri = runCatching { java.net.URI(url) }.getOrNull() ?: return url
+            val host = uri.host ?: return url
+            if (!isLoopbackHost(host)) return url
+            val saved = if (uri.port > 0) uri.port else if (uri.scheme == "https") 443 else 80
+            if (saved !in knownPorts || saved == port) return url
+            val hostPart = if (host.contains(":") && !host.startsWith("[")) "[$host]" else host
+            val path = (uri.rawPath ?: "").trimEnd('/')
+            val query = uri.rawQuery?.let { "?$it" } ?: ""
+            return "${uri.scheme}://$hostPart:$port$path$query"
+        }
+
+        fun migrateHubUrl(url: String): String =
+            if (url.trimEnd('/') == LEGACY_HUB_URL) DEFAULT_HUB_URL
+            else migrateLoopbackPort(url, KNOWN_HUB_PORTS, ai.antigem.BuildConfig.HUB_PORT)
+
+        fun migrateBridgeUrl(url: String): String =
+            if (url.trimEnd('/') == LEGACY_BRIDGE_HTTP_URL) DEFAULT_BRIDGE_HTTP_URL
+            else migrateLoopbackPort(url, KNOWN_BRIDGE_PORTS, ai.antigem.BuildConfig.BRIDGE_PORT)
 
         @Volatile
         private var storedHubUrl: String = DEFAULT_HUB_URL
