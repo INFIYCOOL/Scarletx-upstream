@@ -41,7 +41,7 @@ internal class ToolEnvironment private constructor(
         val configured = gradleProperties[key] ?: project.settings["gradle.properties · $key"]
         return configured == "/usr/bin/aapt2" && project.requirements.any {
             it.id.startsWith("platforms;android-") &&
-                (it.id.substringAfter("android-").substringBefore('.').toIntOrNull() ?: 0) >= 36
+                (it.id.substringAfter("android-").takeWhile(Char::isDigit).toIntOrNull() ?: 0) >= 36
         }
     }
 

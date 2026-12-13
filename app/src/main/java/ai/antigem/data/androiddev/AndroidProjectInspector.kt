@@ -49,6 +49,9 @@ internal object AndroidProjectInspector {
     private val toml = Regex("""(?m)^\s*([\w.-]+)\s*=\s*["']([\w.-]+)["']""")
     private val catalogReference = Regex("""libs\.versions\.([\w.]+?)\.get\(\)""")
     private val numeric = Regex("""[0-9]+(?:\.[0-9]+)*""")
+    private val sdkBlock = Regex("""(?:^|[\s;{])(?:android\.)?compileSdk\s*\{""")
+    private val release = Regex("""\s*version\s*=\s*release\s*\(\s*([0-9]+|libs\.versions\.[\w.]+\.get\(\))\s*\)\s*(?:\{([^{}]{0,1024})\}\s*)?;?\s*\}""")
+    private val level = Regex("""(minorApiLevel|sdkExtension)\s*=\s*(.+)""")
     private val gradleVersion = Regex("""/gradle-([0-9][0-9a-z.-]*)-(?:all|bin)\.zip(?:[?#].*)?$""")
     private val directAgp = Regex("""(?:com\.android\.tools\.build:gradle:|(?:com\.android\.(?:application|library)["']\s*\)?\s*version\s*["']))([0-9]+\.[0-9.]+(?:-[\w.]+)?)""")
     private val abi = Regex("""["'](arm64-v8a|armeabi-v7a|x86_64|x86|riscv64)["']""")
@@ -71,6 +74,35 @@ internal object AndroidProjectInspector {
         return quoted.matchEntire(literal)?.groupValues?.get(1)
             ?: numeric.matchEntire(literal)?.value
             ?: catalogReference.matchEntire(raw)?.groupValues?.get(1)?.let { versions[alias(it)] }
+    }
+
+    /** A dynamic minor API or extension cannot be satisfied by silently selecting the base platform. */
+    private fun platform(code: String, compile: String?, block: MatchResult?, versions: Map<String, String>): String? {
+        var minor = field(code, "compileSdkMinor")
+        var extension = field(code, "compileSdkExtension")
+        val api = if (block == null) {
+            value(compile, versions)?.removePrefix("android-") ?: return null
+        } else {
+            if (minor != null || extension != null || (compile != null && !compile.startsWith('{'))) return null
+            val spec = release.matchAt(code, block.range.last + 1) ?: return null
+            for (line in spec.groupValues[2].split(';', '\n', '\r')) {
+                if (line.isBlank()) continue
+                val part = level.matchEntire(line.trim()) ?: return null
+                when (part.groupValues[1]) {
+                    "minorApiLevel" -> if (minor == null) minor = part.groupValues[2] else return null
+                    "sdkExtension" -> if (extension == null) extension = part.groupValues[2] else return null
+                }
+            }
+            value(spec.groupValues[1], versions)?.toIntOrNull()?.toString() ?: return null
+        }
+        val base = if (minor == null) api else {
+            if (api.toIntOrNull() == null) return null
+            val n = value(minor, versions)?.toIntOrNull()?.takeIf { it >= 0 } ?: return null
+            "$api.$n"
+        }
+        if (extension == null) return "android-$base"
+        val ext = value(extension, versions)?.toIntOrNull()?.takeIf { it > 0 } ?: return null
+        return "android-$base-ext$ext"
     }
 
     suspend fun inspect(folder: String, read: suspend (String) -> String?): AndroidProject? {
@@ -155,27 +187,20 @@ internal object AndroidProjectInspector {
                 if (id == null) pending += "$module · $key" else requirements += ToolRequirement(module, id, inferred)
             }
             val compile = field(code, "compileSdk(?:Version)?")
-            val minor = field(code, "compileSdkMinor")
+            val block = sdkBlock.find(code)
+            val hasCompileSdk = compile != null || block != null
             val agp = directAgp.find(code)?.groupValues?.get(1) ?: declaredAgp
             if (agp != null) detail.putIfAbsent("AGP", agp)
-            if (compile != null) {
-                val api = value(compile, versions)?.removePrefix("android-")
-                val sub = value(minor, versions)
-                val version = when {
-                    api == null -> null
-                    minor == null -> "android-$api"
-                    sub?.toIntOrNull() != null -> "android-$api.$sub"
-                    else -> null
-                }
-                add("compileSdk", ToolGroup.PLATFORM, version)
+            if (hasCompileSdk) {
+                add("compileSdk", ToolGroup.PLATFORM, platform(code, compile, block, versions))
             } else if (Regex("""\bcompileSdk\b|\bcom\.android\.(application|library)\b""").containsMatchIn(code) &&
                 Regex("""\bandroid\s*\{""").containsMatchIn(code)) pending += "$module · compileSdk"
             val buildTools = field(code, "buildToolsVersion")
             if (buildTools != null) add("buildToolsVersion", ToolGroup.BUILD_TOOLS, value(buildTools, versions))
-            else if (compile != null && agp == "9.5.1") {
+            else if (hasCompileSdk && agp == "9.5.1") {
                 // A documented default, kept separate from explicit module requirements.
                 add("AGP 9.5.1", ToolGroup.BUILD_TOOLS, "36.0.0", inferred = true)
-            } else if (compile != null) pending += "$module · buildToolsVersion (AGP)"
+            } else if (hasCompileSdk) pending += "$module · buildToolsVersion (AGP)"
             val ndk = field(code, "ndkVersion")
             val path = field(code, "ndkPath")
             if (path != null) {

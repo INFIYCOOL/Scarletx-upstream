@@ -75,6 +75,47 @@ class AndroidProjectInspectorTest {
         assertFalse(snapshot.unresolved.any { it.contains("cmake") })
     }
 
+    @Test fun expandedReleaseSelectsTheExactMinorAndExtension() {
+        val snapshot = inspect(
+            "settings.gradle.kts" to """include(":phone", ":lib", ":old", ":simple")""",
+            "gradle/libs.versions.toml" to """[versions]
+                api = "37"
+                extension = "25"
+            """,
+            "phone/build.gradle.kts" to """
+                android {
+                    compileSdk {
+                        version = release(libs.versions.api.get()) {
+                            minorApiLevel = 2
+                            sdkExtension = libs.versions.extension.get()
+                        }
+                    }
+                    defaultConfig { targetSdk = 36 }
+                }
+            """,
+            "lib/build.gradle" to "android { compileSdk { version = release(36) { minorApiLevel = 1 } } }",
+            "old/build.gradle" to "android { compileSdkVersion 34; compileSdkExtension 8 }",
+            "simple/build.gradle" to "android { compileSdk { version = release(35) } }"
+        )
+        assertEquals(setOf("platforms;android-37.2-ext25", "platforms;android-36.1", "platforms;android-34-ext8",
+            "platforms;android-35"), snapshot.requested(emptySet()).keys)
+        assertTrue(snapshot.unresolved.none { it.endsWith(" · compileSdk") })
+    }
+
+    @Test fun dynamicReleaseOrExtensionCannotSelectABasePlatform() {
+        for (code in listOf(
+            "compileSdk { version = release(36) { minorApiLevel = getVersion() } }",
+            "compileSdk { version = release(36) { sdkExtension = rootProject.ext.level } }",
+            "compileSdk { version = release(api) }",
+            "compileSdk { version = release(36) { if (condition) minorApiLevel = 1 } }",
+            "compileSdk = 36; compileSdkExtension = level.get()"
+        )) {
+            val project = inspect("build.gradle.kts" to "android { $code }")
+            assertTrue(code, project.requirements.isEmpty())
+            assertTrue(code, ": · compileSdk" in project.unresolved)
+        }
+    }
+
     @Test fun projectsKeepIndependentRequirements() {
         for (version in listOf("27.1.12297006", "28.2.13676358", "27.1.12297006")) {
             val p = inspect("build.gradle" to "android { compileSdk 37; ndkVersion '$version' }")
