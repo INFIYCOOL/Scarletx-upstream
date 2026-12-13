@@ -265,7 +265,9 @@ sdcard_bind() {
     [ -n "$src" ] || return 0
     safe_target "$t"
     if ! is_mp "$t"; then
-        $MOUNT -o bind "$src" "$t" && [ "$SDCARD_RO" = 1 ] && $MOUNT -o remount,bind,ro "$t"
+        if $MOUNT -o bind "$src" "$t" && [ "$SDCARD_RO" = 1 ]; then
+            readonly_bind "$t"
+        fi
     fi
     return 0
 }
@@ -274,6 +276,66 @@ sdcard_source() {
     for s in /storage/emulated/0 /sdcard /data/media/0; do
         [ -d "$s" ] && { echo "$s"; return 0; }
     done
+}
+
+# Never leave a newly created read-only share writable if the remount fails.
+readonly_bind() {
+    $MOUNT -o remount,bind,ro "$1" && return 0
+    echo "cannot make $1 read-only, detaching it" >&2
+    $UMOUNT -l "$1" || die "cannot detach $1"
+}
+
+# Each entry is src|dst|ro or src|dst|rw. In Android's mksh an unescaped | in
+# a parameter expansion is pattern alternation. Parse once for mounts and backups.
+for_each_bind() (
+    [ -n "$BINDS" ] || return 0
+    bind_action=$1
+    old_ifs=$IFS; IFS=';'
+    set -f  # "Photos [2024]" is a literal folder name
+    set -- $BINDS
+    IFS=$old_ifs
+    for e in "$@"; do
+        case "$e" in *'|'*'|'*) ;; *) continue;; esac
+        bsrc=${e%%\|*}; brest=${e#*\|}
+        bdst=${brest%%\|*}; bmode=${brest#*\|}
+        case "$bmode" in ro|rw) ;; *) echo "skipping bind with invalid mode" >&2; continue;; esac
+        bsrc=${bsrc%/}; bdst=${bdst%/}
+        case "$bsrc" in /?*) ;; *) echo "skipping bind, not a folder path: $bsrc" >&2; continue;; esac
+        case "$bsrc" in *//*|*/..|*/../*|*/.|*/./*) echo "skipping non-normalized bind: $bsrc" >&2; continue;; esac
+        plain "$bdst" || { echo "skipping bind onto $bdst: unsupported characters" >&2; continue; }
+        case "$bdst" in /?*) ;; *) continue;; esac
+        case "$bdst" in *//*|*/..|*/../*|*/.|*/./*) continue;; esac
+        case "$bdst" in
+            /bin|/boot|/dev|/etc|/lib|/lib32|/lib64|/libx32|/proc|/run|/sbin|/sys|/usr|/var|/tmp|/home|/root|/mnt|/media|/opt|/srv|/sdcard|/storage|\
+            /bin/*|/boot/*|/dev/*|/etc/*|/lib/*|/lib32/*|/lib64/*|/libx32/*|/proc/*|/run/*|/sbin/*|/sys/*|/usr/*|/sdcard/*|/storage/*)
+                echo "skipping bind onto $bdst: a folder Ubuntu needs" >&2; continue;;
+        esac
+        "$bind_action" "$bsrc" "$bdst" "$bmode"
+    done
+    return 0
+)
+
+mount_shared_folder() {
+    bsrc=$1; bdst=$2; bmode=$3
+    [ -d "$bsrc" ] || { echo "skipping bind, missing: $bsrc" >&2; return 0; }
+    # a folder holding the rootfs would show the rootfs inside itself
+    case "$ROOT/" in "${bsrc%/}"/*) echo "skipping bind of $bsrc: the rootfs is inside it" >&2; return 0;; esac
+    # one bad folder (e.g. a symlink made in the home) skips that bind, not the whole start
+    if ! ( safe_target "$ROOT$bdst" ); then return 0; fi
+    if ! is_mp "$ROOT$bdst"; then
+        # recursive: a folder with mounts inside it (Android's /apex, a drive folder) comes with them. As a
+        # slave it receives the source's later mounts and never sends the chroot's out (global mode).
+        # Read-only covers the folder's own mount, not other mounts inside it.
+        if $MOUNT --rbind "$bsrc" "$ROOT$bdst" 2>/dev/null || $MOUNT -o rbind "$bsrc" "$ROOT$bdst"; then
+            $MOUNT --make-rslave "$ROOT$bdst" 2>/dev/null || $MOUNT -o rslave "$ROOT$bdst" 2>/dev/null
+            [ "$bmode" != ro ] || readonly_bind "$ROOT$bdst"
+        fi
+    fi
+}
+
+exclude_shared_folder() {
+    # Keep the empty mount point, even when the phone folder isn't currently accessible.
+    printf './%s/*\n' "${2#/}"
 }
 
 do_mounts() {
@@ -321,43 +383,7 @@ do_mounts() {
             sdcard_bind
         fi
     fi
-    # shared folders: "src|dst|ro;src|dst|rw" (the phone folder may have spaces; the path inside is plain)
-    if [ -n "$BINDS" ]; then
-        old_ifs=$IFS; IFS=';'
-        # no globbing: a folder named like "Photos [2024]" is a name, not a pattern
-        set -f
-        set -- $BINDS
-        set +f
-        IFS=$old_ifs
-        for e in "$@"; do
-            bsrc=${e%%|*}; brest=${e#*|}; bdst=${brest%%|*}; bmode=${brest#*|}
-            bsrc=${bsrc%/}; bdst=${bdst%/}
-            case "$bsrc" in /?*) ;; *) echo "skipping bind, not a folder path: $bsrc" >&2; continue;; esac
-            case "$bsrc" in */..|*/../*|*/.|*/./*) echo "skipping bind with . or ..: $bsrc" >&2; continue;; esac
-            plain "$bdst" || { echo "skipping bind onto $bdst: unsupported characters" >&2; continue; }
-            case "$bdst" in /?*) ;; *) continue;; esac
-            case "$bdst" in */..|*/../*|*/.|*/./*) continue;; esac
-            case "$bdst" in
-                /bin|/boot|/dev|/etc|/lib|/lib32|/lib64|/libx32|/proc|/run|/sbin|/sys|/usr|/var|/tmp|/home|/root|/mnt|/media|/opt|/srv|/sdcard|/storage|\
-                /bin/*|/boot/*|/dev/*|/etc/*|/lib/*|/lib32/*|/lib64/*|/libx32/*|/proc/*|/run/*|/sbin/*|/sys/*|/usr/*|/sdcard/*|/storage/*)
-                    echo "skipping bind onto $bdst: a folder Ubuntu needs" >&2; continue;;
-            esac
-            [ -e "$bsrc" ] || { echo "skipping bind, missing: $bsrc" >&2; continue; }
-            # a folder holding the rootfs would show the rootfs inside itself
-            case "$ROOT/" in "${bsrc%/}"/*) echo "skipping bind of $bsrc: the rootfs is inside it" >&2; continue;; esac
-            # one bad folder (e.g. a symlink made in the home) skips that bind, not the whole start
-            if ! ( safe_target "$ROOT$bdst" ); then continue; fi
-            if ! is_mp "$ROOT$bdst"; then
-                # recursive: a folder with mounts inside it (Android's /apex, a drive folder) comes with them. As a
-                # slave it receives the source's later mounts and never sends the chroot's out (global mode).
-                # Read-only covers the folder's own mount, not other mounts inside it.
-                if $MOUNT --rbind "$bsrc" "$ROOT$bdst" 2>/dev/null || $MOUNT -o rbind "$bsrc" "$ROOT$bdst"; then
-                    $MOUNT --make-rslave "$ROOT$bdst" 2>/dev/null || $MOUNT -o rslave "$ROOT$bdst" 2>/dev/null
-                    [ "$bmode" = ro ] && $MOUNT -o remount,bind,ro "$ROOT$bdst"
-                fi
-            fi
-        done
-    fi
+    for_each_bind mount_shared_folder || die "failed to set up shared folders"
     return 0
 }
 
@@ -921,14 +947,7 @@ backup_tar() {
         echo "./var/cache/apt/archives/*.deb"
         echo "./var/cache/apt/*.bin"
         # shared folders (their mount points stay, empty)
-        if [ -n "$BINDS" ]; then
-            old_ifs=$IFS; IFS=';'
-            set -f
-            set -- $BINDS
-            set +f
-            IFS=$old_ifs
-            for e in "$@"; do bt=${e#*|}; bt=${bt%%|*}; bt=${bt%/}; plain "$bt" && [ -n "$bt" ] && echo ".$bt/*"; done
-        fi
+        for_each_bind exclude_shared_folder
         if [ "$CLEAN" = 1 ]; then
             echo "./.antigem"
             echo "./home/*"

@@ -206,7 +206,7 @@ object ChrootManager {
     /** A phone folder to share: absolute, any name (spaces too) but none of the separators of chroot.conf. */
     fun isBindSource(path: String): Boolean {
         val p = path.trimEnd('/')
-        return p.startsWith("/") && p.length in 2..400 && p.none { it == '|' || it == ';' || it.code < 32 } &&
+        return p.startsWith("/") && "//" !in p && p.length in 2..400 && p.none { it == '|' || it == ';' || it.code < 32 } &&
             p.split('/').none { it == ".." || it == "." }
     }
 

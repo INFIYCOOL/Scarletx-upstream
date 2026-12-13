@@ -2,7 +2,7 @@
 
 Stand 13.12.2026. **AntiGem hat bereits eine IDE.** Der sinnvollste Einstieg für die spätere Portierung ist der vorhandene Editor mit Projektbaum, Git und Run-Menü. Den größten Zusatznutzen versprechen die Projektanalyse, Sprachdienste, Debugger und Layoutwerkzeuge aus dem ersten Projekt.
 
-**Auftrag für diese Etappe** ist die Dokumentation. Es gibt bisher keine Implementierung der Vorschläge, keinen Build und keine Änderung an der laufenden App. Änderungen an AntiGem ausschließlich auf `standalone-dev`, bei offenen Entscheidungen vor der Umsetzung nachfragen. Die beiden Nachbar-Repositories dienen als Quellen.
+**Entwicklungsstand.** Die Analyse beschreibt die Ausgangsbasis. Die Umsetzung ist freigegeben. Die [Freigabe-Korrektur und ihre Tests](antigem-chroot-mounts.md) liegen im Quellcode vor, die laufende App bleibt unverändert. Wine folgt erst nach den aktuellen Arbeiten. Änderungen an AntiGem ausschließlich auf `standalone-dev`, bei offenen Entscheidungen vor der Umsetzung nachfragen. Die beiden Nachbar-Repositories dienen als Quellen.
 
 | Arbeitskopie | Untersuchte Basis | Rolle |
 | --- | --- | --- |

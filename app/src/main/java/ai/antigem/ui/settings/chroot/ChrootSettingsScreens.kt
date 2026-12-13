@@ -487,7 +487,24 @@ fun ChrootManageScreen(
             ChrootSection(L.settings.chrootSettingsScreens.mounts, L.settings.chrootSettingsScreens.whatIsMountedInsideItRight((s?.let { if (it.holderPid != null) L.settings.chrootSettingsScreens.inItsPrivateNamespace else if (it.mounts.isNotEmpty()) L.settings.chrootSettingsScreens.inAndroidsNamespace else "" } ?: "")),
                 Icons.Outlined.ViewList, AppColors.accentIndigo, cardBg, cardBorder) {
                 val mounts = s?.mounts.orEmpty()
-                if (mounts.isEmpty()) Text(L.settings.chrootSettingsScreens.nothingIsMounted, fontSize = 12.5.sp, color = AppColors.textSecondary)
+                if (s != null && s.error == null) {
+                    s.config.binds.forEach { bind ->
+                        val actual = s.mountFor(bind)
+                        val expected = if (bind.readOnly) "ro" else "rw"
+                        val statusText = when {
+                            !s.running -> L.settings.chrootSettingsScreens.shareStopped
+                            actual == null -> L.settings.chrootSettingsScreens.shareMissing
+                            else -> L.settings.chrootSettingsScreens.shareMounted(if (actual.readOnly) "ro" else "rw")
+                        }
+                        Column(Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
+                            Text("${bind.source} → ${bind.target} ($expected)", fontSize = 12.sp,
+                                fontFamily = FontFamily.Monospace, color = AppColors.onBackground)
+                            Text(statusText, fontSize = 12.sp, color =
+                                if (s.running && actual?.readOnly != bind.readOnly) AppColors.warning else AppColors.textSecondary)
+                        }
+                    }
+                    if (mounts.isEmpty()) Text(L.settings.chrootSettingsScreens.nothingIsMounted, fontSize = 12.5.sp, color = AppColors.textSecondary)
+                }
                 mounts.forEach { m ->
                     Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                         Column(Modifier.weight(1f)) {
