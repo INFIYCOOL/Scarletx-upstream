@@ -10,6 +10,8 @@
 .DS_Store
 /build
 /captures
+# Private screenshots shared during development
+/Screenshots/
 .externalNativeBuild
 .cxx
 local.properties
