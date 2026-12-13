@@ -3,7 +3,10 @@ package ai.antigem.data.daemon
 import android.util.Log
 import ai.antigem.data.preferences.AuthPreferences
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.withContext
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.SerialName
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
@@ -71,6 +74,7 @@ data class GitCommitDetails(
     val changedFiles: List<GitCommitFileChange> = emptyList()
 )
 
+@Serializable
 data class GitPushInfo(
     val branch: String,
     val remote: String,
@@ -78,8 +82,12 @@ data class GitPushInfo(
     val ssh: Boolean,
     val agentSocket: Boolean,
     val sshConfig: Boolean,
-    val customSsh: Boolean,
-    val review: String
+    @SerialName("customSSH") val customSsh: Boolean,
+    val review: String,
+    val targetBranch: String? = null,
+    val agentLink: String = "",
+    val linkPresent: Boolean = false,
+    val linkActive: Boolean = false
 )
 
 data class GitConfig(
@@ -198,18 +206,33 @@ object GitApiClient {
                     userEmail = json.optString("userEmail", ""),
                     pullRebase = json.optString("pullRebase", ""),
                     remoteUrl = json.optString("remoteUrl", ""),
-                    push = json.optJSONObject("push")?.let { info ->
-                        val urls = info.optJSONArray("destinations")
-                        GitPushInfo(info.optString("branch"), info.optString("remote"),
-                            if (urls == null) emptyList() else List(urls.length()) { urls.optString(it) },
-                            info.optBoolean("ssh"), info.optBoolean("agentSocket"), info.optBoolean("sshConfig"),
-                            info.optBoolean("customSSH"), info.optString("review"))
-                    }
+                    push = json.optJSONObject("push")?.let { gitWire.decodeFromString<GitPushInfo>(it.toString()) }
                 )
             }
         } catch (e: Exception) {
             Log.e(TAG, "getConfig failed: ${e.message}")
             null
+        }
+    }
+
+    internal suspend fun overview(project: String, review: String? = null): GitCheck = withContext(Dispatchers.IO) {
+        try {
+            val payload = JSONObject().put("project", project).put("review", review.orEmpty())
+            val request = Request.Builder().url("$baseUrl/api/git/overview")
+                .post(payload.toString().toRequestBody(JSON_MEDIA_TYPE)).build()
+            client.newCall(request).execute().use { response ->
+                when (response.code) {
+                    200 -> GitCheck.Data(gitWire.decodeFromString<GitOverview>(response.body!!.string()))
+                    404, 405 -> GitCheck.Error(GitCheckFailure.OLD_BRIDGE)
+                    409 -> GitCheck.Error(GitCheckFailure.CHANGED)
+                    422 -> GitCheck.Error(GitCheckFailure.UNAVAILABLE)
+                    else -> GitCheck.Error(GitCheckFailure.NETWORK)
+                }
+            }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            GitCheck.Error(GitCheckFailure.NETWORK)
         }
     }
 

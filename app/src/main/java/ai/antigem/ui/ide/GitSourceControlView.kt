@@ -85,6 +85,7 @@ fun GitSourceControlView(
     var showUnstageAllDialog by remember { mutableStateOf(false) }
     var showPullDialog by remember { mutableStateOf(false) }
     var showPushDialog by remember { mutableStateOf(false) }
+    var showOverview by remember { mutableStateOf(false) }
     var showCommitDialog by remember { mutableStateOf(false) }
 
 
@@ -372,6 +373,25 @@ fun GitSourceControlView(
         }
 
         Spacer(modifier = Modifier.height(8.dp))
+
+        if (activeProject != null && status?.isGitRepo == true) {
+            OutlinedButton(
+                onClick = { showOverview = true },
+                enabled = !isOperating,
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Icon(Icons.Default.CompareArrows, null, Modifier.size(19.dp))
+                Spacer(Modifier.width(8.dp))
+                Text(L.ide.gitReview.title)
+            }
+            if (showOverview) key(status?.branch) {
+                GitOverviewDialog(
+                    activeProject,
+                    onTerminal = { showOverview = false; onOpenTerminal(it) },
+                    onClose = { showOverview = false }
+                )
+            }
+        }
 
         // --- NON-GIT REPOSITORY VIEW ---
         if (status != null && !status!!.isGitRepo) {
@@ -1385,17 +1405,24 @@ fun GitSourceControlView(
                         else -> {
                             Text("${strings.pushDestination} · ${info.remote}", fontWeight = FontWeight.SemiBold)
                             for (url in info.destinations) Text(url, fontFamily = FontFamily.Monospace, fontSize = 13.sp)
+                            info.targetBranch?.let { target ->
+                                if (target.isBlank()) Text(L.ide.gitReview.unknownTarget, color = MaterialTheme.colorScheme.error)
+                                else Text("${L.ide.gitReview.to} · $target", fontFamily = FontFamily.Monospace)
+                            }
                             if (status?.tracking.isNullOrBlank()) Text(strings.upstreamHint, fontSize = 13.sp)
                             if (info.ssh) {
                                 HorizontalDivider()
                                 Text(strings.sshInfo, fontSize = 13.sp)
                                 Text(if (info.sshConfig) strings.configAvailable else strings.configMissing, fontSize = 13.sp)
-                                Text(if (info.agentSocket) strings.agentAvailable else strings.agentMissing, fontSize = 13.sp)
+                                Text(info.agentLabel(), fontSize = 13.sp)
                                 if (info.customSsh) Text(strings.customSsh, fontSize = 13.sp)
                             }
                         }
                     }
                     if (folder != null && !checking) {
+                        TextButton(onClick = { showPushDialog = false; showOverview = true }) {
+                            Text(L.ide.gitReview.title)
+                        }
                         OutlinedButton(onClick = { showPushDialog = false; onOpenTerminal(folder) }) {
                             Text(strings.openProjectTerminal)
                         }
