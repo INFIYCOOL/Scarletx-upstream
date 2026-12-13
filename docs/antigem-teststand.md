@@ -2,22 +2,29 @@
 
 Stand 13.12.2026 · [Übersicht](antigem-integration.md) · [Sicherung und Wiederherstellung](antigem-sichern.md)
 
-## Beta 6 mit Git-Übersicht im Quellcode
+## Beta 6 mit Git-Übersicht als Dev-APK
 
-Auf `standalone-dev` sind die offizielle Beta 6 (Versionscode 167), das zugehörige Änderungsprotokoll und die [Git-Übersicht](antigem-ide.md#git-übersicht) zusammengeführt. Der [Changelog](../CHANGELOG.md) trennt die Ergänzungen des Forks für Beta 4, 5 und 6 von den jeweiligen Originaleinträgen. Der bisherige APK-Test unten gilt für Beta 5.
+**`AntiGem-Dev-2.0.9-beta.6-mit-X11.apk`** liegt in Android unter **Downloads**. Die Datei ist identisch mit `app/build/outputs/apk/debug/antiGem-debug.apk` und der APK neben der Quellsicherung. Der Build verwendet `standalone-dev` bei `7175457e`, `toolchain-dev` bei `0eb0d6e`, `languages-dev` bei `cda7876` und `antigem-x11-dev` bei `991b430`. Im [Änderungsprotokoll](../CHANGELOG.md) stehen die Erweiterungen des Forks für Beta 4, 5 und 6 unter den jeweiligen Originaleinträgen.
+
+1. Offene Dateien speichern und laufende Arbeiten im Ubuntu-Chroot beenden. Das Update kann die Terminalsitzung mit Codex schließen.
+2. Die genannte APK im Android-Dateimanager öffnen und **Aktualisieren** wählen. Die Dev-App bleibt unter `ai.antidev`. Die installierte X11-Dev-App ist bytegleich mit der eingebetteten Version. Bei einem Installationsfehler die vorhandene App und ihre Daten behalten.
+3. Zuerst AntiGem Dev starten und nach dem Start der zugehörigen Bridge die [Git-Übersicht](antigem-ide.md#git-übersicht) öffnen. Erst lokal prüfen und anschließend bei Bedarf die Serverabfrage bestätigen. Beim Wechsel zur regulären App kann diese die gemeinsame Ubuntu-Bridge erneut austauschen.
 
 | Bereich | Ergebnis |
 | --- | --- |
 | Bridge | 201 Go-Tests bestanden. Ein Test mit echtem Git, einem lokalen Bare-Repository und simuliertem SSH prüfte die Verknüpfung zum Agenten. Nur der bestätigte Test-Push erhielt den verknüpften Socket. |
-| Android | Versionsprüfung, Sprachgenerierung und Settings-Index liefen erfolgreich. Die geänderten Android-Dateien wurden mit Kotlin 2.3.20, Compose und Serialisierung separat kompiliert. Dafür wurden die generierten Beta-6-Texte und bereits kompilierte Abhängigkeiten aus Beta 5 verwendet. Alle acht neuen JVM-Tests bestanden. |
+| Android | Vollständiger Debug-Build erfolgreich. Die inkrementelle Kotlin-Kompilierung dauerte 10 Minuten 16 Sekunden, der gezielte Testlauf 1 Minute 20 Sekunden und der anschließende APK-Schritt 7 Minuten 48 Sekunden. |
+| Gezielte Tests | 72 von 72 bestanden, keine übersprungen. 28 für Android-Werkzeuge und Profile, 22 für IDE, Run und Schnellbefehle, 8 für die Git-Übersicht, 3 für Codex-Plugins, 3 für Agentenstatus, 6 für X11 und 2 für Chroot-Freigaben. Der lokale SDK-Katalog und beide Projektverzeichnisse waren eingebunden. |
+| APK | `ai.antidev` · Version 2.0.9-beta.6 (167) · 83.086.524 Bytes · SHA-256 `fc69d080b697836d6bfb3691cf5e9495dac3ef4b41b2220f78b690d564738fe7`. Signatur und gemeinsame UID passen zur installierten Dev-Beta 4 und zu X11 Dev. ZIP-Prüfsummen, 16-KiB-Ausrichtung und X11-Loader geprüft. |
+| Inhalte | Die entpackten ARM64-Bridges für Android und Ubuntu stimmen mit den neu gebauten Dateien überein. Beide enthalten Beta 6 und `/api/git/overview`. Die Git-Ansicht ist im DEX-Code enthalten. Keine UI-Test-Activity. Die sechs Setup-Dateien und die Sprachdateien stimmen mit den Quellen überein. |
 | Projekte | Die Android-Datenklassen konnten die Offline-Antworten der neuen Bridge für App, Plugins, Sprachen und X11 einlesen. Geprüft wurden Dev-Branch, Standardbranch und Alias des privaten Spiegels. |
 | Sprachen | Alle 60 neuen englischen und deutschen Texte sind enthalten. Das deutsche Paket umfasst 1.232 von 11.648 Texten. Keine veralteten Texte oder Warnungen bei der Prüfung dieses Pakets. |
 
-**Noch offen** sind ein vollständiger Beta-6-Build, die Bedienprobe der drei Tabs auf Android und ein Test mit einem echten SSH-Agenten über die aktualisierte App. Die laufende App und die installierte Ubuntu-Bridge blieben während der Prüfungen unverändert. Für die Bedienprobe zuerst die lokale Anzeige und danach die ausdrücklich bestätigte Leseprüfung verwenden. Einen echten Push nur mit dem gewünschten Commit und überprüftem Ziel ausführen.
+**Noch offen** sind die manuelle Installation, die Bedienprobe der drei Tabs auf Android und ein Test mit einem echten SSH-Agenten über die aktualisierte App. Die laufende App und die installierte Ubuntu-Bridge blieben beim Build unverändert. Die Angaben zum Gesamttest unter Beta 5 beziehen sich auf den früheren Build.
 
-## Beta 5 mit X11 auf dem Telefon
+## Früherer Stand mit Beta 5 und X11
 
-Die neue ARM64-Debug-APK unter `app/build/outputs/apk/debug/antiGem-debug.apk` hat die Kennung `ai.antidev`, die Version **2.0.9-beta.5** und den Versionscode **166**. In der [Sicherung](antigem-sichern.md) heißt die Kopie `AntiGem-Dev-2.0.9-beta.5-mit-X11.apk`. Die frühere Datei von 07:53 Uhr war Beta 4 (165). Der Merge `48955951` von `standalone` bei `babd1bba` erfolgte erst um 15:06 Uhr Ortszeit. Der unterbrochene Build hatte die alte APK stehen lassen.
+Die frühere ARM64-Debug-APK mit der Kennung `ai.antidev` und Version **2.0.9-beta.5** (166) ist separat als `AntiGem-Dev-2.0.9-beta.5-mit-X11.apk` gesichert. Der Merge `48955951` von `standalone` bei `babd1bba` erfolgte erst um 15:06 Uhr Ortszeit. Ein früherer, unterbrochener Build hatte noch die Beta 4 (165) stehen lassen.
 
 1. Vor dem Update die Arbeit in der laufenden Dev-App speichern. Android kann den Prozess beim Aktualisieren beenden. Die APK direkt über die auf diesem Telefon geprüfte Beta 4 mit gemeinsamer UID installieren. Eine Deinstallation oder Datenlöschung ist dafür nicht vorgesehen. Bei einer anderen Signatur oder einer früheren Einzel-APK ohne gemeinsame UID zuerst die Daten sichern und den Wechsel prüfen.
 2. Das reguläre Paket `ai.antigem` und sein X11-Paket bleiben separat. Die installierte Dev-Begleit-App `ai.antidev.x11` stimmt bytegenau mit der eingebetteten App überein. Das zusätzliche `.deb` wird nur für das lokale Termux-System benötigt.
