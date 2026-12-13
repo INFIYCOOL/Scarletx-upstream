@@ -25,7 +25,7 @@ Der übliche [Debug-Build](../app/src/debug/AndroidManifest.xml) entfernt `share
 
 ## Beide APKs mit einem Befehl bauen
 
-Im App-Ordner auf `standalone-dev` arbeiten. Die [Quellsicherung](antigem-sichern.md) stellt die beiden Nachbarprojekte `../antigem_plugins` auf `android-tools-dev` und `../termux-x11` auf `antigem-x11-dev` samt Unterprojekten offline wieder her. Bei einem frischen Checkout ohne Unterprojekte die festgelegten Commits mit `git -C ../termux-x11 submodule update --init --recursive --depth 1` laden. CMake wendet sieben im Fork enthaltene Patches lokal an. Die Commit-IDs der Unterprojekte bleiben dabei unverändert.
+Im App-Ordner auf `standalone-dev` arbeiten. Die [Quellsicherung](antigem-sichern.md) stellt die beiden Nachbarprojekte `../antigem_plugins` auf `toolchain-dev` und `../termux-x11` auf `antigem-x11-dev` samt Unterprojekten offline wieder her. Bei einem frischen Checkout ohne Unterprojekte die festgelegten Commits mit `git -C ../termux-x11 submodule update --init --recursive --depth 1` laden. CMake wendet sieben im Fork enthaltene Patches lokal an. Die Commit-IDs der Unterprojekte bleiben dabei unverändert.
 
 Für beide Projekte sind JDK 21, Bash und Python 3 nötig. AntiGem braucht zusätzlich die [Werkzeuge aus dem Teststand](antigem-teststand.md#auf-einem-linux-laptop-nachbauen). Die beiden Gradle-Wrapper wählen ihre eigenen Gradle-Versionen. Für den X11-Fork wurden diese Pakete verwendet.
 

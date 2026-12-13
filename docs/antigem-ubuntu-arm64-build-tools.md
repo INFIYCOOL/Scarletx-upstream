@@ -51,6 +51,51 @@ fi
 grep '^android\.aapt2FromMavenOverride' "${GRADLE_USER_HOME:-$HOME/.gradle}/gradle.properties" 2>/dev/null || true
 ```
 
+### Weniger Schreibzugriffe und RAM beim Bauen
+
+Auf dem getesteten Telefon war der wirksamste Schritt, den dateigestützten Java-Heap aus der temporären Gradle-Konfiguration wegzulassen. [Java 21 beschreibt `-XX:AllocateHeapAt`](https://docs.oracle.com/en/java/javase/21/docs/specs/man/java.html) als Zuweisung des Heaps über eine Datei. Hier lag das entsprechende Verzeichnis auf dem Telefonspeicher unter `/tmp`. Ein Compiler verändert diese Speicherseiten laufend. Diese Option stammte aus einem früheren Build-Versuch auf dem Telefon. Sie ist keine allgemeine Vorgabe von AntiGem.
+
+**Für wiederholte Builds auf dem Telefon**
+
+1. Derselbe Projektordner und dasselbe `GRADLE_USER_HOME` erhalten die bisherigen Ergebnisse. Auf routinemäßiges `clean`, das Leeren der Caches und den erneuten Download des SDK verzichten. Der [Gradle-Build-Cache](https://docs.gradle.org/current/userguide/build_cache.html) kann Aufgaben komplett wiederherstellen. [Kotlin kompiliert geänderte Quellen und ihre Abhängigkeiten inkrementell](https://kotlinlang.org/docs/gradle-compilation-and-caches.html).
+2. Die [Zahl gleichzeitiger Gradle-Worker](https://docs.gradle.org/current/userguide/command_line_interface.html) auf eins setzen und Kotlin im Gradle-Prozess ausführen. Beim Bauen unbenutzte große Prozesse wie einen Desktop oder einen zweiten Compiler beenden, sofern dort keine Arbeit mehr läuft. Das aktive Ubuntu und die eigene Sitzung offen lassen.
+3. Das RAM-Limit schrittweise testen. `-Xmx` begrenzt nur den Java-Heap. Klassen, nativer Speicher, Gradle-Client, Go und weitere Prozesse belegen zusätzlich RAM. Die folgenden Werte stammen aus einem inkrementellen Kotlin-Build im Ubuntu-Chroot. Ein vollständiger Neubau kann mehr brauchen. Ein Laptop bietet sich für den ersten vollständigen Build an.
+
+Im vorbereiteten ARM64-Buildverzeichnis mit passendem SDK, NDK, JDK 21, Go und dem unten gebauten `aapt2` kann man den Kotlin-Schritt separat messen. `AAPT2` muss auf die ausführbare Datei zeigen. Die Einstellungen gelten für diesen Aufruf. Der Befehl erzeugt noch keine APK.
+
+```bash
+test -x "$AAPT2" || exit 1
+jvm="-Xms128m -Xmx1770m -XX:MaxNewSize=272m -XX:TieredStopAtLevel=1"
+jvm="$jvm -XX:ReservedCodeCacheSize=220m -XX:MaxMetaspaceSize=600m"
+jvm="$jvm -XX:ActiveProcessorCount=2 -XX:+UseSerialGC -XX:SoftRefLRUPolicyMSPerMB=10"
+./gradlew --no-daemon --max-workers=1 --build-cache --no-watch-fs \
+  "-Dorg.gradle.jvmargs=$jvm -Dfile.encoding=UTF-8" \
+  -Pkotlin.compiler.execution.strategy=in-process \
+  "-Pandroid.aapt2FromMavenOverride=$AAPT2" \
+  -Pandroid.builder.sdkDownload=false -Dorg.gradle.java.installations.auto-download=false \
+  :app:compileDebugKotlin
+```
+
+Sind alle Abhängigkeiten lokal vorhanden, kann zusätzlich `--offline` verwendet werden. Für die spätere APK die [Optionen für das APK-Paar](antigem-x11-tastatur.md#beide-apks-mit-einem-befehl-bauen) beibehalten. Die Zuordnung zum selben Signierer bleibt wichtig.
+
+**Messung am 13.12.2026 auf dem SM-S928B** · Gradle stellte einen früheren Beta-5-Zwischenstand in 54 Sekunden wieder her. Der folgende Kotlin-Schritt mit den restlichen Änderungen dauerte 3 Minuten 37 Sekunden. Der Gradle-Prozess erreichte 1,69 GiB maximalen residenten Speicher (`VmHWM`). Der letzte Messpunkt vor dem Prozessende lag bei rund 97 MiB `write_bytes`. Das ist ein einzelner Prozess in einer Build-Phase. Die Zahlen erlauben keinen direkten Vergleich mit einem kompletten Neubau und keine Aussage über den Verschleiß des Flashspeichers.
+
+Während eines Builds im zweiten Terminal nachsehen. Die Prozess-ID des Gradle-Daemons aus der ersten Ausgabe verwenden.
+
+```bash
+ps -C java -o pid,etime,rss,comm
+# 1234 durch die PID des laufenden Prozesses ersetzen
+pid=1234
+grep -E '^(VmHWM|VmRSS|VmSwap):' "/proc/$pid/status"
+grep -E '^(write_bytes|cancelled_write_bytes):' "/proc/$pid/io"
+grep -E '^(MemAvailable|SwapTotal|SwapFree):' /proc/meminfo
+cat /proc/pressure/memory /proc/pressure/io
+```
+
+Zwei Messpunkte im Abstand einer Minute zeigen die Entwicklung. [Die Linux-Prozesszähler](https://www.kernel.org/doc/html/latest/filesystems/proc.html) erfassen veranlasste und gegebenenfalls zurückgenommene Schreibzugriffe. [Pressure Stall Information](https://docs.kernel.org/accounting/psi.html) zeigt Wartezeiten durch Speicher- oder E/A-Engpässe. Das Gerät nutzte beim Test [zRAM](https://docs.kernel.org/admin-guide/blockdev/zram.html). Ungefähr 4 GiB ausgelagerte Daten belegten komprimiert rund 1,53 GiB RAM einschließlich Verwaltungsdaten. Aus einem fast vollen zRAM allein lässt sich kein akuter Engpass ableiten.
+
+Der separate Testordner unter `/tmp` belegte rund 14 GiB auf dem Dateisystem. Davon entfielen rund 4,1 GiB auf Gradle, 4,3 GiB auf zwei SDKs und 2 GiB auf Go-Module und Go-Cache. Der Ordner enthält auch die temporäre Signierumgebung. Löschen spart **Platz**. Es würde beim nächsten lokalen Build viele erneute Downloads und Schreibvorgänge verursachen und kann den bisherigen Debug-Signierer entfernen.
+
 ## Optional selbst nachbauen
 
 Im **Ubuntu-Chroot auf ARM64** als normaler Benutzer arbeiten. Die folgenden Blöcke nacheinander in derselben Bash ausführen. Für einen üblichen x86-64-Laptop entfällt dieser Abschnitt. Für AntiGem selbst bleiben das passende JDK, Go, SDK und NDK erforderlich.
