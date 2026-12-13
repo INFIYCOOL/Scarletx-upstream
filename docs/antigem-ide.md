@@ -10,6 +10,43 @@ Auf der Startseite und in der horizontal verschiebbaren Leiste liegen Dateien, G
 
 Unter **Im Projekt suchen** zwischen **Dateinamen** und **Text** wählen. Ein guter Test ist eine gespeicherte Textdatei mit einem Begriff, den du im Editor anschließend durch einen anderen ersetzt. Den Tab offen lassen und nach dem neuen Text suchen. Der ungespeicherte Stand hat Vorrang. Ein Treffer führt zur Datei, bei der Textsuche auch zur Fundstelle. Für geschlossene Dateien braucht die Bridge den Endpunkt `/api/ide/find`. Fehlt er, beschränkt sich die Suche auf offene Tabs. Für große Projekte sind Dauer, Dateigröße und Anzahl der Treffer begrenzt.
 
+## Git-Übersicht
+
+Ab dem Dev-Quellstand auf Basis von **2.0.9-beta.6** in der IDE **Git → Git-Übersicht** öffnen. Die Übersicht ist auch im Bestätigungsfenster vor einem Push erreichbar. Die App und ihre IDE-Bridge müssen dieselbe Funktion unterstützen. Bei einer älteren Bridge bleibt das Projektterminal verfügbar.
+
+| Tab | Was du dort prüfen kannst |
+| --- | --- |
+| **Push & SSH** | Lokaler Branch, Zielbranch, Git-Remote und bereinigte Adresse. Bei mehreren Push-Zielen alle Adressen prüfen. Bei besonderen Git-Regeln bleibt der Zielbranch offen. Die SSH-Anzeige trennt die Konfigurationsdatei, die Erreichbarkeit des Agenten, den erkannten Schlüssel und das Ergebnis der Anmeldung. |
+| **Abgleich** | Der erste Eintrag vor dem Pfeil ist der Ausgangspunkt. „Lokal → Push-Ziel, 2 voraus“ bedeutet, dass es lokal zwei zusätzliche Commits gibt. „Push-Ziel → Original, 1 zurück“ bedeutet, dass dem Standardbranch des Forks ein Commit des Originals fehlt. Der aktive Dev-Branch kann diesen Commit schon enthalten. |
+| **Projekte** | Ein in der IDE bekanntes Projekt auswählen. Die Übersicht zeigt dessen Pfad, Branches, Commit-Kürzel und Ziele. Das im Editor geöffnete Projekt bleibt unverändert. |
+
+Beim Öffnen, beim Aktualisieren mit dem Kreispfeil und beim Projektwechsel liest die Übersicht die lokalen Git-Daten. „Gleicher gespeicherter Commit“ bezieht sich auf den letzten bekannten Stand. Für eine Live-Prüfung **Server prüfen** wählen, die angezeigten Adressen kontrollieren und mit **Prüfen** bestätigen. Die Bridge liest die Branch-Spitzen und den Standardbranch mit `git ls-remote`. Sie schreibt keine Git-Referenzen und führt weder Push noch Merge oder Branchwechsel aus. Ein erfolgreicher Lesetest bestätigt keine Schreibrechte.
+
+Bei einem neuen Commit auf dem Server kann die Historie lokal fehlen. In diesem Fall zeigt die Übersicht verschiedene Commit-Stände ohne erfundene Anzahl an. Bei bekannter Historie lassen sich bis zu drei fehlende Commit-Titel aufklappen. Nach Änderungen an Branch, Zielen oder Agentenverknüpfung die Übersicht neu laden.
+
+### Vergleichsziele einrichten
+
+Die Bridge ermittelt das Push-Ziel aus der Git-Konfiguration. Für Original und Spiegel verwendet sie die Remotes `upstream` und `gitea`, sofern vorhanden. Die folgenden **optionalen, projektlokalen** Angaben haben Vorrang. Beispiel für den App-Fork mit einem bereits eingerichteten SSH-Alias `gitea-lan`. Den Platzhalter für den Eigentümer vor dem Ausführen ersetzen.
+
+```bash
+git config --local antigem.originalUrl https://github.com/antigem/antigem.git
+git config --local antigem.mirrorUrl git@gitea-lan:EIGENTUEMER/antigem.git
+```
+
+Diese beiden Angaben ändern weder `origin` noch das Push-Ziel. Sie liegen in der lokalen Git-Konfiguration und fehlen in einem neuen Klon oder einer wiederhergestellten Quellsicherung. Den Pfad des jeweiligen Repositories beachten. Der Spiegel kann einen anderen Namen haben. Zugangsdaten gehören nicht in die Adressen.
+
+### Terminal-Agent für ein Projekt verbinden
+
+Wenn das Terminal erfolgreich zugreift und in der IDE „SSH-Anmeldung fehlgeschlagen“ steht, kann der Bridge der Zugang zum entsperrten Agenten fehlen. Ein Server kann den öffentlichen Schlüssel erkennen, obwohl die Anmeldung scheitert.
+
+1. Im funktionierenden Ubuntu-Terminal unter demselben Benutzer wie die Bridge mit `ssh-add -l` prüfen, ob der passende Schlüssel geladen ist. Falls ja, direkt mit Schritt 3 fortfahren.
+2. Falls kein Agent läuft, in einem **separaten Terminal** mit `ssh-agent bash` eine Shell mit Agent öffnen. In dieser Shell mit `ssh-add -t 30m ~/.ssh/git` den eigenen Schlüssel für 30 Minuten laden. Den Dateinamen gegebenenfalls anpassen. Die Passphrase nur dort eingeben.
+3. In **Push & SSH → Terminal-Agent verbinden** den Befehl für dieses Projekt kopieren, prüfen und im Terminal mit dem entsperrten Schlüssel ausführen. Die App führt ihn nicht aus. Er legt unter `~/.ssh/` einen Link zum Socket an. Dabei bleibt der private Schlüssel im bisherigen Speicherort. Der Agent kann mehrere Schlüssel enthalten. Nur bei vertrauenswürdigen Projekten verwenden.
+4. Die Übersicht über den Kreispfeil neu laden und **Server prüfen** bestätigen. „Agent-Socket für dieses Projekt verbunden“ bestätigt allein die Verbindung zum Socket. Nach Ablauf der 30 Minuten kann der Agent weiterlaufen und keine Schlüssel mehr enthalten. Bei Bedarf erneut `ssh-add` ausführen.
+5. Unter **Terminal-Agent trennen** den Befehl kopieren und in derselben Umgebung ausführen. Er entfernt den Link und lässt den Agenten laufen. Einen inaktiven Link vor dem erneuten Verbinden auf diese Weise entfernen. Vor dem Verschieben des Projekts oder dem Ändern der Ziele trennen, da für die neue Kombination ein anderer Linkname gilt.
+
+Die Bridge verwendet die Verknüpfung für bestätigte Serverprüfungen und bestätigte Pushes in diesem Projekt. Bei einem eigenen SSH-Befehl oder einem bereits erreichbaren Agenten der Bridge entfällt die manuelle Verbindung. Ein neuer Agent in einer anderen Shell ändert die Umgebung der laufenden Bridge nicht automatisch.
+
 ## Git-Push prüfen
 
 Vor dem Push das angezeigte Ziel, den Branch und die Angaben zum SSH-Agenten lesen. Die IDE lässt das Git der Bridge arbeiten. Der aktive SSH-Zugang einer anderen Terminalsitzung kann davon abweichen. Bei „Permission denied“ im Projektterminal mit dem funktionierenden Terminal vergleichen.

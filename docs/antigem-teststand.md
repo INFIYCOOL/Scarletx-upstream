@@ -2,6 +2,19 @@
 
 Stand 13.12.2026 · [Übersicht](antigem-integration.md) · [Sicherung und Wiederherstellung](antigem-sichern.md)
 
+## Beta 6 mit Git-Übersicht im Quellcode
+
+Auf `standalone-dev` sind die offizielle Beta 6 (Versionscode 167), das zugehörige Änderungsprotokoll und die [Git-Übersicht](antigem-ide.md#git-übersicht) zusammengeführt. Der [Changelog](../CHANGELOG.md) trennt die Ergänzungen des Forks für Beta 4, 5 und 6 von den jeweiligen Originaleinträgen. Der bisherige APK-Test unten gilt für Beta 5.
+
+| Bereich | Ergebnis |
+| --- | --- |
+| Bridge | 201 Go-Tests bestanden. Ein Test mit echtem Git, einem lokalen Bare-Repository und simuliertem SSH prüfte die Verknüpfung zum Agenten. Nur der bestätigte Test-Push erhielt den verknüpften Socket. |
+| Android | Versionsprüfung, Sprachgenerierung und Settings-Index liefen erfolgreich. Die geänderten Android-Dateien wurden mit Kotlin 2.3.20, Compose und Serialisierung separat kompiliert. Dafür wurden die generierten Beta-6-Texte und bereits kompilierte Abhängigkeiten aus Beta 5 verwendet. Alle acht neuen JVM-Tests bestanden. |
+| Projekte | Die Android-Datenklassen konnten die Offline-Antworten der neuen Bridge für App, Plugins, Sprachen und X11 einlesen. Geprüft wurden Dev-Branch, Standardbranch und Alias des privaten Spiegels. |
+| Sprachen | Alle 60 neuen englischen und deutschen Texte sind enthalten. Das deutsche Paket umfasst 1.232 von 11.648 Texten. Keine veralteten Texte oder Warnungen bei der Prüfung dieses Pakets. |
+
+**Noch offen** sind ein vollständiger Beta-6-Build, die Bedienprobe der drei Tabs auf Android und ein Test mit einem echten SSH-Agenten über die aktualisierte App. Die laufende App und die installierte Ubuntu-Bridge blieben während der Prüfungen unverändert. Für die Bedienprobe zuerst die lokale Anzeige und danach die ausdrücklich bestätigte Leseprüfung verwenden. Einen echten Push nur mit dem gewünschten Commit und überprüftem Ziel ausführen.
+
 ## Beta 5 mit X11 auf dem Telefon
 
 Die neue ARM64-Debug-APK unter `app/build/outputs/apk/debug/antiGem-debug.apk` hat die Kennung `ai.antidev`, die Version **2.0.9-beta.5** und den Versionscode **166**. In der [Sicherung](antigem-sichern.md) heißt die Kopie `AntiGem-Dev-2.0.9-beta.5-mit-X11.apk`. Die frühere Datei von 07:53 Uhr war Beta 4 (165). Der Merge `48955951` von `standalone` bei `babd1bba` erfolgte erst um 15:06 Uhr Ortszeit. Der unterbrochene Build hatte die alte APK stehen lassen.
