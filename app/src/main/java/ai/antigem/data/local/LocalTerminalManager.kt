@@ -98,7 +98,8 @@ class LocalPtySession(
     /** Arguments for /system/bin/sh as they are (the Ubuntu chroot's bridge-log view); null: the normal shell. */
     val rawShellArgs: Array<String>? = null,
     /** The runtime already prepared off the main thread for this session, if any. */
-    preparedForChroot: Boolean? = null
+    preparedForChroot: Boolean? = null,
+    internal val ideProject: String? = null
 ) : TerminalSessionClient {
     private val TAG = "AntiGemTerminal"
 
@@ -1521,6 +1522,38 @@ object LocalTerminalManager {
         } catch (e: Exception) {
             Log.w(TAG, "[Manager] Error pre-creating remote tmux window", e)
             return@withContext null
+        }
+    }
+
+    /** Reuse one local PTY per runtime/project. Existing foreground sessions keep their selection. */
+    internal suspend fun projectSession(context: Context, path: String, target: String): LocalPtySession? {
+        val app = context.applicationContext
+        val project = target + "\u0000" + path.trimEnd('/')
+        fun current() = !AuthPreferences.currentRemoteMode && target == ai.antigem.data.ide.RunConfigManager.target &&
+            path == ai.antigem.data.daemon.IdeDaemonManager.activeProject.value?.path
+        fun existing() = _sessions.value.firstOrNull { it.ideProject == project && !it.isExited.value }
+        if (!path.startsWith('/') || path.trimEnd('/').isBlank() || !current()) return null
+        existing()?.let { return it }
+        val chroot = withContext(Dispatchers.IO) {
+            val ubuntu = ai.antigem.data.local.chroot.ChrootManager.isActive(app)
+            if (!ubuntu && !File(path).isDirectory) return@withContext null
+            LocalPtySession.prepareRuntime(app, termux = !ubuntu)
+            ubuntu
+        } ?: return null
+        return withContext(Dispatchers.Main.immediate) {
+            if (!current() || chroot != target.startsWith("ubuntu:")) return@withContext null
+            existing()?.let { return@withContext it }
+            val session = LocalPtySession(
+                id = "ide-${java.util.UUID.randomUUID()}",
+                initialTitle = "IDE · ${File(path).name}",
+                context = app,
+                initialWorkingDir = path,
+                ideProject = project,
+                preparedForChroot = chroot
+            )
+            _sessions.value = _sessions.value + session
+            if (_activeSessionId.value == null) _activeSessionId.value = session.id
+            session
         }
     }
 

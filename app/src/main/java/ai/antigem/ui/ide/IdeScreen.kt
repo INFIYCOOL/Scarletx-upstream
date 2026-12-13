@@ -67,6 +67,7 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 
 import android.widget.Toast
@@ -383,6 +384,80 @@ fun IdeScreen(
     // The tree's shown folders are checked every 3 s only while the sidebar is open (an unchanged folder costs the
     // bridge one stat), and right away when it opens.
     val sidebarOpen = drawerState.targetValue == DrawerValue.Open
+    val workspaceVisible by rememberUpdatedState(isVisible)
+    var sidebarTab by remember(projectRoot, profileTarget) { mutableStateOf(SidebarTab.EXPLORER) }
+    var environment by remember(projectRoot, profileTarget, isVisible) { mutableStateOf(false) }
+    var shellId by remember(projectRoot, profileTarget) { mutableStateOf<String?>(null) }
+    var startingShell by remember(projectRoot, profileTarget) { mutableStateOf(false) }
+    val sessions by LocalTerminalManager.sessions.collectAsState()
+    val shell = sessions.firstOrNull { it.id == shellId }?.takeIf { isVisible && runnerSession == null }
+    val canOpenShell = !AuthPreferences.currentRemoteMode || AuthPreferences.remoteShell
+    val hasProjectRun = runnerEntry?.target == profileTarget && ideRunProject == activeProject?.path.orEmpty()
+    val actions = buildList {
+        if (projectRoot == null) add(WorkspaceAction.PROJECTS)
+        add(WorkspaceAction.FILES)
+        if (projectRoot != null) {
+            add(WorkspaceAction.GIT)
+            add(WorkspaceAction.FIND)
+        }
+        if (canOpenShell) add(WorkspaceAction.TERMINAL)
+        add(WorkspaceAction.COMMANDS)
+        add(WorkspaceAction.RUN)
+        if (hasProjectRun) add(WorkspaceAction.OUTPUT)
+        if (problemRoot != null) add(WorkspaceAction.PROBLEMS)
+        if (projectRoot != null) add(WorkspaceAction.SYMBOLS)
+        add(WorkspaceAction.ENVIRONMENT)
+        if (projectRoot != null) add(WorkspaceAction.PROJECTS)
+    }
+    fun openTerminal(path: String?) {
+        if (AuthPreferences.currentRemoteMode && !AuthPreferences.remoteShell) {
+            Toast.makeText(context, L.quick.noShell, Toast.LENGTH_SHORT).show()
+            return
+        }
+        if (!path.isNullOrBlank()) LocalTerminalManager.createNewSession(context = context, workingDir = path)
+        onNavigateToTerminal()
+    }
+    fun toggleShell() {
+        if (shell != null) { shellId = null; return }
+        if (startingShell || !canOpenShell) return
+        if (projectRoot == null || AuthPreferences.currentRemoteMode) { openTerminal(projectRoot); return }
+        startingShell = true
+        coroutineScope.launch {
+            try {
+                val useSsh = AuthPreferences.pcOverride == null && AuthPreferences(context).useSshTerminal.first()
+                if (projectRoot != IdeDaemonManager.activeProject.value?.path || profileTarget != RunConfigManager.target || !workspaceVisible) return@launch
+                if (useSsh) {
+                    openTerminal(projectRoot)
+                } else {
+                    val session = LocalTerminalManager.projectSession(context, projectRoot, profileTarget)
+                    if (session != null) shellId = session.id
+                    else Toast.makeText(context, L.ide.workspace.shellFailed, Toast.LENGTH_SHORT).show()
+                }
+            } catch (e: kotlinx.coroutines.CancellationException) { throw e }
+            catch (_: Exception) { Toast.makeText(context, L.ide.workspace.shellFailed, Toast.LENGTH_SHORT).show() }
+            finally { startingShell = false }
+        }
+    }
+    fun workspaceAction(action: WorkspaceAction) {
+        when (action) {
+            WorkspaceAction.FILES, WorkspaceAction.GIT -> {
+                sidebarTab = if (action == WorkspaceAction.GIT) SidebarTab.SOURCE_CONTROL else SidebarTab.EXPLORER
+                coroutineScope.launch { drawerState.open() }
+            }
+            WorkspaceAction.FIND -> showProjectFind = true
+            WorkspaceAction.TERMINAL -> toggleShell()
+            WorkspaceAction.COMMANDS -> showQuick = true
+            WorkspaceAction.RUN -> ai.antigem.data.run.RunPanel.show(folder = activeProject?.path)
+            WorkspaceAction.OUTPUT -> runHidden = false
+            WorkspaceAction.PROBLEMS -> showProblems = true
+            WorkspaceAction.SYMBOLS -> symbols.visible = true
+            WorkspaceAction.ENVIRONMENT -> environment = true
+            WorkspaceAction.PROJECTS -> showFileManager = true
+        }
+    }
+    androidx.activity.compose.BackHandler(enabled = shell != null && !sidebarOpen) { shellId = null }
+    if (environment && isVisible) ai.antigem.ui.settings.BuildEnvironmentDialog { environment = false }
+
     LaunchedEffect(isVisible, sidebarOpen) {
         if (isVisible && sidebarOpen) {
             while (true) {
@@ -473,6 +548,8 @@ fun IdeScreen(
             ) {
                 ProjectSidebar(
                     projects = allProjects,
+                    selectedTab = sidebarTab,
+                    onSelectTab = { sidebarTab = it },
                     activeProject = activeProject,
                     fileTree = fileTree,
                     activeFilePath = activeTabPath,
@@ -545,12 +622,7 @@ fun IdeScreen(
                     },
                     onOpenTerminal = { targetPath ->
                         coroutineScope.launch { drawerState.close() }
-                        val resolvedPath = targetPath.ifBlank { activeProject?.path }
-                        LocalTerminalManager.createNewSession(
-                            context = context,
-                            workingDir = resolvedPath
-                        )
-                        onNavigateToTerminal()
+                        openTerminal(targetPath.ifBlank { activeProject?.path })
                     },
                     onRefreshTree = { refreshProjectsAndTree(force = true) }
                 )
@@ -1759,28 +1831,25 @@ fun IdeScreen(
                         }
                     }
                 } else {
-
-                    Box(
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .weight(1f),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                            Icon(
-                                imageVector = Icons.Default.Code,
-                                contentDescription = null,
-                                tint = Color.DarkGray,
-                                modifier = Modifier.size(64.dp)
-                            )
-                            Spacer(modifier = Modifier.height(8.dp))
-                            Text(
-                                text = L.ide.screen.selectAFileFromTheSidebar,
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = Color.Gray
-                            )
-                        }
+                    WorkspaceHome(activeProject, actions, ::workspaceAction, Modifier.fillMaxWidth().weight(1f))
+                }
+                if (startingShell) LinearProgressIndicator(Modifier.fillMaxWidth())
+                if (shell != null && projectRoot != null) {
+                    key(shell) {
+                        WorkspaceTerminal(shell, projectRoot, profileTarget, sidebarOpen,
+                            onHide = { shellId = null },
+                            onFullScreen = {
+                                if (LocalTerminalManager.sessions.value.any { it === shell }) {
+                                    LocalTerminalManager.selectSession(shell.id)
+                                    shellId = null
+                                    onNavigateToTerminal()
+                                }
+                            }, modifier = Modifier.weight(1f))
                     }
+                }
+                if (activeTab != null && runnerSession == null && !showFindBar &&
+                    WindowInsets.ime.getBottom(LocalDensity.current) == 0) {
+                    WorkspaceDock(actions, shell != null, ::workspaceAction)
                 }
             }
 

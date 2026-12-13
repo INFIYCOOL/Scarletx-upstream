@@ -57,6 +57,8 @@ enum class SidebarTab {
 @Composable
 fun ProjectSidebar(
     projects: List<ProjectItem>,
+    selectedTab: SidebarTab,
+    onSelectTab: (SidebarTab) -> Unit,
     activeProject: ProjectItem?,
     fileTree: IdeFileTreeState,
     activeFilePath: String?,
@@ -75,8 +77,7 @@ fun ProjectSidebar(
     onRefreshTree: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    var projectsDropdownExpanded by mutableStateOf(false)
-    var selectedTab by remember { mutableStateOf(SidebarTab.EXPLORER) }
+    var projectsDropdownExpanded by remember { mutableStateOf(false) }
     var showCreateFileDialog by remember { mutableStateOf<String?>(null) } // parentPath
     var isNewFolderMode by remember { mutableStateOf(false) }
     var newItemName by remember { mutableStateOf("") }
@@ -243,7 +244,7 @@ fun ProjectSidebar(
                 modifier = Modifier
                     .weight(1f)
                     .a11yMinTouchTarget(talkBackOn)
-                    .selectable(selected = selectedTab == SidebarTab.EXPLORER, role = Role.Tab) { selectedTab = SidebarTab.EXPLORER }
+                    .selectable(selected = selectedTab == SidebarTab.EXPLORER, role = Role.Tab) { onSelectTab(SidebarTab.EXPLORER) }
             ) {
                 Row(
                     modifier = Modifier.padding(vertical = 5.dp),
@@ -272,7 +273,7 @@ fun ProjectSidebar(
                 modifier = Modifier
                     .weight(1f)
                     .a11yMinTouchTarget(talkBackOn)
-                    .selectable(selected = selectedTab == SidebarTab.SOURCE_CONTROL, role = Role.Tab) { selectedTab = SidebarTab.SOURCE_CONTROL }
+                    .selectable(selected = selectedTab == SidebarTab.SOURCE_CONTROL, role = Role.Tab) { onSelectTab(SidebarTab.SOURCE_CONTROL) }
             ) {
                 Row(
                     modifier = Modifier.padding(vertical = 5.dp),
