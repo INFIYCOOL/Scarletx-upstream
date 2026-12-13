@@ -152,6 +152,8 @@ object AndroidDevManager {
         val task: String? = null,
         val installing: Component? = null,
         val batch: List<Component> = emptyList(),
+        val reviewedPackages: List<String> = emptyList(),
+        val migrating: Boolean = false,
         val batchIndex: Int = 0,
         val progress: String? = null,
         val log: List<String> = emptyList(),
@@ -531,6 +533,8 @@ object AndroidDevManager {
         runTask("batch") {
             checkTaskTarget()
             check(taskTarget == expected) { L.androiddev.tools.changed }
+            _state.update { it.copy(batch = steps, reviewedPackages = versions?.packages.orEmpty().map { p -> p.id },
+                migrating = versions?.migrate == true) }
             val versionSteps = steps.count { it.versioned }
             check(versionSteps == if (versions == null) 0 else 1) { L.androiddev.tools.choose }
             val args = if (versions != null) {
@@ -553,7 +557,6 @@ object AndroidDevManager {
                 return@runTask
             }
             if (!_state.value.filesReady) fetchSetupFiles()
-            _state.update { it.copy(batch = steps, batchIndex = 0) }
             for ((i, c) in steps.withIndex()) {
                 checkTaskTarget()
                 _state.update { it.copy(installing = c, batchIndex = i) }
@@ -705,7 +708,7 @@ object AndroidDevManager {
         job = scope.launch {
             _state.update {
                 it.copy(task = task, logTask = task, log = emptyList(), progress = null, message = null, isError = false,
-                    installing = null, batch = emptyList(), batchIndex = 0)
+                    installing = null, batch = emptyList(), reviewedPackages = emptyList(), migrating = false, batchIndex = 0)
             }
             acquireWakeLock()
             try {

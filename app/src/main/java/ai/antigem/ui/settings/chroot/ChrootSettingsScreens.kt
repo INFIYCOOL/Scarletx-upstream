@@ -746,6 +746,7 @@ private fun ChrootPackagesSection(install: ChrootInstall, cardBg: Color, cardBor
     val names = extra.split(Regex("[\\s,]+")).filter { it.isNotBlank() }
     SearchableSetting(SettingsSection.UBUNTU_CHROOT, L.settings.chrootSettingsScreens.packages, keywords = "apt install software") {
         ChrootSection(L.settings.chrootSettingsScreens.packages, "apt inside the chroot (as root)", Icons.Outlined.Inventory2, AppColors.success, cardBg, cardBorder) {
+            ai.antigem.ui.settings.ToolNote(L.androiddev.tools.sdkNote)
             ChrootPackageBundle.entries.forEach { b ->
                 Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().toggleRowSemantics(b in bundles, { on -> bundles = if (on) bundles + b else bundles - b }, role = Role.Checkbox)) {
                     Checkbox(b in bundles, { on -> bundles = if (on) bundles + b else bundles - b },

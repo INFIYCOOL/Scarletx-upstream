@@ -437,6 +437,7 @@ fun ChrootSetupScreen(
 
                 // ---------------- packages
                 ChrootSection(L.settings.chrootSetup.packages, L.settings.chrootSetup.installedWithAptRightAfterThe, Icons.Outlined.Inventory2) {
+                    ai.antigem.ui.settings.ToolNote(L.androiddev.tools.sdkNote)
                     Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(vertical = 4.dp).toggleRowSemantics(true, null, role = Role.Checkbox, enabled = false)) {
                         Checkbox(true, null, enabled = false, modifier = Modifier.mergedIntoRow())
                         Column(Modifier.weight(1f)) {

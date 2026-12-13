@@ -98,7 +98,7 @@ fun AndroidDevScreen(
         } else if (target != null && (packageSearchGroup(title) != null || title in listOf(
                 t.load, t.reload, t.preview, t.obsolete, t.repair, t.migration, t.missing, L.common.search,
                 t.clear, t.plan, t.prepare, t.install, t.confirmMigration, t.licenseText, t.license,
-                t.all, t.required, t.offered, L.common.installed
+                t.all, t.required, t.offered, L.common.installed, t.filters, t.catalogInfo, t.showUnsupported, t.categories
             ))) requested = emptyList()
     }
     if (environment) BuildEnvironmentDialog { environment = false }
@@ -139,6 +139,10 @@ fun AndroidDevScreen(
         Modifier.fillMaxSize().bouncyVerticalScroll(rememberScrollState()).padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
+        if (isInstallTask(state.task)) {
+            InstallationProgress(state, cardBg, cardBorder)
+            return@Column
+        }
         IntroCard(state, cardBg, cardBorder)
 
         state.message?.let { msg ->
@@ -169,6 +173,16 @@ fun AndroidDevScreen(
                 Hint(L.settings.androidDev.theToolsInstallIntoAntigemsTerminal)
             }
             return@Column
+        }
+
+        SearchableSetting(SettingsSection.ANDROID_DEV, L.androiddev.tools.versions, hint = L.androiddev.tools.versionsHint,
+            keywords = "SDK NDK CMake JDK packages build tools version install") {
+            Column {
+                Button(enabled = !busy, onClick = { requested = emptyList() }, modifier = Modifier.fillMaxWidth()) {
+                    Text(L.androiddev.tools.versions)
+                }
+                Hint(L.androiddev.tools.versionsHint)
+            }
         }
 
         // Step 1: import the debug snapshot or download from the configured repository.
@@ -211,18 +225,9 @@ fun AndroidDevScreen(
             }
         }
 
-        SearchableSetting(SettingsSection.ANDROID_DEV, L.androiddev.tools.versions, hint = L.androiddev.tools.versionsHint,
-            keywords = "SDK NDK CMake JDK packages build tools version install") {
-            Column {
-                Button(enabled = !busy, onClick = { requested = emptyList() }, modifier = Modifier.fillMaxWidth()) {
-                    Text(L.androiddev.tools.versions)
-                }
-                Hint(L.androiddev.tools.versionsHint)
-            }
-        }
-
         // Step 2: what to build → the parts it needs
-        SearchableSetting(SettingsSection.ANDROID_DEV, L.common.install, keywords = "sdk kotlin flutter react native compose") {
+        SearchableSetting(SettingsSection.ANDROID_DEV, L.androiddev.tools.setupGuide, hint = L.androiddev.tools.setupGuideHint,
+            keywords = "install sdk kotlin flutter react native compose") {
             InstallStep(state, cardBg, cardBorder) { requested = it }
         }
 
@@ -358,12 +363,12 @@ private fun InstallStep(state: AndroidDevManager.State, cardBg: Color, cardBorde
     val readyCount = Framework.entries.count { state.ready(it) }
 
     StepCard(
-        2, L.common.install,
+        2, L.androiddev.tools.setupGuide,
         if (readyCount > 0) L.settings.androidDev.readycountOfEntriescountReady(readyCount, Framework.entries.size) else null,
         cardBg, cardBorder,
         badgeColor = if (readyCount > 0) QuotaGreen else Amber
     ) {
-        Hint(L.settings.androidDev.pickWhatYouWantToBuild)
+        Hint(L.androiddev.tools.setupGuideHint)
         val facts = listOfNotNull(
             state.containerName?.let { if (state.chroot) L.settings.androidDev.ubuntuChrootValue(it) else L.settings.androidDev.containerValue(it) },
             state.platforms.takeIf { it.isNotEmpty() }?.let { L.settings.androidDev.sdkPlatformsJointostring(it.joinToString()) },
@@ -383,7 +388,7 @@ private fun InstallStep(state: AndroidDevManager.State, cardBg: Color, cardBorde
             PartRow(c, state, checked = c in extras, busy = busy, onPlan = onPlan) { on -> if (on) extras.add(c) else extras.remove(c) }
         }
 
-        if (isInstallTask(state.task) || isInstallTask(state.logTask)) BatchProgress(state)
+        if (isInstallTask(state.logTask)) BatchProgress(state)
         if (!busy) {
             if (plan.isNotEmpty()) Hint(L.settings.androidDev.installsParts(plan.size, plan.joinToString(", ") { it.label }))
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -393,11 +398,6 @@ private fun InstallStep(state: AndroidDevManager.State, cardBg: Color, cardBorde
                 }
             }
             if (!state.filesReady) Hint(L.settings.androidDev.theSetupFilesAreDownloadedFirst)
-        } else if (isInstallTask(state.task)) {
-            Hint(L.settings.androidDev.keepAntigemOpenTheScreenStays)
-            OutlinedButton(onClick = AndroidDevManager::stop, colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.error)) {
-                Icon(Icons.Outlined.StopCircle, null, Modifier.size(18.dp)); Spacer(Modifier.width(8.dp)); Text(L.common.stop)
-            }
         }
 
         var showParts by remember { mutableStateOf(false) }
@@ -508,6 +508,36 @@ private fun TestBuildRow(f: Framework, state: AndroidDevManager.State, busy: Boo
 private fun isInstallTask(key: String?): Boolean = key == "batch" || Component.entries.any { it.step == key }
 
 @Composable
+private fun InstallationProgress(state: AndroidDevManager.State, cardBg: Color, cardBorder: BorderStroke) {
+    val t = L.androiddev.tools
+    val current = state.batchIndex
+    val count = state.batch.size
+    StepCard(2, t.activeTask, if (count > 0) "${current + 1} / $count" else null, cardBg, cardBorder) {
+        state.batch.forEachIndexed { index, component ->
+            val selected = if (component.versioned) state.reviewedPackages +
+                listOfNotNull(t.migration.takeIf { state.migrating }) else listOf(component.label)
+            selected.forEach { label ->
+                val marker = when {
+                    index < current -> "✓"
+                    index == current -> "›"
+                    else -> "·"
+                }
+                Text("$marker  $label", fontWeight = if (index == current) FontWeight.SemiBold else FontWeight.Normal,
+                    color = if (index == current) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        }
+        BatchProgress(state)
+        Hint(L.settings.androidDev.keepAntigemOpenTheScreenStays)
+        OutlinedButton(onClick = AndroidDevManager::stop, colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.error),
+            modifier = Modifier.searchableSetting(SettingsSection.ANDROID_DEV, L.common.stop, keywords = "android installation")) {
+            Icon(Icons.Outlined.StopCircle, null, Modifier.size(18.dp))
+            Spacer(Modifier.width(8.dp))
+            Text(L.common.stop)
+        }
+    }
+}
+
+@Composable
 private fun BatchProgress(state: AndroidDevManager.State) {
     if (isInstallTask(state.task)) {
         val n = state.batch.size
@@ -516,8 +546,7 @@ private fun BatchProgress(state: AndroidDevManager.State) {
                 progress = { (state.batchIndex.toFloat() / n).coerceIn(0f, 1f) },
                 modifier = Modifier.fillMaxWidth().clip(CircleShape)
             )
-        }
-        LinearProgressIndicator(Modifier.fillMaxWidth().clip(CircleShape))
+        } else LinearProgressIndicator(Modifier.fillMaxWidth().clip(CircleShape))
         Hint(state.progress ?: state.log.lastOrNull { !it.startsWith("$") } ?: L.common.starting)
     }
     if (isInstallTask(state.logTask) && state.log.isNotEmpty()) LogBox(state.log)
