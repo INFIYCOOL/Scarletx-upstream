@@ -146,7 +146,7 @@ Dieser Aufruf baut die **einzelne Dev-App** ohne gemeinsame X11-UID. Für XFCE o
     :app:assembleDebug
 ```
 
-Dieser Aufruf prüft die geänderten Bereiche und baut die Debug-APK. Für die optionalen Tests an den echten Projektdateien vorher die [Testvariablen setzen](antigem-teststand.md#auf-einem-linux-laptop-nachbauen). Die Option `androidDevScriptsDir` bindet die Skripte des benachbarten Plugin-Forks in die Debug-App ein. Den Ordner auf `android-tools-dev` prüfen. Wenn du die APK ohne lokale Plugin-Skripte bauen möchtest, diese Zeile weglassen. Für die vollständige Testsuite die vier Zeilen mit `--tests` weglassen und die Aufgabe `:app:assembleDebug` bei Bedarf separat ausführen. [Teststand und bekannte Einschränkungen](antigem-teststand.md).
+Dieser Aufruf prüft die geänderten Bereiche und baut die Debug-APK. Für die optionalen Tests an den echten Projektdateien vorher die [Testvariablen setzen](antigem-teststand.md#auf-einem-linux-laptop-nachbauen). Die Option `androidDevScriptsDir` bindet die Skripte des benachbarten Plugin-Forks in die Debug-App ein. Den Ordner für Beta 5 auf `toolchain-dev` prüfen. Wenn du die APK ohne lokale Plugin-Skripte bauen möchtest, diese Zeile weglassen. Für die vollständige Testsuite die vier Zeilen mit `--tests` weglassen und die Aufgabe `:app:assembleDebug` bei Bedarf separat ausführen. [Teststand und bekannte Einschränkungen](antigem-teststand.md).
 
 ### 5. APK prüfen und zurück zum bisherigen Zustand
 

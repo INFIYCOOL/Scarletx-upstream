@@ -1,6 +1,6 @@
 # AntiGem und Termux IDE Wine – Stand für die weitere Entwicklung
 
-Stand 13.12.2026. **AntiGem hat bereits eine IDE.** Die Erweiterungen verwenden den vorhandenen Editor, den Projektbaum, Git, die Bridge und Run. Die Tabellen nennen die untersuchten Ausgangsversionen. Der Entwicklungsstand ist in Git auf `standalone-dev`, `android-tools-dev` und `antigem-x11-dev` dokumentiert. Die laufende Beta im Ubuntu-Chroot bleibt unverändert.
+Stand 13.12.2026. **AntiGem hat bereits eine IDE.** Die Erweiterungen verwenden den vorhandenen Editor, den Projektbaum, Git, die Bridge und Run. Die Tabellen nennen die untersuchten Ausgangsversionen. Der Entwicklungsstand ist in Git auf `standalone-dev`, `toolchain-dev`, `languages-dev` und `antigem-x11-dev` dokumentiert. Die laufende Beta im Ubuntu-Chroot bleibt unverändert.
 
 - [Arbeitsstand sichern](antigem-sichern.md) und die Entwicklung nach einer Unterbrechung fortsetzen.
 - [Debug-APK und Teststand](antigem-teststand.md) mit Anleitung für den Laptop, bekannten Testfehlern und Checkliste für das Telefon.
@@ -9,13 +9,14 @@ Stand 13.12.2026. **AntiGem hat bereits eine IDE.** Die Erweiterungen verwenden 
 - [Ubuntu ARM64 und aapt2](antigem-ubuntu-arm64-build-tools.md) mit den Gründen für das separate Werkzeug und einem reproduzierbaren Test.
 - [Freigaben und Mounts](antigem-chroot-mounts.md) mit der Korrektur für mksh sowie der Unterscheidung zwischen gesichertem Eintrag und aktivem Mount.
 - [Tastaturkorrektur und Termux:X11 Dev](antigem-x11-tastatur.md) für XFCE und LXQt, gemeinsamer Build und Gerätetest.
-- [Befehlsvorlagen und SSH-Schlüssel](antigem-befehle-und-ssh.md) als spätere Erweiterungen. Wine ist zurückgestellt.
+- [Schnellbefehle und Variablen](antigem-befehle-und-ssh.md) in Terminal, Run und IDE. Der SSH-Schlüsselgenerator und Wine sind zurückgestellt.
 
 | Arbeitskopie | Untersuchte Basis | Rolle |
 | --- | --- | --- |
-| `antigem` | `standalone-dev` bei `464aa0b8`, Basis `standalone`, 2.0.9-beta.4 | Zielprojekt |
-| `../antigem_plugins` | `android-tools-dev` ab `35ebc354` | Setup-Skripte, Befehle und Anleitungen für die Android-Entwicklung |
-| `../termux-x11` | `antigem-x11-dev` ab `3b7cc0a` | Separate X11-App für `ai.antidev`, nativer X-Server und optionaler Terminalbefehl |
+| `antigem` | `standalone-dev`, Beta 5 aus `standalone` bei `babd1bba` über Merge `48955951` | Zielprojekt |
+| `../antigem_plugins` | `toolchain-dev` bei `0eb0d6e` | Setup-Skripte, Befehle und Anleitungen für die Android-Entwicklung |
+| `../antigem_languages` | `languages-dev` bei `717462f` | Eigenes Englisch und deutsche Teilübersetzung |
+| `../termux-x11` | `antigem-x11-dev` bei `991b430` | Separate X11-App für `ai.antidev`, nativer X-Server und optionaler Terminalbefehl |
 | `../termux-ide-wine` | `master-x11-submodule-tmp` bei `bb525314` | IDE, Wine, Desktop und Files als Referenz. Die lokalen Notizen stehen in `docs/antigem-portierung.md` dieses Nachbarprojekts. |
 
 ## Einstieg auf dem Telefon
