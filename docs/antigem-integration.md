@@ -133,6 +133,10 @@ Die folgenden drei Variablen lieferten in der untersuchten Codex-Shell und über
 | [jiaxinchen-max/termux-app-packages](https://github.com/jiaxinchen-max/termux-app-packages) | Relevant für eigenständig gehostete IDE- und Wine-Komponenten. `IdeToolingRuntime` prüft das URL-Präfix, Größe und SHA-256. Ein Fork allein stellt die referenzierten Release-Dateien nicht bereit. Quellen, Artefakte und Prüfsummen zusammen planen. |
 | [jiaxinchen-max/AndroidIDE](https://github.com/jiaxinchen-max/AndroidIDE) und Sora | Im ersten Projekt liegen bereits ausgewählte Quellen, Lizenzen und `upstream-lock.json` unter `third-party/`. Ein zusätzlicher Fork ist für den Vergleich der Schnittstellen entbehrlich. |
 
+## Weitere Wünsche aus DaRemote
+
+Die [Howtos zu Befehlsvorlagen mit Variablen und zur SSH-Schlüsselerstellung](antigem-befehle-und-ssh.md) beschreiben die späteren Erweiterungen von Run, Private Space und dem SSH-Serverdialog. Beide sind vorerst nur dokumentiert. Die vier lokalen Referenzbilder bleiben außerhalb von Git.
+
 ## Reihenfolge der Entwicklung
 
 1. **Freigaben verlässlich machen.** Parser für Start und Backup zusammen testen. Den allgemeinen Schreibschutz von `/sdcard` erhalten und fehlende Einzel-Mounts kennzeichnen.
