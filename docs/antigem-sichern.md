@@ -14,6 +14,12 @@ git -C ../antigem_plugins log -3 --oneline
 
 Wenn das passt, im selben Verzeichnis `codex resume --last` verwenden. Bei mehreren Sitzungen öffnet `codex resume` die Auswahl. Das setzt voraus, dass die lokale Sitzungshistorie noch vorhanden ist. Die [Codex-Dokumentation](https://learn.chatgpt.com/docs/developer-commands?surface=cli) erklärt die Auswahl anhand des Arbeitsordners. In AntiGem kann auch der bisherige Chat noch vorhanden sein. Ein laufender Build kann einen Verbindungsabbruch überlebt haben. Vor einem neuen Build die Prozesse prüfen.
 
+## Lokale Wiederherstellungspunkte in der App
+
+Unter **Settings → Project checkpoints** heißt die selektive Option **Projects I choose**. Die Übersicht zeigt dann **Chosen projects**. Bei einem neuen Chat in einem Git-Projekt fragt AntiGem einmal nach. Mit Zustimmung legt die [Bridge](../agy_ide_bridge/pkg/checkpoint/snapshot.go) vor Chat-Nachrichten eigene Dateistände für dieses Projekt an. Die [Anbindung an Codex](../app/src/main/java/ai/antigem/data/agent/codex/CodexChatBackend.kt) gehört zum AntiGem-Chat. Wer im Terminal die Codex-CLI startet, sollte sich für diese Sitzung auf die Git-Sicherung stützen.
+
+Diese internen Dateistände liegen auf demselben System wie die Bridge. Sie können auch noch unversionierte Dateien enthalten. Vor dem Aktivieren private Bilder, Schlüssel und andere vertrauliche Dateien außerhalb des Projekts aufbewahren oder geeignete Ausschlüsse prüfen. `.gitignore`, Größenlimits und die Aufbewahrungseinstellungen bestimmen mit, welche Dateien und alten Stände verfügbar sind. Änderungen an Ausschlüssen entfernen keine früheren Kopien. Das Zurückspringen im Chat und die Wiederherstellung der Projektdateien sind getrennte Aktionen.
+
 ## Mit einem Befehl eine Sicherung erstellen
 
 Im AntiGem-Ordner auf `standalone-dev` ausführen. Im Nachbarordner `antigem_plugins` muss `android-tools-dev` ausgecheckt sein. Die Unterprojekte `termux-am` und `termux-terminal-emulator` müssen in den festgelegten Revisionen vorliegen.
