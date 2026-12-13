@@ -65,6 +65,7 @@ import ai.antigem.ui.chat.ChatViewModel
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
 
@@ -392,11 +393,12 @@ fun IdeScreen(
         }
     }
 
-    fun jumpToLocation(location: EditorLocation, openOnly: Boolean) {
+    // Cancel a pending bridge read when the user dismisses the originating dialog.
+    fun jumpToLocation(scope: CoroutineScope, location: EditorLocation, openOnly: Boolean) {
         val root = activeProject?.path ?: return
         openJob[0]?.cancel()
         openingPath = null
-        openJob[0] = coroutineScope.launch {
+        openJob[0] = scope.launch {
             val error = selectEditorLocation(location, root, profileTarget, openOnly)
             if (error != null) {
                 Toast.makeText(context, error, Toast.LENGTH_LONG).show()
@@ -411,13 +413,17 @@ fun IdeScreen(
             pendingLocation = location
         }
     }
-    if (showProblems && runnerEntry != null && problemRoot != null) {
+    if (showProblems && isVisible && runnerEntry != null && problemRoot != null) {
+        val navigation = rememberCoroutineScope()
         BuildProblemsDialog(runnerEntry, problemRoot, dismiss = { showProblems = false }) {
-            jumpToLocation(it, openOnly = false)
+            jumpToLocation(navigation, it, openOnly = false)
         }
     }
     if (symbols.visible && isVisible && projectRoot != null) {
-        ProjectSymbolsDialog(symbols, projectRoot, profileTarget, ::jumpToLocation)
+        val navigation = rememberCoroutineScope()
+        ProjectSymbolsDialog(symbols, projectRoot, profileTarget) { location, openOnly ->
+            jumpToLocation(navigation, location, openOnly)
+        }
     }
 
     ModalNavigationDrawer(
@@ -627,7 +633,7 @@ fun IdeScreen(
                                         modifier = Modifier.semantics { role = Role.Checkbox; toggleableState = ToggleableState(isWordWrap) }
                                     )
 
-                                    if (projectRoot != null && activeTab?.isDiff == false && !activeTab.isExternal) {
+                                    if (projectRoot != null && !activeTab.isDiff && !activeTab.isExternal) {
                                         DropdownMenuItem(
                                             text = { Text(L.ide.diagnostics.symbols, fontSize = 13.sp) },
                                             leadingIcon = { Icon(Icons.Default.Code, null, Modifier.size(18.dp)) },

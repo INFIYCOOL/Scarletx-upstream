@@ -56,7 +56,7 @@ internal fun rememberEditorSymbols(
         context.assets.open(ProjectSymbols.ASSET).bufferedReader().use { ProjectSymbols.load(it.readText()) }
     } }
     LaunchedEffect(state, collect, state.visible, if (collect) tabs else emptyList<OpenTab>(), active) {
-        if (!collect || root == null) {
+        if (!collect) {
             state.buffers = SymbolIndex(emptyList())
             state.paths = emptySet()
             return@LaunchedEffect
