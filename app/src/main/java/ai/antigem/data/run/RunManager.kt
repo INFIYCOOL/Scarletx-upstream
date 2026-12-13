@@ -153,6 +153,16 @@ object RunManager {
         return text.lines().map { it.trimEnd() }.dropLastWhile { it.isBlank() }.takeLast(maxLines).joinToString("\n")
     }
 
+    /** Read a limited scrollback window on the main thread. Rejoin wrapped paths on narrow screens. */
+    internal fun diagnosticOutput(entry: RunEntry): String {
+        if (find(entry.id)?.session !== entry.session || entry.target != RunConfigManager.target) return ""
+        val terminal = entry.session.terminalSession.emulator ?: return ""
+        return runCatching {
+            val screen = terminal.screen
+            screen.getSelectedText(0, -minOf(screen.activeTranscriptRows, 2400), terminal.mColumns, terminal.mRows, true)
+        }.getOrNull().orEmpty()
+    }
+
     private fun watch(entry: RunEntry) {
         watchers[entry.id] = scope.launch {
             if (entry.tmuxName != null) {

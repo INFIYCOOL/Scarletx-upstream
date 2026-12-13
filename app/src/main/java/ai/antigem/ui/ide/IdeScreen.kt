@@ -42,6 +42,7 @@ import androidx.compose.ui.viewinterop.AndroidView
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import ai.antigem.data.ide.RunCommand
+import ai.antigem.data.ide.EditorLocation
 import ai.antigem.data.ide.RunProfiles
 import ai.antigem.data.ide.ProfileError
 import ai.antigem.data.daemon.DaemonStatus
@@ -150,11 +151,21 @@ fun IdeScreen(
     val runConfigurations = profiles?.commands.orEmpty()
     // The IDE's run goes through RunManager (so the Run panel shows it too); closing the runner here still stops it
     var ideRunId by remember { mutableStateOf<String?>(null) }
+    var ideRunProject by remember { mutableStateOf<String?>(null) }
+    var runHidden by remember { mutableStateOf(false) }
+    var showProblems by remember(ideRunId, activeProject?.path, profileTarget) { mutableStateOf(false) }
+    var pendingLocation by remember(activeProject?.path, profileTarget) { mutableStateOf<EditorLocation?>(null) }
     val allRuns by ai.antigem.data.run.RunManager.runs.collectAsState()
-    val runnerSession: LocalPtySession? = allRuns.find { it.id == ideRunId }?.session
+    val runnerEntry = allRuns.find { it.id == ideRunId }
+    val runnerSession: LocalPtySession? = if (runHidden) null else runnerEntry?.session
+    val problemRoot = ideRunProject?.takeIf {
+        it.isNotBlank() && it == activeProject?.path && runnerEntry?.target == profileTarget
+    }
     fun closeIdeRun() {
         ideRunId?.let { ai.antigem.data.run.RunManager.remove(it) }
         ideRunId = null
+        ideRunProject = null
+        runHidden = false
     }
     var runnerHeightFraction by remember { mutableFloatStateOf(0.5f) }
     var isRunnerMaximized by remember { mutableStateOf(true) }
@@ -192,6 +203,7 @@ fun IdeScreen(
         reviewBuild(resolved) {
             lastExecutedProfile = profile
             closeIdeRun()
+            ideRunProject = projectPath
             ideRunId = ai.antigem.data.run.RunManager.start(context, profile.name, resolved, origin = "ide").id
         }
     }
@@ -375,6 +387,30 @@ fun IdeScreen(
                 // a newer tap owns the spinner now
                 if (openJob[0] === coroutineContext[kotlinx.coroutines.Job]) openingPath = null
             }
+        }
+    }
+
+    fun jumpToLocation(location: EditorLocation, openOnly: Boolean) {
+        val root = activeProject?.path ?: return
+        openJob[0]?.cancel()
+        openingPath = null
+        openJob[0] = coroutineScope.launch {
+            val error = selectEditorLocation(location, root, profileTarget, openOnly)
+            if (error != null) {
+                Toast.makeText(context, error, Toast.LENGTH_LONG).show()
+                return@launch
+            }
+            showProblems = false
+            runHidden = runnerEntry != null
+            showHtmlPreview = false
+            showMarkdownPreview = false
+            showFindBar = false
+            pendingLocation = location
+        }
+    }
+    if (showProblems && runnerEntry != null && problemRoot != null) {
+        BuildProblemsDialog(runnerEntry, problemRoot, dismiss = { showProblems = false }) {
+            jumpToLocation(it, openOnly = false)
         }
     }
 
@@ -811,6 +847,18 @@ fun IdeScreen(
                                 val activePath = activeTabPath
                                 val activeFile = activePath?.let { File(it) }
                                 val isAutoMode = selectedProfileName == null
+
+                                if (runnerEntry != null && runHidden) {
+                                    DropdownMenuItem(
+                                        text = { Text(L.ide.diagnostics.showRun) },
+                                        leadingIcon = { Icon(Icons.Default.Terminal, null) },
+                                        onClick = {
+                                            showRunMenu = false
+                                            runHidden = false
+                                        }
+                                    )
+                                    HorizontalDivider()
+                                }
 
                                 // Mode 1: Auto (Active Tab File)
                                 DropdownMenuItem(
@@ -1584,6 +1632,15 @@ fun IdeScreen(
                                     view.isWordWrapEnabled = isWordWrap
                                     view.isReadOnly = activeTab.isReadOnly
                                     view.setFile(activeTab.name, activeTab.content)
+                                    pendingLocation?.takeIf { it.path == activeTab.path }?.let { location ->
+                                        view.post {
+                                            if (pendingLocation === location && currentEditorView === view &&
+                                                IdeDaemonManager.activeTabPath.value == location.path && RunConfigManager.target == profileTarget) {
+                                                view.goToLine(location.line, location.column)
+                                                pendingLocation = null
+                                            }
+                                        }
+                                    }
                                     canUndo = view.canUndo()
                                     canRedo = view.canRedo()
                                     view.onContentChangeListener = { newText ->
@@ -2070,6 +2127,7 @@ fun IdeScreen(
                             isMaximized = isRunnerMaximized,
                             // TalkBack: out of reach while the sidebar is drawn over it
                             coveredForA11y = sidebarOpen,
+                            onProblems = if (problemRoot != null) ({ showProblems = true }) else null,
                             onToggleMaximize = {
                                 if (isRunnerMaximized) {
                                     isRunnerMaximized = false

@@ -194,13 +194,14 @@ class CodeEditorView @JvmOverloads constructor(
     fun lineCount(): Int = editor.lineCount.coerceAtLeast(1)
 
     /**
-     * Puts the cursor at the start of [line] (1-based; clamped to the file) and scrolls it into view. Only moves the
+     * Puts the cursor at [line] and [column] (1-based, clamped to the file) and scrolls it into view. Only moves the
      * cursor: the text isn't copied or set again.
      */
-    fun goToLine(line: Int) {
+    fun goToLine(line: Int, column: Int = 1) {
         try {
-            val target = (line - 1).coerceIn(0, lineCount() - 1)
-            editor.setSelection(target, 0)
+            val target = line.coerceIn(1, lineCount()) - 1
+            val offset = (column.coerceAtLeast(1) - 1).coerceAtMost(editor.text.getColumnCount(target))
+            editor.setSelection(target, offset)
             editor.ensureSelectionVisible()
         } catch (e: Exception) {
             Log.e(TAG, "goToLine error", e)

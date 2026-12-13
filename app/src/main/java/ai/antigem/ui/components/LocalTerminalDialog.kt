@@ -123,6 +123,8 @@ fun LocalTerminalContent(
     onToggleMaximize: (() -> Unit)? = null,
     onDragDelta: ((Float) -> Unit)? = null,
     onRetry: (() -> Unit)? = null,
+    /** Optional IDE action to inspect the compiler output of this run. */
+    onProblems: (() -> Unit)? = null,
     /** The title / retry / close bar above a [customSession]; off where the screen shows its own (the Run screen). */
     showSessionHeader: Boolean = true,
     /** The screen whose keyboard focus this terminal takes; null = none (the Run screen's terminal). */
@@ -597,6 +599,14 @@ fun LocalTerminalContent(
                                 modifier = Modifier.weight(1f)
                             )
 
+                            if (onProblems != null) {
+                                IconButton(onClick = onProblems,
+                                    modifier = Modifier.a11yMinTouchTarget(LocalTalkBackOn.current).size(30.dp)) {
+                                    Icon(Icons.Default.BugReport, L.ide.diagnostics.problems,
+                                        tint = ai.antigem.theme.ThemeTerminal.on(Color.LightGray, 0.9f),
+                                        modifier = Modifier.size(20.dp))
+                                }
+                            }
                             if (onToggleMaximize != null) {
                                 IconButton(
                                     onClick = onToggleMaximize,
