@@ -13,6 +13,7 @@ import ai.antigem.ui.settings.InstallationProgress
 import ai.antigem.ui.settings.PackageDialog
 import ai.antigem.ui.settings.ProfileEditor
 import android.os.Bundle
+import android.view.Display
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
@@ -29,7 +30,11 @@ import androidx.compose.ui.unit.dp
 class UiSmokeActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        check(packageName == "ai.antidev.preview")
+        check(packageName == "dev.kriz84.antigem.uipreview")
+        // Keep this test off the user's main screen, including after a display change.
+        window.decorView.addOnLayoutChangeListener { view, _, _, _, _, _, _, _, _ ->
+            if (view.display?.displayId == Display.DEFAULT_DISPLAY && !isFinishing) finishAndRemoveTask()
+        }
         LanguageManager.init(this)
         ThemeManager.init(this)
         setContent {
@@ -66,8 +71,13 @@ private fun inventory(): ToolInventory {
     val packages = listOf("platform-tools", "platforms;android-35", "platforms;android-36", "platforms;android-37",
         "build-tools;36.0.0", "build-tools;35.0.0", "cmdline-tools;21.0", "cmake;3.22.1", "cmake;4.1.2",
         "ndk;27.1.12297006", "ndk;28.2.13676358", "ndk;29.0.14206865")
-    val catalog = AndroidCatalog(packages.associateWith { ToolPackage(it, bytes = 1024L * 1024L) },
-        timestamp = System.currentTimeMillis())
+    // A real catalog includes a license reference and text. This inert fixture lets the
+    // normal validator reach review. Installation stays disabled in read-only mode.
+    val catalog = AndroidCatalog(
+        packages.associateWith { ToolPackage(it, bytes = 1024L * 1024L, license = "ui-test-only") },
+        licenses = mapOf("ui-test-only" to "UI test only. No packages will be installed."),
+        timestamp = System.currentTimeMillis()
+    )
     return ToolInventory(target, env, catalog, null)
 }
 

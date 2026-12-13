@@ -1211,7 +1211,7 @@ androidComponents {
         // TEMPORARY: x86_64 debug builds stay ai.antigem while the x86_64 rootfs is made on the emulator (its backup
         // must have ai.antigem paths). Remove `&& !isX86` once that rootfs is hosted.
         if (variant.buildType == "debug" && !isX86) {
-            variant.applicationId.set(if (uiSmoke) "ai.antidev.preview" else "ai.antidev")
+            variant.applicationId.set(if (uiSmoke) "dev.kriz84.antigem.uipreview" else "ai.antidev")
             if (uiSmoke) variant.sources.kotlin?.addStaticSourceDirectory("src/uiSmoke/kotlin")
         }
 

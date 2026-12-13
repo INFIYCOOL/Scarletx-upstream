@@ -37,7 +37,7 @@ Die Beobachtung betrifft **Einstellungen → Codex → Plugins**. Die Android-En
 
 Für diesen Build wurden die [speichersparenden Einstellungen](antigem-ubuntu-arm64-build-tools.md#weniger-schreibzugriffe-und-ram-beim-bauen) verwendet. Gradle hat eine ältere Kotlin-Ausgabe von Beta 5 aus dem Build-Cache geladen. Erst nach Rückkehr zum unveränderten Dev-Quellstand wurde inkrementell kompiliert. Tests und Verpackung liefen in separaten Gradle-Prozessen. Der APK-Schritt dauerte 8 Minuten 40 Sekunden mit maximal 1.620 MiB Java-Heap. Beim letzten Messpunkt erfasste der Kernel für den Gradle-Prozess 1,95 GiB maximalen residenten Speicher und 653,5 MiB angeforderte Schreibvorgänge. Diese Werte erfassen weder alle Kindprozesse noch alle Build-Phasen.
 
-Für einen Neubau mit X11 die [Anleitung zum APK-Paar](antigem-x11-tastatur.md#beide-apks-mit-einem-befehl-bauen) verwenden. Für die isolierte UI-Probe gibt es `-PantigemUiSmoke=true` mit der eigenen Kennung `ai.antidev.preview` und den Testdaten aus `app/src/uiSmoke`. In einem separaten Buildordner ohne X11-Parameter bauen. Beide Varianten erzeugen standardmäßig denselben APK-Dateinamen.
+Für einen Neubau mit X11 die [Anleitung zum APK-Paar](antigem-x11-tastatur.md#beide-apks-mit-einem-befehl-bauen) verwenden. Für die isolierte UI-Probe gibt es `-PantigemUiSmoke=true` mit der eigenen Kennung `dev.kriz84.antigem.uipreview` und den Testdaten aus `app/src/uiSmoke`. In einem separaten Buildordner ohne X11-Parameter bauen. Die Test-App ist nur für ein virtuelles Display gedacht und schließt sich auf dem Hauptbildschirm. Der Testkatalog verwendet ausschließlich Beispieldaten. Beide Varianten erzeugen standardmäßig denselben APK-Dateinamen.
 
 ## Frühere Prüfungen unter Beta 4
 
