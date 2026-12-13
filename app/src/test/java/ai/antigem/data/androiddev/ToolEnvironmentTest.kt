@@ -135,6 +135,20 @@ class ToolEnvironmentTest {
         assertTrue(AndroidBuildCheck.missing(global, env).isEmpty())
     }
 
+    @Test fun warnOnlyForConfiguredDebianResourceToolOnNewPlatforms() {
+        val key = "android.aapt2FromMavenOverride"
+        val version = "META\tsystemAapt2\t2.19-debian"
+        val project = AndroidProject("/", emptyMap(), listOf(ToolRequirement(":app", "platforms;android-37.1")),
+            mapOf("gradle.properties · $key" to "/usr/bin/aapt2"), emptySet())
+        val system = snapshot(version)
+        assertTrue(system.warnSystemAapt2(project))
+        assertFalse(system.warnSystemAapt2(null))
+        assertFalse(system.warnSystemAapt2(project.copy(settings = emptyMap())))
+        assertFalse(system.warnSystemAapt2(project.copy(requirements = listOf(ToolRequirement(":app", "platforms;android-35")))))
+        assertFalse(snapshot(version, "PROP\t$key\t/custom/aapt2").warnSystemAapt2(project))
+        assertFalse(snapshot("META\tsystemAapt2\t2.20-13193326").warnSystemAapt2(project))
+    }
+
     @Test fun bootstrapNeverReplacesAnExistingDifferentCommandLineVersion() {
         val env = snapshot("META\tcommandLine\tready", "META\tcliRevision\t19.0",
             "PKG\tjdk;21\t21\t/jdk\t/bin/javac\tpresent")

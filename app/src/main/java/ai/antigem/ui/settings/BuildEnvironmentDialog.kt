@@ -112,6 +112,8 @@ internal fun ToolProjectDetails(project: AndroidProject?, env: ToolEnvironment?)
     }
     env?.meta?.get("gradle")?.let { DetailLine("GRADLE_USER_HOME", it) }
     env?.meta?.get("wrapper")?.let { DetailLine(t.wrapper, toolState(it), it == "absent") }
+    env?.meta?.get("systemAapt2")?.let { DetailLine("/usr/bin/aapt2", it) }
+    if (env?.warnSystemAapt2(project) == true) ToolNote(t.aaptCompatibility, true)
     if (env?.legacyOverride == true) ToolNote(t.legacy, true)
     if (env?.meta?.get("policy") == "custom") ToolNote(t.customPolicy, true)
     env?.gradleProperties?.forEach { (key, value) -> DetailLine("~/.gradle · $key", value) }

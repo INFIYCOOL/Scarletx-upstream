@@ -34,6 +34,17 @@ internal class ToolEnvironment private constructor(
     val hasJava = packages.values.any { it.ready && ToolGroup.parse(it.id) == ToolGroup.JDK && it.id.substringAfter(';').toInt() >= 17 }
     val ready = packages.filterValues { it.ready }.keys
 
+    /** A local resource-link test failed on these platforms. A per-command override can still work. */
+    fun warnSystemAapt2(project: AndroidProject?): Boolean {
+        if (project == null || meta["systemAapt2"] != "2.19-debian") return false
+        val key = "android.aapt2FromMavenOverride"
+        val configured = gradleProperties[key] ?: project.settings["gradle.properties · $key"]
+        return configured == "/usr/bin/aapt2" && project.requirements.any {
+            it.id.startsWith("platforms;android-") &&
+                (it.id.substringAfter("android-").substringBefore('.').toIntOrNull() ?: 0) >= 36
+        }
+    }
+
     companion object {
         private val named = Regex("[A-Za-z_][A-Za-z0-9_]{0,127}")
         private val allowed = setOf("HOME", "PREFIX", "JAVA_HOME", "ANDROID_HOME", "ANDROID_SDK_ROOT",
@@ -42,7 +53,7 @@ internal class ToolEnvironment private constructor(
             "XDG_RUNTIME_DIR", "DISPLAY")
         private val display = Regex(""":[0-9]{1,5}(?:\.[0-9]{1,5})?""")
         private val metaKeys = setOf("arch", "cwd", "user", "os", "sdk", "gradle", "freeKiB", "policy",
-            "commandLine", "cliRevision", "wrapper", "launcher", "sdkDownload", "javaDownload")
+            "commandLine", "cliRevision", "wrapper", "launcher", "sdkDownload", "javaDownload", "systemAapt2")
         private val propertyKeys = setOf("android.builder.sdkDownload", "org.gradle.java.home",
             "org.gradle.java.installations.auto-download", "android.aapt2FromMavenOverride", "org.gradle.vfs.watch")
 

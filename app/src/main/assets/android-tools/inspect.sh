@@ -79,6 +79,13 @@ free=$(df -Pk "$HOME" 2>/dev/null | awk 'END {print $4}')
 if [ -r /etc/os-release ]; then
     emit META os "$(sed -n 's/^PRETTY_NAME="\(.*\)"/\1/p' /etc/os-release | head -1)"
 fi
+# Only probe the distribution's tool. A Gradle override can point into an untrusted project.
+if [ -x /usr/bin/aapt2 ]; then
+    version=$(timeout 2 /usr/bin/aapt2 version 2>&1 | head -1)
+    if [[ "$version" =~ ^Android\ Asset\ Packaging\ Tool\ \(aapt\)\ ([0-9][a-zA-Z0-9.-]{0,63})$ ]]; then
+        emit META systemAapt2 "${BASH_REMATCH[1]}"
+    fi
+fi
 if [ -e "$gh/init.d/antigem-arm64.gradle" ]; then
     init="$gh/init.d/antigem-arm64.gradle"
     if ! grep -q '^// AntiGem (android-setup.sh sdk)' "$init"; then emit META policy custom
