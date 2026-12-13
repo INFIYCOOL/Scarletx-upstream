@@ -176,6 +176,7 @@ fun IdeScreen(
             ai.antigem.data.run.RunTemplates.detect(context, path).flatMap { g -> g.templates.map { g.kind to it } }
     }
 
+    val reviewBuild = ai.antigem.ui.run.rememberBuildReview()
     fun executeRun(profile: RunConfiguration) {
         if (ai.antigem.data.preferences.AuthPreferences.currentRemoteMode &&
             !ai.antigem.data.preferences.AuthPreferences.remoteShell) {
@@ -188,9 +189,11 @@ fun IdeScreen(
             Toast.makeText(context, L.run.screen.checkRunProfile, Toast.LENGTH_LONG).show()
             return
         }
-        lastExecutedProfile = profile
-        closeIdeRun()
-        ideRunId = ai.antigem.data.run.RunManager.start(context, profile.name, resolved, origin = "ide").id
+        reviewBuild(resolved) {
+            lastExecutedProfile = profile
+            closeIdeRun()
+            ideRunId = ai.antigem.data.run.RunManager.start(context, profile.name, resolved, origin = "ide").id
+        }
     }
 
     val findFocusRequester = remember { FocusRequester() }
@@ -2090,7 +2093,6 @@ fun IdeScreen(
                                 }
                             },
                             onRetry = {
-                                closeIdeRun()
                                 lastExecutedProfile?.let { executeRun(it) }
                             },
                             onClose = {

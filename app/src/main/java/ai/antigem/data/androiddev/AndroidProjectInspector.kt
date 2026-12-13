@@ -24,6 +24,16 @@ internal data class AndroidProject(
     val unresolved: Set<String>
 ) {
     fun requested(known: Collection<String>) = requirements.groupBy { it.resolve(known) }
+
+    /** A path in one module cannot waive another module's side-by-side requirement. */
+    fun usesCustomNdk(module: String) = "local.properties · ndk.dir" in settings ||
+        "$module · ndkPath" in settings || "$module · ndkPath" in unresolved
+
+    fun needsSdkPackage(id: String, claims: List<ToolRequirement>): Boolean = when (ToolGroup.parse(id)) {
+        ToolGroup.NDK -> claims.any { !usesCustomNdk(it.module) }
+        ToolGroup.CMAKE -> "local.properties · cmake.dir" !in settings
+        else -> true
+    }
 }
 
 /**

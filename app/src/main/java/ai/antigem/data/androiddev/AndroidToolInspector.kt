@@ -34,12 +34,23 @@ internal object AndroidToolInspector {
 
     fun managedSource() = if (ChrootSetup.install() == null) EnvironmentSource.PROOT else EnvironmentSource.SHELL
 
-    fun hasContainer(context: Context): Boolean {
-        if (ChrootSetup.install() != null) return true
+    suspend fun hasContainer(context: Context): Boolean =
+        ChrootSetup.install() != null || withContext(Dispatchers.IO) { hasLocalContainer(context) }
+
+    private fun hasLocalContainer(context: Context): Boolean {
         val root = File(LocalEnvironmentManager.getPrefixDir(context),
             "var/lib/proot-distro/containers/${AndroidDevManager.CONTAINER}/rootfs")
         return File(root, "usr/bin/apt-get").isFile
     }
+
+    /** Discover installed runtimes and saved profile names without connecting or returning credentials. */
+    suspend fun localRuntimes(context: Context) = withContext(Dispatchers.IO) {
+        val saved = AuthPreferences(context).listProfiles(remote = true)
+            .map { it.optString("name") }.filter(String::isNotBlank).distinct()
+        LocalRuntimes(LocalEnvironmentManager.isTermuxInstalled(context), hasLocalContainer(context), saved)
+    }
+
+    data class LocalRuntimes(val termux: Boolean, val proot: Boolean, val remoteProfiles: List<String>)
 
     suspend fun project(folder: String?): AndroidProject? = withContext(Dispatchers.IO) {
         if (folder.isNullOrBlank()) return@withContext null

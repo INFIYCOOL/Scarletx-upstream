@@ -20,11 +20,15 @@ while IFS= read -r name; do
     [[ "$name" =~ ^[a-zA-Z_][a-zA-Z_0-9]{0,127}$ ]] && emit NAME "$name"
 done < <(compgen -e)
 for name in HOME PREFIX JAVA_HOME ANDROID_HOME ANDROID_SDK_ROOT ANDROID_USER_HOME ANDROID_NDK_HOME \
-        ANDROID_NDK_ROOT NDK_HOME GRADLE_HOME GRADLE_USER_HOME CMAKE_HOME FLUTTER_ROOT GOPATH GOROOT CARGO_HOME TMPDIR; do
+        ANDROID_NDK_ROOT NDK_HOME GRADLE_HOME GRADLE_USER_HOME CMAKE_HOME FLUTTER_ROOT GOPATH GOROOT CARGO_HOME TMPDIR \
+        XDG_RUNTIME_DIR DISPLAY; do
     if ! [[ -v "$name" ]]; then
         emit VAR "$name" unset
     elif [ -z "${!name}" ]; then
         emit VAR "$name" empty
+    elif [ "$name" = DISPLAY ]; then
+        if [[ "$DISPLAY" =~ ^:[0-9]{1,5}(\.[0-9]{1,5})?$ ]]; then emit VAR DISPLAY present "$DISPLAY"
+        else emit VAR DISPLAY hidden; fi
     elif [[ "${!name}" = /* && "${!name}" != *://* && "${!name}" != *[$'\t\r\n']* ]]; then
         emit VAR "$name" "$(dir_state "${!name}")" "${!name}"
     else
@@ -67,6 +71,8 @@ if [[ "${3:-}" =~ ^[0-9][0-9a-z.-]*$ ]]; then
     emit META wrapper "$wrapper"
 fi
 if command -v adev >/dev/null; then emit META launcher present; fi
+if [ "$(printenv ORG_GRADLE_PROJECT_android.builder.sdkDownload 2>/dev/null)" = false ]; then emit META sdkDownload false; fi
+case " ${GRADLE_OPTS:-} " in *" -Dorg.gradle.java.installations.auto-download=false "*) emit META javaDownload false ;; esac
 free=$(df -Pk "$HOME" 2>/dev/null | awk 'END {print $4}')
 [ ! -d "$sdk" ] || free=$(df -Pk "$sdk" 2>/dev/null | awk 'END {print $4}')
 [[ "$free" =~ ^[0-9]+$ ]] && emit META freeKiB "$free"

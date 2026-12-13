@@ -38,9 +38,11 @@ internal class ToolEnvironment private constructor(
         private val named = Regex("[A-Za-z_][A-Za-z0-9_]{0,127}")
         private val allowed = setOf("HOME", "PREFIX", "JAVA_HOME", "ANDROID_HOME", "ANDROID_SDK_ROOT",
             "ANDROID_USER_HOME", "ANDROID_NDK_HOME", "ANDROID_NDK_ROOT", "NDK_HOME", "GRADLE_HOME",
-            "GRADLE_USER_HOME", "CMAKE_HOME", "FLUTTER_ROOT", "GOPATH", "GOROOT", "CARGO_HOME", "TMPDIR")
+            "GRADLE_USER_HOME", "CMAKE_HOME", "FLUTTER_ROOT", "GOPATH", "GOROOT", "CARGO_HOME", "TMPDIR",
+            "XDG_RUNTIME_DIR", "DISPLAY")
+        private val display = Regex(""":[0-9]{1,5}(?:\.[0-9]{1,5})?""")
         private val metaKeys = setOf("arch", "cwd", "user", "os", "sdk", "gradle", "freeKiB", "policy",
-            "commandLine", "cliRevision", "wrapper", "launcher")
+            "commandLine", "cliRevision", "wrapper", "launcher", "sdkDownload", "javaDownload")
         private val propertyKeys = setOf("android.builder.sdkDownload", "org.gradle.java.home",
             "org.gradle.java.installations.auto-download", "android.aapt2FromMavenOverride", "org.gradle.vfs.watch")
 
@@ -67,7 +69,10 @@ internal class ToolEnvironment private constructor(
                     "META" -> if (key in metaKeys) meta[key] = v
                     "NAME" -> if (named.matches(key)) names += key
                     "VAR" -> if (key in allowed) {
-                        val path = parts.getOrNull(4)?.takeIf { it.startsWith("/") && v in setOf("dir", "absent") }
+                        val path = parts.getOrNull(4)?.takeIf {
+                            if (key == "DISPLAY") v == "present" && display.matches(it)
+                            else it.startsWith("/") && v in setOf("dir", "absent")
+                        }
                         variables[key] = PathVariable(v, path)
                     }
                     "PATH" -> if (v.isNotEmpty()) paths += SearchPath(v, key == "dir", !pathSet.add(v))
@@ -114,12 +119,14 @@ internal class ToolInventory(
         if (group != 0) group else AndroidCatalog.compareVersions(b.id, a.id)
     }
     val sdkConflict = project?.settings?.get("local.properties · sdk.dir")?.let { it.trimEnd('/') != target.sdk } == true
-    val explicitNdkPath = project?.settings?.keys?.any { it.endsWith(" · ndkPath") || it.endsWith(" · ndk.dir") } == true
+    val explicitNdkPath = project?.let { model ->
+        "local.properties · ndk.dir" in model.settings || (model.settings.keys + model.unresolved).any { it.endsWith(" · ndkPath") }
+    } == true
 
     fun missingProjectSelection(includePreview: Boolean, includeObsolete: Boolean): Set<String> = rows.filter { row ->
         row.requested.isNotEmpty() && row.installed == null && row.selectable(target.arm64, false) &&
             (includePreview || row.offer?.preview == false) && (includeObsolete || row.offer?.obsolete == false) &&
-            (!sdkConflict || row.group == ToolGroup.JDK) && (!explicitNdkPath || row.group != ToolGroup.NDK)
+            (!sdkConflict || row.group == ToolGroup.JDK) && project?.needsSdkPackage(row.id, row.requested) != false
     }.mapTo(linkedSetOf()) { it.id }
 
     fun plan(ids: Set<String>, migrate: Boolean, repair: Boolean): PackagePlan? {
@@ -133,7 +140,9 @@ internal class ToolInventory(
         if (target != plan.target || environment.sdk != target.sdk) return PlanIssue.TARGET
         if (environment.freeBytes?.let { plan.knownBytes > it } == true) return PlanIssue.SPACE
         if (plan.androidPackages.isEmpty() && !plan.migrate) return null
-        if (environment.meta["commandLine"] == "incompatible") return PlanIssue.COMMAND_CONFLICT
+        if (environment.meta["commandLine"] == "incompatible" ||
+            (environment.hasCommandLine && plan.packages.any { it.id == ToolGroup.BOOTSTRAP } &&
+                environment.meta["cliRevision"] != ToolGroup.BOOTSTRAP.substringAfter(';'))) return PlanIssue.COMMAND_CONFLICT
         if (!environment.hasCommandLine && plan.packages.none { it.id == ToolGroup.BOOTSTRAP }) return PlanIssue.BOOTSTRAP
         if (!environment.hasJava && plan.packages.none { it.group == ToolGroup.JDK && it.version.toInt() >= 17 }) return PlanIssue.JAVA
         if (environment.legacyOverride && !plan.migrate) return PlanIssue.MIGRATE
@@ -144,3 +153,32 @@ internal class ToolInventory(
 }
 
 internal enum class PlanIssue { TARGET, SPACE, COMMAND_CONFLICT, BOOTSTRAP, JAVA, MIGRATE, CUSTOM, LICENSE }
+
+/** Match only the simple Android launcher commands used by our templates. Custom shell code remains user code. */
+internal object AndroidBuildCheck {
+    private val managed = Regex("""^adev\s+['"]?(?:(?:\./)?gradlew['"]?(?:\s|$)|flutter\s+(?:build|run)['"]?(?:\s|$))""")
+    fun managed(command: String) = managed.containsMatchIn(command.trimStart())
+
+    fun missing(project: AndroidProject?, env: ToolEnvironment): List<String> {
+        val result = linkedSetOf<String>()
+        if (!env.hasCommandLine) result += ToolGroup.BOOTSTRAP
+        val needs = project?.requested(env.packages.keys).orEmpty()
+        for ((id, claims) in needs) {
+            if (project?.needsSdkPackage(id, claims) == false) continue
+            if (id !in env.ready) result += id
+        }
+        return result.toList()
+    }
+
+    fun downloadDisabled(command: String, env: ToolEnvironment, project: AndroidProject? = null): Boolean {
+        val flags = command.split(Regex("""\s+""")).map { it.trim('\'', '"') }
+        fun disabled(property: String, meta: String, vararg forms: String): Boolean {
+            val settings = flags.filter { value -> forms.any { value.startsWith("$it$property=") } }
+            if (settings.isNotEmpty()) return settings.all { it.substringAfter('=') == "false" }
+            if (meta == "javaDownload" && env.meta[meta] == "false") return true
+            return (env.gradleProperties[property] ?: project?.settings?.get("gradle.properties · $property") ?: env.meta[meta]) == "false"
+        }
+        return disabled("android.builder.sdkDownload", "sdkDownload", "-P", "-Dorg.gradle.project.") &&
+            disabled("org.gradle.java.installations.auto-download", "javaDownload", "-D", "-P")
+    }
+}

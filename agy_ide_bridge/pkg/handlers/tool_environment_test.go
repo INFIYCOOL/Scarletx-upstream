@@ -17,12 +17,16 @@ func TestToolEnvironmentFiltersValuesAndKeepsPathOrder(t *testing.T) {
 	t.Setenv("PATH", strings.Join([]string{dir, dir + "/gone", dir}, string(os.PathListSeparator)))
 	t.Setenv("AG_TEST_TOKEN", "top-secret")
 	t.Setenv("ANDROID_HOME", dir)
+	t.Setenv("DISPLAY", ":3.0")
 	t.Setenv("ANDROID_SDK_ROOT", "")
 	t.Setenv("GRADLE_HOME", "/x\nAGV\tNAME\tFORGED")
 	t.Setenv("JAVA_HOME", "https://private:password@hostname")
 	rec := httptest.NewRecorder()
 	(&Handler{}).ToolEnvironmentHandler(rec, httptest.NewRequest(http.MethodGet, "/api/tools/environment?key=AG_TEST_TOKEN", nil))
 	body := rec.Body.String()
+	if !strings.Contains(body, "VAR\tDISPLAY\tpresent\t:3.0\n") {
+		t.Fatal("local display missing")
+	}
 	for _, want := range []string{"AGV\tNAME\tAG_TEST_TOKEN\n", "VAR\tANDROID_HOME\tdir\t" + dir, "VAR\tANDROID_SDK_ROOT\tempty\n", "PATH\tabsent\t" + dir + "/gone", "AGV\tEND\n"} {
 		if !strings.Contains(body, want) {
 			t.Errorf("missing %q", want)

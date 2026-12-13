@@ -71,7 +71,8 @@ class ToolEnvironmentTest {
             temp.resolve(".gradle/gradle.properties").writeText("secret=HIDDEN_VALUE\nandroid.builder.sdkDownload=false")
             val proc = ProcessBuilder("bash", file.path, sdk.absolutePath, temp.resolve("jvm").absolutePath)
             proc.environment().putAll(mapOf("HOME" to temp.path, "GRADLE_USER_HOME" to temp.resolve(".gradle").path,
-                "ANTIGEM_SECRET" to "HIDDEN_VALUE", "ANDROID_HOME" to sdk.absolutePath, "ANDROID_NDK_ROOT" to ""))
+                "ANTIGEM_SECRET" to "HIDDEN_VALUE", "ANDROID_HOME" to sdk.absolutePath, "ANDROID_NDK_ROOT" to "",
+                "DISPLAY" to ":1.0", "GRADLE_OPTS" to "-Dsecret=HIDDEN_VALUE -Dorg.gradle.java.installations.auto-download=false"))
             val running = proc.start()
             val output = running.inputStream.bufferedReader().readLines()
             assertEquals(0, running.waitFor())
@@ -83,6 +84,64 @@ class ToolEnvironmentTest {
             assertEquals("false", env.gradleProperties["android.builder.sdkDownload"])
             assertEquals("empty", env.variables.getValue("ANDROID_NDK_ROOT").state)
             assertEquals("dir", env.variables.getValue("ANDROID_HOME").state)
+            assertEquals(PathVariable("present", ":1.0"), env.variables["DISPLAY"])
+            assertEquals("false", env.meta["javaDownload"])
         } finally { temp.deleteRecursively() }
+    }
+
+    @Test fun buildCheckNeedsExactRevisionsAndNoImplicitSdkDownload() {
+        val cmd = "adev ./gradlew assembleDebug"
+        assertTrue(AndroidBuildCheck.managed(cmd))
+        assertTrue(AndroidBuildCheck.managed("adev flutter build apk --debug"))
+        assertFalse(AndroidBuildCheck.managed("adev flutter pub get"))
+        assertFalse(AndroidBuildCheck.managed("echo adev ./gradlew"))
+        val installed = snapshot("META\tcommandLine\tready",
+            "PKG\tplatforms;android-37.0\t2\t/p\t\tpresent",
+            "PKG\tndk;28.2.13676358\t28\t/ndk\t/bin/clang\tpresent")
+        val project = AndroidProject("/", emptyMap(), listOf(
+            ToolRequirement(":app", "platforms;android-37.1"), ToolRequirement(":other", "platforms;android-37"),
+            ToolRequirement(":app", "ndk;27.1.12297006")
+        ), emptyMap(), emptySet())
+        assertEquals(listOf("platforms;android-37.1", "ndk;27.1.12297006"), AndroidBuildCheck.missing(project, installed))
+        assertFalse(AndroidBuildCheck.downloadDisabled(cmd, installed))
+        val guarded = snapshot("META\tsdkDownload\tfalse", "META\tjavaDownload\tfalse")
+        val sdkOnly = "$cmd -Pandroid.builder.sdkDownload=false"
+        assertFalse(AndroidBuildCheck.downloadDisabled(sdkOnly, installed))
+        assertTrue(AndroidBuildCheck.downloadDisabled("$sdkOnly -Dorg.gradle.java.installations.auto-download=false", installed))
+        assertTrue(AndroidBuildCheck.downloadDisabled(cmd, guarded))
+        assertFalse(AndroidBuildCheck.downloadDisabled("$cmd '-Pandroid.builder.sdkDownload=true'", guarded))
+        assertFalse(AndroidBuildCheck.downloadDisabled("$sdkOnly -Pandroid.builder.sdkDownload=true", guarded))
+        assertFalse(AndroidBuildCheck.downloadDisabled("$cmd -Dorg.gradle.java.installations.auto-download=true", guarded))
+        assertTrue(AndroidBuildCheck.managed("adev './gradlew assembleDebug'"))
+        val unsafe = project.copy(settings = mapOf("gradle.properties · android.builder.sdkDownload" to "true"))
+        assertFalse(AndroidBuildCheck.downloadDisabled(cmd, guarded, unsafe))
+    }
+
+    @Test fun customPathsAffectOnlyTheirOwnModuleAndTool() {
+        val one = "ndk;27.1.12297006"
+        val two = "ndk;28.2.13676358"
+        val cmake = "cmake;3.22.1"
+        val env = snapshot("META\tcommandLine\tready")
+        val catalog = AndroidCatalog(listOf(one, two, cmake).associateWith { ToolPackage(it) })
+        val project = AndroidProject("/", emptyMap(), listOf(
+            ToolRequirement(":app", one), ToolRequirement(":lib", two), ToolRequirement(":other", cmake)
+        ), mapOf(":app · ndkPath" to "/local/ndk", "local.properties · cmake.dir" to "/local/cmake"), emptySet())
+        val inventory = ToolInventory(target, env, catalog, project)
+        assertEquals(setOf(two), inventory.missingProjectSelection(false, false))
+        assertEquals(listOf(two), AndroidBuildCheck.missing(project, env))
+        val shared = project.copy(requirements = project.requirements + ToolRequirement(":lib", one))
+        assertEquals(setOf(one, two), AndroidBuildCheck.missing(shared, env).toSet())
+        val global = shared.copy(settings = shared.settings + ("local.properties · ndk.dir" to "/ndk"))
+        assertTrue(AndroidBuildCheck.missing(global, env).isEmpty())
+    }
+
+    @Test fun bootstrapNeverReplacesAnExistingDifferentCommandLineVersion() {
+        val env = snapshot("META\tcommandLine\tready", "META\tcliRevision\t19.0",
+            "PKG\tjdk;21\t21\t/jdk\t/bin/javac\tpresent")
+        val ids = setOf(ToolGroup.BOOTSTRAP, "platforms;android-36")
+        val catalog = AndroidCatalog(ids.associateWith { ToolPackage(it, license = "sdk") }, mapOf("sdk" to "license"))
+        val inventory = ToolInventory(target, env, catalog, null)
+        assertEquals(PlanIssue.COMMAND_CONFLICT, inventory.issue(inventory.plan(ids, false, false)!!))
+        assertNull(inventory.issue(inventory.plan(ids - ToolGroup.BOOTSTRAP, false, false)!!))
     }
 }

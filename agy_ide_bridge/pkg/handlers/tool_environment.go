@@ -10,17 +10,18 @@ import (
 	"strings"
 )
 
-// Only development paths have values. The client cannot request arbitrary keys, commands or files.
+// Only development paths and local X displays have values. The client cannot request arbitrary keys.
 var developmentPaths = []string{
 	"HOME", "PREFIX", "JAVA_HOME", "ANDROID_HOME", "ANDROID_SDK_ROOT", "ANDROID_USER_HOME",
 	"ANDROID_NDK_HOME", "ANDROID_NDK_ROOT", "NDK_HOME", "GRADLE_HOME", "GRADLE_USER_HOME",
-	"CMAKE_HOME", "FLUTTER_ROOT", "GOPATH", "GOROOT", "CARGO_HOME", "TMPDIR",
+	"CMAKE_HOME", "FLUTTER_ROOT", "GOPATH", "GOROOT", "CARGO_HOME", "TMPDIR", "XDG_RUNTIME_DIR", "DISPLAY",
 }
 var developmentTools = []string{
 	"java", "javac", "sdkmanager", "adb", "fastboot", "aapt2", "zipalign", "apksigner", "ndk-build",
 	"clang", "cmake", "ninja", "gradle", "adev", "flutter", "node", "go", "kotlinc", "git",
 }
 var envName = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_]{0,127}$`)
+var localDisplay = regexp.MustCompile(`^:[0-9]{1,5}(\.[0-9]{1,5})?$`)
 
 func cleanEnvironmentPath(s string) bool {
 	return len(s) <= 4096 && !strings.ContainsAny(s, "\t\r\n") && !strings.Contains(s, "://")
@@ -63,6 +64,10 @@ func (h *Handler) ToolEnvironmentHandler(w http.ResponseWriter, r *http.Request)
 			row("VAR", name, "unset")
 		case value == "":
 			row("VAR", name, "empty")
+		case name == "DISPLAY" && localDisplay.MatchString(value):
+			row("VAR", name, "present", value)
+		case name == "DISPLAY":
+			row("VAR", name, "hidden")
 		case !filepath.IsAbs(value) || !cleanEnvironmentPath(value):
 			row("VAR", name, "hidden")
 		default:

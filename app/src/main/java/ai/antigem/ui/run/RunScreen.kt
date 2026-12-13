@@ -174,6 +174,7 @@ private fun RunScreenContent(runs: List<RunEntry>, onClose: () -> Unit, onSendTo
         requestedFolder?.let { pickFolder(it); RunPanel.requestedFolder.value = null }
     }
 
+    val reviewBuild = rememberBuildReview()
     fun start(config: RunConfiguration) {
         if (cannotRun) {
             ai.antigem.ui.components.AppToastHelper.showToast(
@@ -186,10 +187,12 @@ private fun RunScreenContent(runs: List<RunEntry>, onClose: () -> Unit, onSendTo
             ai.antigem.ui.components.AppToastHelper.showToast(L.run.screen.checkRunProfile, ai.antigem.ui.components.ChatToastType.ERROR)
             return
         }
-        val run = RunManager.start(context, config.name, resolved)
-        if (folder.isNotBlank()) prefs.remember(folder)
-        RunPanel.selectedRunId.value = run.id
-        showRuns = true
+        reviewBuild(resolved) {
+            val run = RunManager.start(context, config.name, resolved)
+            if (folder.isNotBlank()) prefs.remember(folder)
+            RunPanel.selectedRunId.value = run.id
+            showRuns = true
+        }
     }
 
     fun updateProfiles(change: suspend (RunProfiles?, RunProfiles?) -> Boolean) {
@@ -827,7 +830,8 @@ private fun RunsView(
                     Icon(Icons.Outlined.ForwardToInbox, L.run.screen.sendOutputToChat, tint = if (selected.status == RunStatus.FAILED) ClaudeTerracotta else AppColors.editorMuted)
                 }
             }
-            IconButton(onClick = { RunManager.restart(context, selected.id) },
+            val reviewBuild = rememberBuildReview()
+            IconButton(onClick = { reviewBuild(selected.profile) { RunManager.restart(context, selected.id) } },
                 enabled = selected.target == RunConfigManager.target && (!AuthPreferences.currentRemoteMode || AuthPreferences.remoteShell)) {
                 Icon(Icons.Filled.Refresh, L.run.screen.runAgain, tint = AppColors.editorText)
             }

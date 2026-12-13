@@ -1,0 +1,277 @@
+package ai.antigem.ui.settings
+
+import ai.antigem.data.androiddev.*
+import ai.antigem.data.daemon.IdeDaemonManager
+import ai.antigem.data.ide.RunConfigManager
+import ai.antigem.data.local.chroot.ChrootManager
+import ai.antigem.data.local.chroot.ChrootSetup
+import ai.antigem.data.preferences.AuthPreferences
+import ai.antigem.i18n.L
+import ai.antigem.ui.settings.search.searchableSetting
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.selection.SelectionContainer
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
+import java.text.DateFormat
+import java.util.Date
+
+@Composable
+internal fun ToolDialog(title: String, onClose: () -> Unit, content: @Composable ColumnScope.() -> Unit) {
+    Dialog(onDismissRequest = onClose, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+        Surface(modifier = Modifier.widthIn(max = 720.dp).fillMaxWidth(0.96f).fillMaxHeight(0.95f).imePadding(),
+            shape = RoundedCornerShape(18.dp), color = MaterialTheme.colorScheme.surface) {
+            Column(Modifier.fillMaxSize().padding(horizontal = 16.dp, vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+                    TextButton(onClick = onClose) { Text(L.common.close) }
+                }
+                content()
+            }
+        }
+    }
+}
+
+@Composable
+internal fun ToolNote(text: String, warning: Boolean = false) {
+    Text(text, fontSize = 13.sp, lineHeight = 18.sp,
+        color = if (warning) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant)
+}
+
+@Composable
+internal fun DetailLine(title: String, detail: String, warning: Boolean = false) {
+    Column(Modifier.fillMaxWidth().padding(vertical = 3.dp)) {
+        Text(title, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold)
+        SelectionContainer {
+            Text(detail, fontSize = 12.sp, lineHeight = 17.sp, fontFamily = FontFamily.Monospace,
+                color = if (warning) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+    }
+}
+
+@Composable
+internal fun <T> ToolChips(choices: List<T>, selected: T, label: (T) -> String, onClick: (T) -> Unit) {
+    Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        for (choice in choices) FilterChip(selected == choice, onClick = { onClick(choice) }, label = { Text(label(choice)) })
+    }
+}
+
+internal fun toolState(value: String) = when (value) {
+    "unset" -> L.androiddev.tools.unset
+    "empty" -> L.androiddev.tools.empty
+    "dir" -> L.androiddev.tools.directory
+    "absent" -> L.androiddev.tools.absent
+    "present" -> L.androiddev.tools.present
+    "wrong_host" -> L.androiddev.tools.wrongHost
+    "mismatch" -> L.androiddev.tools.mismatch
+    "incomplete" -> L.androiddev.tools.incomplete
+    "unchecked" -> L.androiddev.tools.unchecked
+    else -> L.androiddev.tools.hidden
+}
+
+internal fun installedInfo(tool: InstalledTool): String = buildList {
+    add(listOf(toolState(tool.state), tool.revision).filter { it.isNotBlank() }.joinToString(" · "))
+    if (tool.reported.isNotBlank()) add("${L.androiddev.tools.reported} ${tool.reported}")
+    add(tool.path)
+    if (tool.binary.isNotBlank()) add("→ ${tool.binary}")
+}.joinToString("\n")
+
+@Composable
+internal fun ToolProjectDetails(project: AndroidProject?, env: ToolEnvironment?) {
+    val t = L.androiddev.tools
+    if (project == null) ToolNote(t.noProject) else {
+        DetailLine(t.required, project.root)
+        for ((key, value) in project.settings) DetailLine(key, value)
+        val ready = env?.ready.orEmpty()
+        for ((id, claims) in project.requested(env?.packages?.keys.orEmpty())) {
+            val external = !project.needsSdkPackage(id, claims)
+            val label = when {
+                external -> t.customLocation
+                env?.sdk == null -> t.unknown
+                id in ready -> L.common.installed
+                id in env.packages -> toolState(env.packages.getValue(id).state)
+                else -> t.absent
+            }
+            DetailLine(id, "$label · " + claims.joinToString { it.module + if (it.inferred) " (${t.defaults})" else "" },
+                !external && env?.sdk != null && id !in ready)
+        }
+        if (project.unresolved.isNotEmpty()) DetailLine(t.unresolved, project.unresolved.joinToString("\n"))
+    }
+    env?.meta?.get("gradle")?.let { DetailLine("GRADLE_USER_HOME", it) }
+    env?.meta?.get("wrapper")?.let { DetailLine(t.wrapper, toolState(it), it == "absent") }
+    if (env?.legacyOverride == true) ToolNote(t.legacy, true)
+    if (env?.meta?.get("policy") == "custom") ToolNote(t.customPolicy, true)
+    env?.gradleProperties?.forEach { (key, value) -> DetailLine("~/.gradle · $key", value) }
+}
+
+private enum class EnvironmentView { VARIABLES, PATH, COMMANDS, TOOLS, GRADLE }
+
+@Composable
+internal fun BuildEnvironmentDialog(onClose: () -> Unit) {
+    val context = LocalContext.current
+    val current by IdeDaemonManager.activeProject.collectAsState()
+    val installs by ChrootManager.installs.collectAsState()
+    val active by ChrootManager.activePath.collectAsState()
+    val remote = AuthPreferences.currentRemoteMode
+    val target = AndroidToolInspector.target()
+    val runtime = RunConfigManager.target
+    val t = L.androiddev.tools
+    var source by remember(runtime, active) {
+        mutableStateOf(if (remote) EnvironmentSource.BRIDGE else EnvironmentSource.SHELL)
+    }
+    var view by remember { mutableStateOf(EnvironmentView.VARIABLES) }
+    var query by remember(view) { mutableStateOf("") }
+    var tick by remember { mutableIntStateOf(0) }
+    val noShell = remote && !AuthPreferences.remoteShell
+    var probe by remember(runtime, source, tick, current?.path, noShell) { mutableStateOf<ToolEnvironment?>(null) }
+    var project by remember(runtime, current?.path, tick, noShell) { mutableStateOf<AndroidProject?>(null) }
+    var loading by remember(runtime, source, tick, current?.path, noShell) { mutableStateOf(true) }
+    var checked by remember { mutableLongStateOf(0L) }
+    var local by remember { mutableStateOf<AndroidToolInspector.LocalRuntimes?>(null) }
+    LaunchedEffect(tick, runtime) { local = AndroidToolInspector.localRuntimes(context) }
+
+    LaunchedEffect(runtime, source, tick, current?.path, noShell) {
+        try {
+            if (!noShell) {
+                val model = AndroidToolInspector.project(current?.path)
+                project = model
+                probe = AndroidToolInspector.environment(context, source, model?.settings?.get("Gradle"))
+                checked = System.currentTimeMillis()
+            }
+        } catch (e: kotlinx.coroutines.CancellationException) { throw e }
+        catch (_: Exception) { probe = null }
+        finally { loading = false }
+    }
+    val sources = buildList {
+        if (!remote) {
+            add(EnvironmentSource.SHELL)
+            if (ChrootSetup.install() == null) add(EnvironmentSource.PROOT)
+            add(EnvironmentSource.ADEV)
+        }
+        add(EnvironmentSource.BRIDGE)
+    }
+    ToolDialog(t.environment, onClose) {
+        val env = probe
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text(if (remote) t.server else target?.runtime ?: t.noConnection, fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
+                if (env != null) ToolNote(listOfNotNull(env.meta["user"], env.meta["os"], env.meta["arch"],
+                    DateFormat.getTimeInstance().format(Date(checked))).joinToString(" · "))
+            }
+            TextButton(onClick = { tick++ }, enabled = !loading && !noShell) { Text(L.common.refresh) }
+        }
+        ToolChips(sources, source, { when (it) {
+            EnvironmentSource.SHELL -> if (ChrootSetup.install() == null) "Termux" else t.shell
+            EnvironmentSource.PROOT -> t.container
+            EnvironmentSource.ADEV -> "adev"
+            EnvironmentSource.BRIDGE -> t.bridge
+        } }) { source = it }
+        if (loading) LinearProgressIndicator(Modifier.fillMaxWidth())
+        if (!loading && env == null) ToolNote(when {
+            noShell -> t.noShell
+            source == EnvironmentSource.BRIDGE -> t.bridgeUnavailable
+            else -> t.unavailable
+        }, true)
+        if (env != null) {
+            ToolChips(EnvironmentView.entries, view, { when (it) {
+                EnvironmentView.VARIABLES -> t.envNames
+                EnvironmentView.PATH -> t.path
+                EnvironmentView.COMMANDS -> t.commands
+                EnvironmentView.TOOLS -> t.tools
+                EnvironmentView.GRADLE -> t.gradle
+            } }) { view = it }
+            if (view != EnvironmentView.GRADLE) OutlinedTextField(
+                query, { query = it }, singleLine = true, label = { Text(t.envSearch) },
+                modifier = Modifier.fillMaxWidth().searchableSetting(SettingsSection.ANDROID_DEV,
+                    L.androiddev.tools.envSearch, keywords = "PATH JAVA_HOME ANDROID_HOME exported variables")
+            )
+        }
+        fun matches(value: String) = value.contains(query.trim(), ignoreCase = true)
+        key(view, source) {
+            LazyColumn(Modifier.fillMaxWidth().weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                if (env != null) when (view) {
+                    EnvironmentView.VARIABLES -> {
+                        item {
+                            ToolNote(t.environmentNote)
+                            env.meta["cwd"]?.let { DetailLine("PWD", it) }
+                            env.sdk?.let { DetailLine(t.setupTarget, it) }
+                            if (matches("PATH")) DetailLine("PATH", env.paths.joinToString(":") { it.path }.ifEmpty { t.unset })
+                        }
+                        val names = (env.variables.keys + env.names.filter { it != "PATH" }).filter(::matches)
+                        items(names, key = { it }) { name ->
+                            val variable = env.variables[name]
+                            val detail = if (variable == null) t.hidden else listOfNotNull(variable.value, toolState(variable.state)).joinToString(" · ")
+                            DetailLine(name, detail, variable?.state == "absent")
+                        }
+                    }
+                    EnvironmentView.PATH -> items(env.paths.size) { i ->
+                        val entry = env.paths[i]
+                        if (matches(entry.path)) DetailLine("${i + 1} · ${entry.path}",
+                            listOfNotNull(if (entry.exists) t.directory else t.absent, t.duplicate.takeIf { entry.duplicate }).joinToString(" · "),
+                            !entry.exists)
+                    }
+                    EnvironmentView.COMMANDS -> {
+                        val commands = env.commands.groupBy { it.name }
+                        val names = (listOf("java", "javac", "sdkmanager", "adb", "fastboot", "aapt2", "zipalign",
+                            "apksigner", "ndk-build", "clang", "cmake", "ninja", "gradle", "adev", "flutter", "node",
+                            "go", "kotlinc", "git") + commands.keys).distinct().filter(::matches)
+                        items(names) { name ->
+                            val hits = commands[name].orEmpty()
+                            DetailLine(name, hits.mapIndexed { i, hit ->
+                                (if (i == 0) "${t.first} · " else "") + hit.path +
+                                    (if (hit.path == hit.resolved) "" else "\n→ ${hit.resolved}")
+                            }.joinToString("\n").ifEmpty { t.absent })
+                        }
+                    }
+                    EnvironmentView.TOOLS -> {
+                        item {
+                            if (env.sdk == null) ToolNote(if (remote) t.remoteHint else t.sourceHint)
+                            else DetailLine(t.setupTarget, env.sdk)
+                            env.meta["cliRevision"]?.let { DetailLine("cmdline-tools/latest", it) }
+                        }
+                        items(env.packages.values.filter { matches(it.id) }) { tool ->
+                            DetailLine(tool.id, installedInfo(tool), !tool.ready)
+                        }
+                        items(env.hostTools.entries.filter { matches(it.key) }) { (file, state) ->
+                            DetailLine(file, toolState(state), state != "present")
+                        }
+                    }
+                    EnvironmentView.GRADLE -> item { ToolProjectDetails(project, env) }
+                }
+                item {
+                    HorizontalDivider()
+                    Spacer(Modifier.height(8.dp))
+                    ToolNote(t.sourceHint)
+                    val runtimes = buildList {
+                        if (local?.termux == true) {
+                            val state = if (!remote && ChrootSetup.install() == null) t.active else t.inactive
+                            add("Termux · $state")
+                        }
+                        if (local?.proot == true) add("${t.container} · ${L.common.installed}")
+                        for (install in installs) {
+                            val state = if (!remote && ChrootSetup.install()?.path == install.path) t.active else t.inactive
+                            add("${install.name} · ${install.user} · $state")
+                        }
+                    }
+                    if (runtimes.isNotEmpty()) DetailLine(t.otherRuntimes, runtimes.joinToString("\n"))
+                    local?.remoteProfiles?.takeIf { it.isNotEmpty() }?.let { names ->
+                        DetailLine(t.savedServers, names.joinToString("\n"))
+                    }
+                }
+            }
+        }
+    }
+}

@@ -692,6 +692,14 @@ internal fun ServersSubScreen(
         }
         FactoryResetDialogs(showFactoryReset) { showFactoryReset = false }
 
+        var environment by remember { mutableStateOf(false) }
+        OutlinedButton(onClick = { environment = true }, modifier = Modifier.fillMaxWidth().searchableSetting(
+            SettingsSection.SERVERS, L.androiddev.tools.environment, hint = L.androiddev.tools.environmentHint,
+            keywords = "runtime PATH variables JAVA_HOME ANDROID_HOME Ubuntu Termux bridge")) {
+            Text(L.androiddev.tools.environment)
+        }
+        if (environment) BuildEnvironmentDialog { environment = false }
+
         // ----- The two addresses -----
         Card(Modifier.searchableSetting(SettingsSection.SERVERS, L.settings.serversSettings.serverAddresses, keywords = "bridge hub url ip").fillMaxWidth(), RoundedCornerShape(14.dp), CardDefaults.cardColors(containerColor = cardBg), border = cardBorder) {
             Column(Modifier.padding(16.dp)) {

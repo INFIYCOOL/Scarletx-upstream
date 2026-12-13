@@ -579,6 +579,21 @@ val bundleMiniAppDocs by tasks.registering(Sync::class) {
 android.sourceSets.getByName("main").assets.srcDir(layout.buildDirectory.dir("generated/miniAppDocAssets").get().asFile)
 tasks.named("preBuild").configure { dependsOn(bundleMiniAppDocs) }
 
+// Optional local plugin checkout for testing a coordinated change before publishing either branch.
+// Only these six setup files enter debug assets. They remain inert until the user imports them in Settings.
+providers.gradleProperty("androidDevScriptsDir").orNull?.let { source ->
+    val scripts = rootProject.file(source)
+    val names = listOf("files.json", "android-setup.sh", "android-toolchain.sh", "adev", "adev-chroot", "adev-new")
+    require(names.all { scripts.resolve(it).isFile }) { "Incomplete Android development scripts at $scripts" }
+    val output = layout.buildDirectory.dir("generated/androidDevSetupAssets")
+    val bundleAndroidDevSetup by tasks.registering(Sync::class) {
+        from(scripts) { include(names) }
+        into(output.map { it.dir("android-dev-setup") })
+    }
+    android.sourceSets.getByName("debug").assets.srcDir(output.get().asFile)
+    tasks.matching { it.name == "preDebugBuild" }.configureEach { dependsOn(bundleAndroidDevSetup) }
+}
+
 /**
  * am.apk: the Java code of the Linux system's `am` command (termux-am), built from the termux-am submodule
  * (termux/TermuxAm, see termux-am-build/build.gradle.kts) so that it sends intents as ai.antigem. Termux's own one says
