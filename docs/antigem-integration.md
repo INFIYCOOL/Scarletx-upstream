@@ -8,6 +8,7 @@ Stand 13.12.2026. **AntiGem hat bereits eine IDE.** Die Erweiterungen verwenden 
 - [Umgebungen und Android-Versionen](antigem-build-tools.md) mit PATH, Projektanforderungen, Mehrfachauswahl und Lizenzprüfung.
 - [Ubuntu ARM64 und aapt2](antigem-ubuntu-arm64-build-tools.md) mit den Gründen für das separate Werkzeug und einem reproduzierbaren Test.
 - [Freigaben und Mounts](antigem-chroot-mounts.md) mit der Korrektur für mksh sowie der Unterscheidung zwischen gesichertem Eintrag und aktivem Mount.
+- [X11-Tastatur und offener Termux:X11-Fork](antigem-x11-tastatur.md) für XFCE und LXQt. Der Nutzer meldet sich, sobald sein Fork bereitsteht.
 - [Befehlsvorlagen und SSH-Schlüssel](antigem-befehle-und-ssh.md) als spätere Erweiterungen. Wine ist zurückgestellt.
 
 | Arbeitskopie | Untersuchte Basis | Rolle |
@@ -85,7 +86,7 @@ Im Quellprojekt liegen die Klassen unter `termux-ui/src/main/java/com/termux/ui/
 
 **Files.** Der vorhandene [Dateimanager](../app/src/main/java/ai/antigem/ui/files/FileExplorer.kt) bietet bereits Operationen für Ordner, Dateien, Rechte, Archive, Suche und Transfers. [FileExplorerApi](../app/src/main/java/ai/antigem/data/files/FileExplorerApi.kt#L165) verwendet die aktive Bridge. [AntiGemDocumentsProvider](../app/src/main/java/ai/antigem/data/files/AntiGemDocumentsProvider.kt#L61) kennt getrennte Wurzeln für das lokale Home und Ubuntu. Das ist ein Vorbild für die IDE. Aus dem ersten Fork wären später gezielte Verknüpfungen zu importierten EXE-Dateien, Laufwerken und Projekten nützlich. Ein zweiter vollständiger Dateimanager hätte derzeit wenig Nutzen.
 
-**Desktop.** [X11DesktopManager](../app/src/main/java/ai/antigem/data/x11/X11DesktopManager.kt#L97) bietet XFCE und LXQt. Beide Sitzungsprogramme wurden in diesem Ubuntu gefunden. Ein grafischer Start wurde nicht getestet. Im [Chroot-Startweg](../app/src/main/java/ai/antigem/data/x11/X11DesktopManager.kt#L514) bleibt der X-Server auf Android. AntiGem bindet den Socket-Ordner in `/tmp/.X11-unix` ein und startet die Linux-Sitzung als Benutzer mit `DISPLAY=:0`. Der erste Fork nutzt dagegen eine eingebettete `X11SessionView` für Desktop, Wine und grafische IDE-Projekte. Für weitere Desktops zunächst Sitzungsprogramm, Fensterverwaltung und Grafikvoraussetzungen einzeln prüfen. Eine Karte für Hyprland, Plasma oder GNOME im ersten Fork belegt keine funktionierende Sitzung in diesem Ubuntu.
+**Desktop.** [X11DesktopManager](../app/src/main/java/ai/antigem/data/x11/X11DesktopManager.kt#L98) bietet XFCE und LXQt. Beide Sitzungsprogramme wurden in diesem Ubuntu gefunden. Die [Korrektur für den XKB-Verzeichnislink](antigem-x11-tastatur.md) ist im Dev-Zweig getestet. Ein grafischer Start mit der passenden Dev-Begleit-App steht aus. Im [Chroot-Startweg](../app/src/main/java/ai/antigem/data/x11/X11DesktopManager.kt#L515) bleibt der X-Server auf Android. AntiGem bindet den Socket-Ordner in `/tmp/.X11-unix` ein und startet die Linux-Sitzung als Benutzer mit `DISPLAY=:0`. Der erste Fork nutzt dagegen eine eingebettete `X11SessionView` für Desktop, Wine und grafische IDE-Projekte. Für weitere Desktops zunächst Sitzungsprogramm, Fensterverwaltung und Grafikvoraussetzungen einzeln prüfen. Eine Karte für Hyprland, Plasma oder GNOME im ersten Fork belegt keine funktionierende Sitzung in diesem Ubuntu.
 
 **Wine.** Im untersuchten AntiGem-Stand fehlt eine vergleichbare Verwaltung für EXE-Importe, Profile, getrennte C-Laufwerke und Laufzeitkomponenten. Im ersten Fork führen `LocalGamesActivity`, `LaunchTasks`, `LocalGameOrchestratorService` und `GameSessionActivity` durch den Start. `GameStoragePaths` verwaltet App-Daten unter `files/front`, darunter `wine`, `prefixes` und `launches`. Der Paketindex unterscheidet unter anderem Native-glibc- und RootFS-Komponenten. Ein bereits installiertes Ubuntu-Chroot ist nicht automatisch ein kompatibles Wine-RootFS. Vor einer Umsetzung sind die Architektur der EXE, der Übersetzer, die Wine-Version, die Anzeige und die Trennung von Agenten- und Wine-Prozessen zu klären.
 
@@ -124,14 +125,14 @@ Die folgenden drei Variablen lieferten in der untersuchten Codex-Shell und über
 
 ## Welche Repositories später relevant werden
 
-**Für die Analyse ist kein weiterer Fork nötig.** Die beiden Submodule sind über [.gitmodules](../.gitmodules) festgelegt. Eine eigene Kopie ist erst bei Änderungen an ihren Quellen sinnvoll.
+**Offen für den Gerätetest ist der Fork von [antigem/termux-x11](https://github.com/antigem/termux-x11).** Der Nutzer übernimmt das Forken und meldet sich anschließend. Die beiden Submodule sind über [.gitmodules](../.gitmodules) festgelegt. Eine eigene Kopie ist erst bei Änderungen an ihren Quellen sinnvoll.
 
 | Quelle | Wann sie gebraucht wird |
 | --- | --- |
 | [termux/TermuxAm](https://github.com/termux/TermuxAm) bei `fdc83ef1` und [termux/termux-app](https://github.com/termux/termux-app) bei `43317b78` | Für den vollständigen AntiGem-Build in `termux-am` und `termux-terminal-emulator`. Beide wurden für die Tests in den festgelegten Revisionen initialisiert. Der zweite Eintrag ist das festgelegte Upstream-Termux. |
 | [antigem/antigem_plugins](https://github.com/antigem/antigem_plugins) | Lokal bereits vorhanden. Die App lädt Setup-Dateien von der [konfigurierten Quelle](../app/src/main/java/ai/antigem/data/androiddev/AndroidDevManager.kt#L362). Eine Änderung im Nachbarordner allein hätte keine Auswirkung auf die installierte App. |
 | [kaspersigi/android-sdk-linux-aarch64](https://github.com/kaspersigi/android-sdk-linux-aarch64) | [Optionale Quelle für zwei Ubuntu-Hilfsprogramme](antigem-ubuntu-arm64-build-tools.md). Der Test beschränkte sich auf `aapt2` und `zipalign`. Die App und das Plugin laden diese Quelle nicht automatisch. |
-| [antigem/termux-x11](https://github.com/antigem/termux-x11) | Bei eigener X11-Begleit-App. AntiGem erwartet [Anwendungs-ID plus `.x11`](../app/src/main/java/ai/antigem/data/x11/X11DesktopManager.kt#L59) und prüft die [Signatur](../app/src/main/java/ai/antigem/data/x11/X11DesktopManager.kt#L333). Für den ARM64-Dev-Build Paketname und Signierung vor einem Test separat klären. |
+| [antigem/termux-x11](https://github.com/antigem/termux-x11) | Auf die Freigabe des Forks warten. Die [Aufgabenliste für die Dev-Begleit-App](antigem-x11-tastatur.md) beschreibt `ai.antidev.x11`, gemeinsamen Prozess, Signierung und Gerätetest. |
 | [jiaxinchen-max/termux-app-packages](https://github.com/jiaxinchen-max/termux-app-packages) | Relevant für eigenständig gehostete IDE- und Wine-Komponenten. `IdeToolingRuntime` prüft das URL-Präfix, Größe und SHA-256. Ein Fork allein stellt die referenzierten Release-Dateien nicht bereit. Quellen, Artefakte und Prüfsummen zusammen planen. |
 | [jiaxinchen-max/AndroidIDE](https://github.com/jiaxinchen-max/AndroidIDE) und Sora | Im ersten Projekt liegen bereits ausgewählte Quellen, Lizenzen und `upstream-lock.json` unter `third-party/`. Ein zusätzlicher Fork ist für den Vergleich der Schnittstellen entbehrlich. |
 
@@ -145,6 +146,7 @@ Die [Howtos zu Befehlsvorlagen mit Variablen und zur SSH-Schlüsselerstellung](a
 2. **Laufzeit und Projektpfade prüfen.** Ein Profil in Ubuntu, lokal und auf dem PC über Editor und Run-Seite öffnen, ändern, erneut öffnen und vergleichen. Offline- und Schreibfehler dürfen vorhandene Profile nicht löschen.
 3. **Werkzeuge im Entwicklungsbuild testen.** In einem isolierten Ubuntu die Mehrfachauswahl samt Abbruch, Neuversuch und Versionswechsel zweier Projekte ausprobieren. Keine automatische Änderung des bestehenden SDK.
 4. **IDE am Gerät prüfen.** Das Beispiel aus dem [IDE-Howto](antigem-ide.md) verwenden. Danach Sprachserver, Debugger und Layoutdesigner getrennt planen.
-5. **Grafik und Wine erproben.** Vorhandene X11-Sitzung und Wiederverbindung prüfen. Weitere Desktops und eine isolierte Wine-Umgebung erst danach bewerten. Der Wechsel zwischen Editor, Chat und Anzeige darf laufende Agenten nicht beenden.
+5. **X11 für AntiGem Dev vorbereiten.** Sobald der Nutzer den Fork meldet, den [X11-Plan](antigem-x11-tastatur.md) in einem eigenen `-dev`-Branch umsetzen. XFCE, LXQt und die Wiederverbindung in einer getrennten Testumgebung prüfen.
+6. **Grafik und Wine erproben.** Weitere Desktops und eine isolierte Wine-Umgebung erst nach den bisherigen Gerätetests bewerten. Der Wechsel zwischen Editor, Chat und Anzeige darf laufende Agenten nicht beenden.
 
 Die App und das Plugin werden nur in den Entwicklungszweigen geändert. Laufende Installationen bleiben unangetastet. Laut Projektanweisung keinen Emulator ohne ausdrücklichen Auftrag starten.
