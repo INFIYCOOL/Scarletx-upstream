@@ -28,6 +28,7 @@ class CodeEditorView @JvmOverloads constructor(
     }
 
     private var currentFile = ""
+    private var symbolLanguage: SymbolLanguage? = null
     private var isSettingContentProgrammatically = false
 
     val editor = CodeEditor(context).apply {
@@ -151,7 +152,7 @@ class CodeEditorView @JvmOverloads constructor(
     init {
         addView(editor, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT))
 
-        // Disable auto-completion popup hints
+        // The user can opt into symbol suggestions from the editor menu.
         editor.getComponent(EditorAutoCompletion::class.java).isEnabled = false
         editor.searcher.setCyclicJumping(true)
 
@@ -292,6 +293,12 @@ class CodeEditorView @JvmOverloads constructor(
         }
     }
 
+    internal fun setSuggestions(path: String, index: ai.antigem.data.ide.SymbolIndex?) {
+        val component = editor.getComponent(EditorAutoCompletion::class.java)
+        symbolLanguage?.source = index?.let { path to it }
+        if (component.isEnabled != (index != null)) component.isEnabled = index != null
+    }
+
     fun setFile(fileName: String, content: String) {
         Log.d(TAG, "setFile: requestFile=$fileName, currentFile=$currentFile, editorLength=${editor.text.length}")
         if (currentFile != fileName) {
@@ -302,7 +309,9 @@ class CodeEditorView @JvmOverloads constructor(
                 else -> UniversalCodeLanguage(ext)
             }
             Log.d(TAG, "setFile: setting language ${lang.javaClass.simpleName} for ext=$ext, contentLen=${content.length}")
-            editor.setEditorLanguage(lang)
+            val language = SymbolLanguage(lang)
+            symbolLanguage = language
+            editor.setEditorLanguage(language)
             isSettingContentProgrammatically = true
             try {
                 editor.setText(content)

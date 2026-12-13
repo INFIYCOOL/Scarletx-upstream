@@ -143,6 +143,8 @@ fun IdeScreen(
 
     var showRunMenu by remember { mutableStateOf(false) }
     val profileTarget = RunConfigManager.target
+    val projectRoot = activeProject?.path?.takeIf { it.trimEnd('/').isNotBlank() }
+    val symbols = rememberEditorSymbols(projectRoot, profileTarget, openTabs, activeTabPath, isVisible)
     var showAddProfileDialog by remember(activeProject?.path, profileTarget) { mutableStateOf(false) }
     var selectedProfileName by remember(activeProject?.path, profileTarget) { mutableStateOf<String?>(null) }
     var profiles by remember(activeProject?.path, profileTarget) { mutableStateOf<RunProfiles?>(null) }
@@ -401,6 +403,7 @@ fun IdeScreen(
                 return@launch
             }
             showProblems = false
+            symbols.visible = false
             runHidden = runnerEntry != null
             showHtmlPreview = false
             showMarkdownPreview = false
@@ -412,6 +415,9 @@ fun IdeScreen(
         BuildProblemsDialog(runnerEntry, problemRoot, dismiss = { showProblems = false }) {
             jumpToLocation(it, openOnly = false)
         }
+    }
+    if (symbols.visible && isVisible && projectRoot != null) {
+        ProjectSymbolsDialog(symbols, projectRoot, profileTarget, ::jumpToLocation)
     }
 
     ModalNavigationDrawer(
@@ -620,6 +626,29 @@ fun IdeScreen(
                                         },
                                         modifier = Modifier.semantics { role = Role.Checkbox; toggleableState = ToggleableState(isWordWrap) }
                                     )
+
+                                    if (projectRoot != null && activeTab?.isDiff == false && !activeTab.isExternal) {
+                                        DropdownMenuItem(
+                                            text = { Text(L.ide.diagnostics.symbols, fontSize = 13.sp) },
+                                            leadingIcon = { Icon(Icons.Default.Code, null, Modifier.size(18.dp)) },
+                                            onClick = {
+                                                showMoreOptionsMenu = false
+                                                symbols.visible = true
+                                            }
+                                        )
+                                        DropdownMenuItem(
+                                            text = { Text(L.ide.diagnostics.suggestions, fontSize = 13.sp) },
+                                            trailingIcon = {
+                                                Checkbox(checked = symbols.enabled, onCheckedChange = null,
+                                                    modifier = Modifier.size(20.dp).mergedIntoRow())
+                                            },
+                                            onClick = { symbols.toggle(context) },
+                                            modifier = Modifier.semantics {
+                                                role = Role.Checkbox
+                                                toggleableState = ToggleableState(symbols.enabled)
+                                            }
+                                        )
+                                    }
 
                                     // Find / Search in File
                                     DropdownMenuItem(
@@ -1632,6 +1661,10 @@ fun IdeScreen(
                                     view.isWordWrapEnabled = isWordWrap
                                     view.isReadOnly = activeTab.isReadOnly
                                     view.setFile(activeTab.name, activeTab.content)
+                                    val suggest = symbols.enabled && isVisible && !activeTab.isReadOnly &&
+                                        !activeTab.isExternal && !activeTab.isDiff && projectRoot != null &&
+                                        activeTab.path.startsWith(projectRoot.trimEnd('/') + "/")
+                                    view.setSuggestions(activeTab.path, if (suggest) symbols.index else null)
                                     pendingLocation?.takeIf { it.path == activeTab.path }?.let { location ->
                                         view.post {
                                             if (pendingLocation === location && currentEditorView === view &&

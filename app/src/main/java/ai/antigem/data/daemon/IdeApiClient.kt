@@ -1,5 +1,8 @@
 package ai.antigem.data.daemon
 
+import ai.antigem.data.ide.ProjectSymbols
+import ai.antigem.data.ide.SymbolIndex
+
 import android.util.Log
 import ai.antigem.data.preferences.AuthPreferences
 import kotlinx.coroutines.CancellationException
@@ -204,6 +207,29 @@ object IdeApiClient {
                 source.readUtf8().lines()
             }
         } catch (_: java.io.IOException) { null }
+    }
+
+    /** A project scan is always user-initiated. Older bridges leave the local buffer index available. */
+    internal suspend fun projectSymbols(root: String): SymbolIndex? {
+        if (!root.startsWith('/') || root.trimEnd('/').isBlank()) return null
+        val folder = java.net.URLEncoder.encode(root, "UTF-8")
+        val request = Request.Builder().url("$baseUrl/api/ide/symbols?dir=$folder").get().build()
+        return try {
+            client.newCall(request).executeCancellable { response ->
+                val source = response.body?.source() ?: return@executeCancellable null
+                if (!response.isSuccessful || source.request(2L * 1024 * 1024)) return@executeCancellable null
+                val result = JSONObject(source.readUtf8())
+                val rows = result.getJSONArray("symbols")
+                if (rows.length() > 6000) return@executeCancellable null
+                val symbols = (0 until rows.length()).mapNotNull { i ->
+                    val obj = rows.getJSONObject(i)
+                    ProjectSymbols.fromDisk(root, obj.getString("path"), obj.getString("name"),
+                        obj.getInt("line"), obj.getInt("column"))
+                }
+                SymbolIndex(symbols, result.optBoolean("partial") || symbols.size != rows.length())
+            }
+        } catch (_: java.io.IOException) { null }
+        catch (_: org.json.JSONException) { null }
     }
 
     suspend fun getProjects(): List<ProjectItem> = withContext(Dispatchers.IO) {
