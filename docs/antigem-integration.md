@@ -1,8 +1,12 @@
 # AntiGem und Termux IDE Wine – Stand für die weitere Entwicklung
 
-Stand 13.12.2026. **AntiGem hat bereits eine IDE.** Der sinnvollste Einstieg für die spätere Portierung ist der vorhandene Editor mit Projektbaum, Git und Run-Menü. Den größten Zusatznutzen versprechen die Projektanalyse, Sprachdienste, Debugger und Layoutwerkzeuge aus dem ersten Projekt.
+Stand 13.12.2026. **AntiGem hat bereits eine IDE.** Die Erweiterungen verwenden den vorhandenen Editor, den Projektbaum, Git, die Bridge und Run. Die Tabellen nennen die untersuchten Ausgangsversionen. Der Entwicklungsstand ist in Git auf `standalone-dev` und `android-tools-dev` dokumentiert. Die laufende Beta im Ubuntu-Chroot bleibt unverändert.
 
-**Entwicklungsstand.** Die Analyse beschreibt die Ausgangsbasis. Die Umsetzung ist freigegeben. Die [Freigabe-Korrektur und ihre Tests](antigem-chroot-mounts.md) liegen im Quellcode vor, die laufende App bleibt unverändert. Wine folgt erst nach den aktuellen Arbeiten. Änderungen an AntiGem ausschließlich auf `standalone-dev`, bei offenen Entscheidungen vor der Umsetzung nachfragen. Das Plugin hat den eigenen Arbeitszweig `android-tools-dev`. Termux IDE Wine dient als Referenz.
+- [IDE ausprobieren](antigem-ide.md) mit einem Projektprofil, einer künstlichen Warnung und einer Suche nach Funktionen.
+- [Umgebungen und Android-Versionen](antigem-build-tools.md) mit PATH, Projektanforderungen, Mehrfachauswahl und Lizenzprüfung.
+- [Ubuntu ARM64 und aapt2](antigem-ubuntu-arm64-build-tools.md) mit den Gründen für das separate Werkzeug und einem reproduzierbaren Test.
+- [Freigaben und Mounts](antigem-chroot-mounts.md) mit der Korrektur für mksh sowie der Unterscheidung zwischen gesichertem Eintrag und aktivem Mount.
+- [Befehlsvorlagen und SSH-Schlüssel](antigem-befehle-und-ssh.md) als spätere Erweiterungen. Wine ist zurückgestellt.
 
 | Arbeitskopie | Untersuchte Basis | Rolle |
 | --- | --- | --- |
@@ -44,11 +48,11 @@ X11 Desktop ─► X11DesktopManager ──► X-Server auf Android + Desktopsit
 
 ## IDE im Vergleich
 
-| Bereich | Heute in AntiGem | Ergänzung aus dem ersten Projekt |
+| Bereich | Stand auf `standalone-dev` | Mögliche weitere Ergänzung aus dem ersten Projekt |
 | --- | --- | --- |
-| Editor und Projekt | Sora 0.23.6, Tabs, Projektbaum, Suche, Speichern, Git, Diffs und Vorschau | Projektweite Symbolsuche, Sprünge, Diagnosen und Korrekturvorschläge |
-| Sprachunterstützung | [CodeEditorView](../app/src/main/java/ai/antigem/ui/ide/CodeEditorView.kt#L154) deaktiviert das Completion-Popup. Mehrere Sprachen einschließlich Kotlin und C++ verwenden in dieser Ansicht [JavaLanguage](../app/src/main/java/ai/antigem/ui/ide/CodeEditorView.kt#L299). | Java-Modell und Klassenindex, XML-Werkzeuge, clangd für C/C++. Die vorhandene Java-Unterstützung ist kein Nachweis für semantische Kotlin-Unterstützung. |
-| Start und Build | Einzeldateien, Projektprofile, Terminalausgabe und [Vorlagen](../app/src/main/java/ai/antigem/data/run/RunTemplates.kt#L38) für Gradle, Flutter, React Native und weitere Projektarten | Gradle-Modell, Module und Varianten, strukturierte Fehlermeldungen, Navigation zur Fehlerstelle |
+| Editor und Projekt | Sora 0.23.6, Tabs, Projektbaum, Suche, Speichern, Git, Diffs und Vorschau. Die [Symbolsuche](antigem-ide.md) bezieht auf Wunsch weitere Projektdateien ein. | Referenzen, Umbenennen und typgestützte Navigation |
+| Sprachunterstützung | [CodeEditorView](../app/src/main/java/ai/antigem/ui/ide/CodeEditorView.kt) bietet optionale Vorschläge aus Deklarationen und Schlüsselwörtern. Die bisherige Syntaxanzeige für Kotlin, C++ und andere Sprachen bleibt erhalten. | Java-Modell und Klassenindex, XML-Werkzeuge, clangd für C/C++ |
+| Start und Build | Einzeldateien, gemeinsame Projektprofile, Terminalausgabe, [Vorlagen](../app/src/main/java/ai/antigem/data/run/RunTemplates.kt), statische Gradle-Analyse und Sprung zu erkannten Fehlerstellen | Dynamisches Gradle-Modell, Build-Varianten und Korrekturvorschläge |
 | Debugger und Layouts | Befehle und Editoransichten. In den untersuchten IDE-Pfaden fehlt eine vergleichbare integrierte Bedienung. | Haltepunkte, Schrittsteuerung über JDI/GDB, XML-Designer und Ressourcen-Vorschau |
 | Grafische Linux-Projekte | X11-Desktop und Terminal | Vorlagen und dedizierte Start- und Stoppsteuerung je Projekt |
 
@@ -90,16 +94,11 @@ Im Quellprojekt liegen die Klassen unter `termux-ui/src/main/java/com/termux/ui/
 
 ## Umgebungsübersicht und Versionsauswahl
 
-**Entwurf für die nächste Etappe.** Unter **Settings → Where agents run** die Laufzeit wählen und unter **Android Development → Check the tools** dieselben Umgebungsdaten mit `PATH`, Werkzeugen und Gradle-Einstellungen anzeigen. Das [Howto für Build-Werkzeuge](antigem-build-tools.md) beschreibt die Prüfung im Terminal und die geplante Versionsauswahl unter **Install → All parts**.
+Die [Anleitung zur Versionswahl](antigem-build-tools.md) beschreibt den Weg über **Settings → Android Development**. Unter **Build environment** erscheinen bekannte Laufzeiten, die exportierten Namen, ausgewählte Werte, die Reihenfolge im `PATH` sowie SDK- und Projektangaben. Die Shell, `adev` und die bereits laufende Bridge können verschiedene Werte besitzen. Inaktive Chroots werden bei der Bestandsabfrage nicht gemountet. Für die Chroot-Abfrage als Benutzer gibt es [`exec-running`](../app/src/main/assets/chroot/chrootctl.sh). Der Bereich **Mounts** vergleicht konfigurierte und tatsächliche Ziele.
 
-Für bestehende Projekte die Vorgaben je Modul anzeigen. Mehrere SDK-Plattformen, Build-Tools und NDK-Versionen sollen parallel installierbar sein. Erst nach ausdrücklicher Auswahl und Bestätigung herunterladen. Eine Installation darf die Werkzeugversion eines anderen Projekts nicht umstellen.
+**Choose tool versions** führt die installierten Paket-IDs mit den statisch erkannten Anforderungen der Module und einem auf Wunsch geladenen Katalog zusammen. Die [Projektanalyse](../app/src/main/java/ai/antigem/data/androiddev/AndroidProjectInspector.kt) wertet keine Gradle-Befehle aus. Dynamische Angaben können offen bleiben. Für die Installation ist eine konkrete Auswahl samt Prüfung von Ziel und Lizenzen nötig. Das Setup-Plugin bietet einen getrennten Migrationsschritt für die globale NDK-Überschreibung an.
 
-1. Lokale AntiGem-Umgebung, registrierte Ubuntu-Installationen und gespeicherte Server- oder PC-Ziele anzeigen. Zwischen eingerichtet, ausgewählt, aktiv und erreichbar unterscheiden. Inaktive Installationen zur Anzeige nicht starten.
-2. Für das aktive Ziel Quelle und Zeitpunkt der Abfrage nennen. Android-Prozess, Benutzer-Shell, `adev` und bereits laufende Bridge können verschiedene Werte besitzen. [ChrootSetup.install](../app/src/main/java/ai/antigem/data/local/chroot/ChrootSetup.kt#L30) identifiziert das aktive lokale Ubuntu. [asUser](../app/src/main/java/ai/antigem/data/local/chroot/ChrootSetup.kt#L129) ist ein Kandidat für eine gezielte Benutzerabfrage. Da `chrootctl exec` Mounts anstoßen kann, vor einer Abfrage den Laufzustand prüfen. Ohne erlaubten Shellzugriff „nicht geprüft“ anzeigen.
-3. Variablennamen durchsuchbar machen, für bekannte Entwicklungspfade Wert und Existenz prüfen. Sinnvoll sind `ANDROID_HOME`, `ANDROID_SDK_ROOT`, `JAVA_HOME`, `GRADLE_USER_HOME`, `HOME`, `PREFIX`, `PATH`, `DISPLAY` und `XDG_RUNTIME_DIR`. Zwischen „nicht gesetzt“, „leer“, „Pfad fehlt“ und „nicht geprüft“ unterscheiden. Ein Pfad kann gesetzt sein, obwohl die benötigte Plattform fehlt.
-4. Nur ausdrücklich vorgesehene Werte abrufen. Unbekannte oder vertrauliche Variablen höchstens als Namen anzeigen. Keine vollständigen Environment-Dumps in Logs, Chat, Zwischenablage oder Backups schreiben.
-5. Zusätzlich konfiguriertes und tatsächliches Mount-Ziel sowie `ro` oder `rw` gegenüberstellen. Die [Analyse zur Freigabe](antigem-chroot-mounts.md) zeigt den Nutzen direkt.
-6. Bei Umsetzung [AGENTS.md](../AGENTS.md) und die [Settings-Suche](../app/src/main/java/ai/antigem/ui/settings/search/SettingsSearchApi.kt#L26) beachten. Statische Einstellungszeilen mit dem angezeigten `L.…`-Titel markieren, dynamische Nutzerdaten und reine Navigationszeilen auslassen. Texte über `app/src/main/assets/i18n/en.json` bereitstellen. Die Aufgaben zur Erzeugung von Übersetzungen und Suchindex sind im [App-Build](../app/build.gradle.kts#L892) definiert.
+Die [Settings-Suche](../app/src/main/java/ai/antigem/ui/settings/search/SettingsSearchApi.kt) liest die Markierungen an den statischen Einstellungen. Die englischen Originaltexte stehen in [en.json](../app/src/main/assets/i18n/en.json). Neue Zeilen nach [AGENTS.md](../AGENTS.md) markieren. Dynamische Paketnamen und Benutzerwerte gehören nicht in den Suchindex.
 
 ### Tatsächlich überprüfter Werkzeugstand
 
@@ -117,18 +116,19 @@ Die folgenden drei Variablen lieferten in der untersuchten Codex-Shell und über
 | --- | --- |
 | Java | JDK 21 ist vorhanden. |
 | Android SDK | [app/build.gradle.kts](../app/build.gradle.kts#L160) setzt 37 mit Minor 1. Vorhanden sind `android-36` und `android-37.0`, Build-Tools 36.0.0. Der abgefragte Katalog bietet die lokal fehlende Plattform 37.1 an. |
-| NDK | Der [Versionskatalog](../gradle/libs.versions.toml#L3) verlangt 27.1.12297006. Diese Version ist abrufbar. Das globale Gradle-Skript setzt standardmäßig die installierte 28.2.13676358 durch. Die ARM64-Kompatibilität der angeforderten Version ist offen. |
-| Gradle und Go | Der [Wrapper](../gradle/wrapper/gradle-wrapper.properties) nennt 9.6.1. [Bridge](../agy_ide_bridge/go.mod#L3) und [netcap](../netcap/go.mod#L3) deklarieren Go 1.26.12. Die README nennt einen älteren Mindeststand. `go` war in der geprüften Shell nicht im Suchpfad. |
+| NDK | Der [Versionskatalog](../gradle/libs.versions.toml#L3) verlangt 27.1.12297006. Diese Version ist abrufbar. Das globale Gradle-Skript setzt standardmäßig die installierte 28.2.13676358 durch. Im isolierten SDK bauten r27b und r28c mit getrennten Host-Compilern und dem ARM64-Python von Ubuntu jeweils `libtermux.so`. Den Wechsel r27b → r28c → r27b bestätigten die kompilierten NDK-Header und Compilerpfade. |
+| Gradle und Go | Der [Wrapper](../gradle/wrapper/gradle-wrapper.properties) nennt 9.6.1. [Bridge](../agy_ide_bridge/go.mod#L3) und [netcap](../netcap/go.mod#L3) deklarieren Go 1.26.12. Die README nennt einen älteren Mindeststand. Für die Tests wurde Go 1.26.12 separat bereitgestellt. |
 | Native Bibliotheken | Der [AntiGem-Wrapper für libtermux](../termux-terminal-emulator-build/build.gradle.kts#L26) setzt bereits Linkeroptionen für 16-KB-Ausrichtung. Die Warnung des anderen Forks darf man nicht pauschal auf AntiGem übertragen. Neue native Bibliotheken und das fertige APK separat prüfen. |
 
 ## Welche Repositories später relevant werden
 
-**Für die Analyse ist kein weiterer Fork nötig.** Die beiden lokal fehlenden Submodule sind bereits über [.gitmodules](../.gitmodules) festgelegt. Eine eigene Kopie ist erst bei Änderungen an ihren Quellen sinnvoll.
+**Für die Analyse ist kein weiterer Fork nötig.** Die beiden Submodule sind über [.gitmodules](../.gitmodules) festgelegt. Eine eigene Kopie ist erst bei Änderungen an ihren Quellen sinnvoll.
 
 | Quelle | Wann sie gebraucht wird |
 | --- | --- |
-| [termux/TermuxAm](https://github.com/termux/TermuxAm) bei `fdc83ef1` und [termux/termux-app](https://github.com/termux/termux-app) bei `43317b78` | Für den vollständigen AntiGem-Build in `termux-am` und `termux-terminal-emulator`. Beide sind in diesem Checkout noch nicht initialisiert. Der zweite Eintrag ist das festgelegte Upstream-Termux. |
+| [termux/TermuxAm](https://github.com/termux/TermuxAm) bei `fdc83ef1` und [termux/termux-app](https://github.com/termux/termux-app) bei `43317b78` | Für den vollständigen AntiGem-Build in `termux-am` und `termux-terminal-emulator`. Beide wurden für die Tests in den festgelegten Revisionen initialisiert. Der zweite Eintrag ist das festgelegte Upstream-Termux. |
 | [antigem/antigem_plugins](https://github.com/antigem/antigem_plugins) | Lokal bereits vorhanden. Die App lädt Setup-Dateien von der [konfigurierten Quelle](../app/src/main/java/ai/antigem/data/androiddev/AndroidDevManager.kt#L362). Eine Änderung im Nachbarordner allein hätte keine Auswirkung auf die installierte App. |
+| [kaspersigi/android-sdk-linux-aarch64](https://github.com/kaspersigi/android-sdk-linux-aarch64) | [Optionale Quelle für zwei Ubuntu-Hilfsprogramme](antigem-ubuntu-arm64-build-tools.md). Der Test beschränkte sich auf `aapt2` und `zipalign`. Die App und das Plugin laden diese Quelle nicht automatisch. |
 | [antigem/termux-x11](https://github.com/antigem/termux-x11) | Bei eigener X11-Begleit-App. AntiGem erwartet [Anwendungs-ID plus `.x11`](../app/src/main/java/ai/antigem/data/x11/X11DesktopManager.kt#L59) und prüft die [Signatur](../app/src/main/java/ai/antigem/data/x11/X11DesktopManager.kt#L333). Für den ARM64-Dev-Build Paketname und Signierung vor einem Test separat klären. |
 | [jiaxinchen-max/termux-app-packages](https://github.com/jiaxinchen-max/termux-app-packages) | Relevant für eigenständig gehostete IDE- und Wine-Komponenten. `IdeToolingRuntime` prüft das URL-Präfix, Größe und SHA-256. Ein Fork allein stellt die referenzierten Release-Dateien nicht bereit. Quellen, Artefakte und Prüfsummen zusammen planen. |
 | [jiaxinchen-max/AndroidIDE](https://github.com/jiaxinchen-max/AndroidIDE) und Sora | Im ersten Projekt liegen bereits ausgewählte Quellen, Lizenzen und `upstream-lock.json` unter `third-party/`. Ein zusätzlicher Fork ist für den Vergleich der Schnittstellen entbehrlich. |
@@ -139,10 +139,10 @@ Die [Howtos zu Befehlsvorlagen mit Variablen und zur SSH-Schlüsselerstellung](a
 
 ## Reihenfolge der Entwicklung
 
-1. **Freigaben verlässlich machen.** Parser für Start und Backup zusammen testen. Den allgemeinen Schreibschutz von `/sdcard` erhalten und fehlende Einzel-Mounts kennzeichnen.
-2. **Laufzeit und Projektpfade vereinheitlichen.** Eine Testdatei und ein Run-Profil im Ubuntu-Projekt über Editor und Run-Seite öffnen, ändern, erneut öffnen und vergleichen. Offline- und Schreibfehler dürfen vorhandene Profile nicht überschreiben.
-3. **Werkzeuge sichtbar machen.** Zuerst Umgebung und Projektanforderungen anzeigen, dann [Versionsliste und Mehrfachauswahl](antigem-build-tools.md) in App und Setup-Skript umsetzen. Anschließend mit zwei Projekten prüfen, dass jedes seine Versionen behält und fehlende Pakete nicht unbemerkt nachgeladen werden.
-4. **IDE gezielt erweitern.** Zuerst Befehlsausgabe mit Fehlernavigation, dann Projektmodell, Vervollständigung und Diagnose. Debugger und Layoutdesigner getrennt planen.
+1. **Freigaben am Gerät nachprüfen.** Die Skripttests für Start, Status und Backup sind bestanden. In einem getrennten Ubuntu eine Testfreigabe einbinden und Lese- und Schreibrechte aus beiden Sichten prüfen.
+2. **Laufzeit und Projektpfade prüfen.** Ein Profil in Ubuntu, lokal und auf dem PC über Editor und Run-Seite öffnen, ändern, erneut öffnen und vergleichen. Offline- und Schreibfehler dürfen vorhandene Profile nicht löschen.
+3. **Werkzeuge im Entwicklungsbuild testen.** In einem isolierten Ubuntu die Mehrfachauswahl samt Abbruch, Neuversuch und Versionswechsel zweier Projekte ausprobieren. Keine automatische Änderung des bestehenden SDK.
+4. **IDE am Gerät prüfen.** Das Beispiel aus dem [IDE-Howto](antigem-ide.md) verwenden. Danach Sprachserver, Debugger und Layoutdesigner getrennt planen.
 5. **Grafik und Wine erproben.** Vorhandene X11-Sitzung und Wiederverbindung prüfen. Weitere Desktops und eine isolierte Wine-Umgebung erst danach bewerten. Der Wechsel zwischen Editor, Chat und Anzeige darf laufende Agenten nicht beenden.
 
 Die App und das Plugin werden nur in den Entwicklungszweigen geändert. Laufende Installationen bleiben unangetastet. Laut Projektanweisung keinen Emulator ohne ausdrücklichen Auftrag starten.

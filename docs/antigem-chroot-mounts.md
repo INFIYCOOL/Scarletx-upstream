@@ -54,13 +54,13 @@ Bei mksh hat der ungeschützte senkrechte Strich in diesen Mustern eine Sonderbe
 
 ### Auswirkung auf Sicherungen
 
-[backup_tar](../app/src/main/assets/chroot/chrootctl.sh#L937) zerlegt den Eintrag nochmals. Bei leerem Ziel fehlt der vorgesehene Ausschluss `./home/ubuntu/AntiGem/*`. Daraus allein folgt keine Aussage über den Inhalt bisheriger Sicherungen. Für eine spätere Korrektur beide Stellen zusammen behandeln und die Archivliste mit Testdaten prüfen.
+[backup_tar](../app/src/main/assets/chroot/chrootctl.sh#L937) zerlegt den Eintrag nochmals. Bei leerem Ziel fehlt der vorgesehene Ausschluss `./home/ubuntu/AntiGem/*`. Daraus allein folgt keine Aussage über den Inhalt bisheriger Sicherungen. Die Korrektur unten behandelt nun beide Stellen. Der Test prüft die Archivliste mit entbehrlichen Testdaten.
 
 ### Korrektur und Tests auf standalone-dev
 
 Start und Sicherung verwenden jetzt `for_each_bind` mit einem wörtlichen Trennzeichen. Nur `ro` und `rw` sind zulässig. Falls der Nur-Lese-Remount fehlschlägt, wird der neu eingebundene Ordner wieder ausgehängt. „Mounts“ vergleicht konfigurierte Ziele mit den tatsächlichen Mountpunkten und zeigt auch eine Abweichung im Modus. Ein Treffer belegt den Mountpunkt, die Schreibrechte des Ubuntu-Nutzers hängen zusätzlich vom Dateisystem ab.
 
-`python3 scripts/tests/test_chroot_shares.py -v` prüft die Shellfunktionen mit simulierten Mounts und einem echten temporären TAR-Archiv. Für eine entpackte mksh `MKSH=/pfad/zu/mksh` voranstellen. Bash, Dash und mksh R59 bestanden alle vier Fälle. Zwei JVM-Tests in `ChrootShareTest` prüfen ungültige Modi und die Zuordnung zum richtigen Ubuntu. Für diese isolierten Modelltests wurden Android-Umgebung, Übersetzungen und Manager durch Testhilfen ersetzt.
+`python3 scripts/tests/test_chroot_shares.py -v` prüft die Shellfunktionen mit simulierten Mounts und einem echten temporären TAR-Archiv. Für eine entpackte mksh `MKSH=/pfad/zu/mksh` voranstellen. Bash, Dash und mksh R59 bestanden alle sechs Fälle. Zwei JVM-Tests in `ChrootShareTest` prüfen ungültige Modi und die Zuordnung zum richtigen Ubuntu. Beide liefen auch im Gradle-Test der App.
 
 ### Noch am Gerät zu prüfen
 
@@ -71,4 +71,4 @@ Start und Sicherung verwenden jetzt `for_each_bind` mit einem wörtlichen Trennz
 
 ### Passive Werkzeugprüfung
 
-Die Android-Entwicklung verwendet für Status und Bestandsabfrage `exec-running`. Der Aufruf setzt im privaten Modus einen vorhandenen Namespace und im globalen Modus vorhandene Mounts voraus. Bei gestopptem Ubuntu bricht er ab, ohne `start_mounts` aufzurufen. Die Statusabfrage kopiert auch keine Setup-Dateien. Der zusätzliche Shelltest simuliert beide Modi ohne Root-Zugriff.
+Die Android-Entwicklung verwendet für Status und Bestandsabfrage `exec-running`. Der Aufruf setzt im privaten Modus einen vorhandenen Namespace und im globalen Modus vorhandene Mounts voraus. Bei gestopptem Ubuntu bricht er ab, ohne `start_mounts` aufzurufen. Die Statusabfrage kopiert auch keine Setup-Dateien. Die Shelltests simulieren beide Modi ohne Root-Zugriff und prüfen, dass die Abfrage weder die Shell-Auswahl noch die Rechte von `/tmp` verändert.

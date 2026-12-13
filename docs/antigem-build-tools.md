@@ -2,7 +2,7 @@
 
 [Zurück zur Integrationsanalyse](antigem-integration.md) · [Warum im Ubuntu-Chroot ein anderes aapt2 nötig ist](antigem-ubuntu-arm64-build-tools.md) · Stand 13.12.2026
 
-**Ziel für bestehende Apps** ist, deren Build-Vorgaben beizubehalten. AntiGem soll je Modul zeigen, welche Version es verlangt, was vor Ort installiert ist und was tatsächlich zum Einsatz kommt. Die folgenden Befunde dokumentieren den Ausgangszustand. Die neuen Bestandteile werden in `standalone-dev` und `android-tools-dev` umgesetzt.
+**Schnelleinstieg für bestehende Apps.** In `standalone-dev` das Projekt auswählen, dann **Settings → Android Development** öffnen. [Build environment](#umgebung-und-path-im-entwicklungsbuild) zeigt unter anderem `ANDROID_HOME` und den Suchpfad. [Choose tool versions](#versionen-auswählen) vergleicht die Projektvorgaben mit dem installierten Bestand. Erst der bestätigte Plan installiert Pakete. Die installierte Beta bekommt diese Änderungen erst mit einem neuen Build. Die passenden Setup-Skripte liegen in `antigem_plugins` auf `android-tools-dev`.
 
 ## Bereits implementierte Prüfungen
 
@@ -14,7 +14,7 @@
 
 ## Was sich heute prüfen lässt
 
-In **Settings → Android Development → Check the tools** startet [Check](../app/src/main/java/ai/antigem/ui/settings/AndroidDevScreen.kt#L176) den Schritt `doctor`. Er arbeitet im Chroot als Root mit eigens gesetztem Suchpfad. Für die Sicht des Build-Benutzers im zugehörigen Terminal diese Bash-Befehle ausführen. Sie lesen nur ausgewählte Variablen und suchen Programme.
+In **Settings → Android Development → Check the tools** startet [Check](../app/src/main/java/ai/antigem/ui/settings/AndroidDevScreen.kt#L252) den Schritt `doctor`. Er arbeitet im Chroot als Root mit eigens gesetztem Suchpfad. Für die Sicht des Build-Benutzers im zugehörigen Terminal diese Bash-Befehle ausführen. Sie lesen nur ausgewählte Variablen und suchen Programme.
 
 ```bash
 for name in JAVA_HOME ANDROID_HOME ANDROID_SDK_ROOT ANDROID_NDK_HOME ANDROID_NDK_ROOT NDK_HOME GRADLE_HOME GRADLE_USER_HOME; do
@@ -51,76 +51,62 @@ Die Abschnitte „Installed packages“ und „Available Packages“ getrennt le
 | SDK Build-Tools | Keine explizite `buildToolsVersion` in `:app`. Das [Android Gradle Plugin (AGP) 9.5.1](../gradle/libs.versions.toml#L2) hat [36.0.0 als Standard](https://developer.android.com/build/releases/agp-9-5-0-release-notes). | 36.0.0 installiert. `aapt2` wird über `android.aapt2FromMavenOverride` auf `/usr/bin/aapt2` umgeleitet. `zipalign` im Paket ist eine x86-64-Datei. |
 | NDK | [`:app`](../app/build.gradle.kts#L162) und [`:termux-terminal-emulator`](../termux-terminal-emulator-build/build.gradle.kts#L14) beziehen 27.1.12297006 aus [`libs.versions.toml`](../gradle/libs.versions.toml#L3). | `ndk;27.1.12297006` im Katalog verfügbar. Installiert ist 28.2.13676358. Das globale Gradle-Skript überschreibt standardmäßig die Projektvorgabe mit dieser Version. |
 | CMake | [Das Terminalmodul](../termux-terminal-emulator-build/build.gradle.kts#L38) verwendet `ndkBuild`. Daraus folgt kein CMake-Bedarf. | `cmake/3.22.1/bin/cmake` verweist auf `/usr/bin/cmake`. Das Programm meldet **4.2.3**. |
-| Java und Gradle | [JVM-Toolchain 21](../app/build.gradle.kts#L281), [Java-Quell- und Zielversion 17](../app/build.gradle.kts#L231), [Gradle Wrapper 9.6.1](../gradle/wrapper/gradle-wrapper.properties) | JDK 21 ist installiert. Ein Build wurde nicht gestartet. |
+| Java und Gradle | [JVM-Toolchain 21](../app/build.gradle.kts#L281), [Java-Quell- und Zielversion 17](../app/build.gradle.kts#L231), [Gradle Wrapper 9.6.1](../gradle/wrapper/gradle-wrapper.properties) | JDK 21 ist installiert. Die Test-Builds verwenden ein separates Gradle- und SDK-Verzeichnis. |
 
-Die Abfrage mit den Command-Line Tools 21.0 lief in einem temporären SDK- und Benutzerverzeichnis, zuerst leer, dann mit Kopien der fünf lokalen Paketbeschreibungen. Alle fünf installierten IDs standen auch im Online-Katalog. Deshalb die Listen über die vollständige Paket-ID zusammenführen und die Paketrevision separat vergleichen. Beim zweiten Test legte das Werkzeug die Cachedatei `.knownPackages` im temporären SDK an. Es wurden keine Build-Werkzeuge installiert.
+Die Abfrage mit den Command-Line Tools 21.0 lief in einem temporären SDK- und Benutzerverzeichnis, zuerst leer, dann mit Kopien der fünf lokalen Paketbeschreibungen. Alle fünf installierten IDs standen auch im Online-Katalog. Deshalb die Listen über die vollständige Paket-ID zusammenführen und die Paketrevision separat vergleichen. Beim zweiten Test legte das Werkzeug die Cachedatei `.knownPackages` im temporären SDK an. Diese reine Listenabfrage installierte keine Werkzeuge. Für die späteren Build-Tests wurden die fehlenden Versionen in einem separaten Test-SDK ergänzt.
 
-Der Katalog enthielt am Prüftag 53 Plattform-, 63 Build-Tools-, 32 NDK- und 15 CMake-Einträge. Auch bei `--channel=0` kamen Namen mit `beta` und `rc` zurück. Diese gesondert kennzeichnen. [Android dokumentiert die Paket-IDs und Listenoptionen](https://developer.android.com/tools/sdkmanager) und kennzeichnet `sdkmanager` inzwischen als veraltet. Den Katalogzugriff austauschbar halten und vor einem Wechsel zu `android sdk list` dessen Lauffähigkeit auf dem jeweiligen Host prüfen.
+`sdkmanager --list --channel=0` lieferte am Prüftag 53 Plattform-, 63 Build-Tools-, 32 NDK- und 15 CMake-Einträge. Der direkt eingelesene Google-Index ergab einschließlich Vorschauen und veralteter Pakete 59 Plattformen, 83 Build-Tools-, 69 NDK- und 17 CMake-Einträge. Die Zahlen hängen von Quelle, Zeitpunkt und Filter ab. Auch bei `--channel=0` kamen Namen mit `beta` und `rc` zurück. Diese gesondert kennzeichnen. [Android dokumentiert die Paket-IDs und Listenoptionen](https://developer.android.com/tools/sdkmanager) und kennzeichnet `sdkmanager` inzwischen als veraltet. Den Katalogzugriff austauschbar halten und vor einem Wechsel zu `android sdk list` dessen Lauffähigkeit auf dem jeweiligen Host prüfen.
 
-## Geplante Ansicht unter „Check the tools“
+## Umgebung und PATH im Entwicklungsbuild
 
-| Bereich | Was angezeigt werden soll |
+1. Im Projektwähler den Ordner der zu bauenden App öffnen. Oben in **Settings → Android Development** auf **Build environment** tippen. Dieselbe Ansicht ist auch über die Servereinstellungen erreichbar. Über die Settings-Suche lässt sie sich beispielsweise mit `ANDROID_HOME` finden.
+2. **User shell**, **Termux**, **Ubuntu (PRoot)**, **adev** oder **IDE bridge** wählen, soweit im aktiven System verfügbar. Die Auswahl wechselt nur die abgefragte Prozessumgebung. Die App startet dafür kein gestopptes Chroot. Gespeicherte Servernamen und lokale Installationen stehen unter der Liste. Für ein entferntes Ziel ohne Shellfreigabe sendet die App keine Abfrage. Eine ältere Bridge kennt den neuen Endpunkt noch nicht.
+3. In **Environment variables** den Namen `ANDROID_HOME` suchen. `Unset` steht für eine nicht gesetzte Variable, `Empty` für einen leeren Wert, `Missing` für einen fehlenden Ordner. **Value hidden** schützt die Inhalte anderer Variablen. Die Werte der bekannten Entwicklungspfade und eine lokale X11-Anzeige wie `:1.0` sind sichtbar. Die Liste zeigt einen neuen Prozess im gewählten System. Ein manuelles `export` in einem anderen Terminal gilt nur für dieses und dessen Kindprozesse.
+4. Unter **PATH order** die Reihenfolge und doppelte oder fehlende Verzeichnisse prüfen. Unter **Commands** steht beim ersten gefundenen Programm **First match**. Ein Tool kann installiert sein und über Gradle oder einen absoluten Pfad funktionieren, obwohl die Shell es über seinen Kurznamen nicht findet.
+5. Unter **Installed tools** und **Project and Gradle** den verwalteten SDK-Ordner, gewünschte und vorhandene Revisionen, Wrapper-Cache, Java-Toolchain, ABI-Filter und erkannte Überschreibungen vergleichen. **Inferred from AGP** kennzeichnet den bekannten Standard der getesteten AGP-Version 9.5.1. **Could not resolve statically** bleibt bei dynamischen Namen, nicht lesbaren Modulen oder unbekannten AGP-Vorgaben stehen.
+
+Das [Umgebungsfenster](../app/src/main/java/ai/antigem/ui/settings/BuildEnvironmentDialog.kt) zeigt die sichtbaren Programme und ausgewählte Gradle-Einstellungen. Ob ein Programm eine konkrete Plattform verarbeiten kann, klärt ein echter Test. Beim [Vergleich von zwei aapt2-Versionen für Ubuntu auf ARM64](antigem-ubuntu-arm64-build-tools.md) konnte `2.19-debian` die Plattformen 36, 37.0 und 37.1 nicht verarbeiten. Bei diesem Systemwerkzeug, einem entsprechenden Gradle-Eintrag und `compileSdk` ab 36 erscheint ein Hinweis. AntiGem führt zur Prüfung nur `/usr/bin/aapt2 version` aus. Ein selbst eingetragener Programmdateipfad aus einem Projekt wird dafür nie aufgerufen. Ein passender Pfad kann für genau einen Build angegeben werden.
+
+## Versionen auswählen
+
+### Die passenden Skripte laden
+
+Die App und die Setup-Skripte haben getrennte Git-Repositories. Ein lokaler Wechsel des Plugin-Branches beeinflusst die installierte Beta nicht. Im Entwicklungsbuild lässt sich der Plugin-Stand ohne Veröffentlichung testen.
+
+1. Im App-Repository `standalone-dev` und im Nachbarordner `antigem_plugins` den Branch `android-tools-dev` verwenden. Beim Bauen die Option `"-PandroidDevScriptsDir=$(realpath ../antigem_plugins/android-dev/skills/android-dev/scripts)"` angeben. Sie übernimmt nur die sechs vorgesehenen Dateien in die Debug-Assets. Der normale Build ohne Option bleibt eigenständig.
+2. Im Entwicklungsbuild unter **Settings → Android Development → Setup files** auf **Import development setup files** tippen. Den Zielnamen vor der Bestätigung kontrollieren. Der Import ersetzt die Setup-Skripte auf dem Gerät und kann bereits vorhandene Starter aktualisieren. Er wird beim Öffnen der Seite nicht ausgeführt.
+3. Bei einer veröffentlichten Quelle funktioniert der reguläre Download. Die Versionswahl erfordert `packageApi` 2 mit `android-toolchain.sh`. Eine unvollständige oder ungeeignete Revision darf keine Versionsinstallation beginnen. Für diese Anleitung ist Plugin 1.2.4 der getestete Stand.
+
+### Mehrere Versionen für bestehende Projekte
+
+1. **Choose tool versions** öffnen. Ein frisches PRoot muss zunächst über die angezeigte Vorbereitung eingerichtet werden. Auf Ubuntu läuft die Installation direkt in der ausgewählten Chroot-Installation. Auf einem Server oder verbundenen PC ist die lokale Paketinstallation gesperrt.
+2. **Load available versions** ruft den öffentlichen [Google-Paketkatalog](https://dl.google.com/android/repository/repository2-4.xml) ab. Die App speichert die letzte lesbare Fassung mit Zeitpunkt. **Reload inventory** liest den lokalen Bestand erneut und setzt die aktuelle Auswahl zurück. OpenJDK-Angebote stammen aus dem lokalen Ubuntu-Paketindex. Ein leerer Index ist keine Aussage darüber, welche Java-Versionen Ubuntu grundsätzlich anbietet.
+3. **Project**, **Installed**, **Available** oder **All** und eine Werkzeuggruppe wählen. Nach Paket-ID oder Modulnamen suchen. Vorschauversionen und veraltete Pakete lassen sich getrennt einblenden. Nur unterstützte Einträge können markiert werden. **Select missing project versions** markiert passende fehlende Versionen, startet aber keinen Download. Bei einer abweichenden `sdk.dir` zuerst den tatsächlichen SDK-Ordner klären.
+4. Auf Wunsch mehrere Plattformen, Build-Tools, NDKs, CMake-Versionen und OpenJDK-Hauptversionen ankreuzen. Bei einem neuen SDK müssen die Java-basierten Command-Line Tools 21.0 und ein geeignetes JDK ab 17 ausdrücklich ausgewählt sein. Ein vorhandenes `cmdline-tools/latest` mit einer anderen Revision wird nicht durch 21.0 ersetzt. `platform-tools` ist ein gemeinsames Paket. Der Installer verwendet dafür auch bei anderen ausgewählten Vorschauen den stabilen Kanal.
+5. Falls die alte globale NDK-Regel erkannt wird, die Migration separat prüfen. **Back up and remove the old global NDK rule** legt neben `~/.gradle/init.d/antigem-arm64.gradle` eine Sicherung mit dem Suffix `.before-versions` an. Die frühere AntiGem-Regel für ein einziges NDK entfällt. Die ABI-Regel bleibt erhalten. Eine fremde Init-Datei muss manuell geprüft werden. Der Installer ändert keine Gradle-Dateien im Projekt.
+6. **Review installation** zeigt Ziel, ausgewählte Paket-IDs, Schritte, Host-Abhängigkeiten, bekannte Archivgrößen und freien Speicher. Die Downloadgröße ist eine Untergrenze. Compiler, entpackte Dateien und temporäre Daten benötigen weiteren Platz. **Read licenses** öffnet die zugehörigen Lizenztexte. Erst mit Zustimmung und **Install selection** beginnt die Installation. Das Plugin verlangt die Freigabe des konkreten Plans. Flutter bestätigt dabei keine pauschalen Android-Lizenzen.
+7. Zum Schluss den neu gelesenen Bestand prüfen. Das Plugin lässt bereits installierte Versionen stehen. Bei einem Abbruch bleiben abgeschlossene Pakete erhalten. Die Reparaturoption prüft die markierten Pakete und erneuert deren Host-Anpassungen. `sdkmanager` kann ein Paket mit vorhandenen Metadaten überspringen, auch wenn intern eine Datei beschädigt ist.
+
+**Beispiel für dieses Projekt.** Wenn Android 36 und 37.0 sowie Build-Tools 36.0.0 schon vorhanden sind, fehlen auf der untersuchten Ausgangsbasis `platforms;android-37.1` und `ndk;27.1.12297006`. Das vorhandene `ndk;28.2.13676358` darf für ein anderes Projekt bleiben. Die vorhandene globale Regel zuerst prüfen. Das Terminalmodul benötigt `ndkBuild`. Eine zusätzliche CMake-Installation ist allein dafür entbehrlich.
+
+| Auswahl | Was beim Bauen entscheidet |
 | --- | --- |
-| **Runtime** | Aktives Projekt, Arbeitsordner, Laufzeit, Benutzer, Architektur und Zeitpunkt der Abfrage. Lokales AntiGem mit PRoot, Ubuntu-Chroot und Remote-Ziel getrennt behandeln. Inaktive Ziele nicht starten. Ohne Shellzugriff „nicht geprüft“ melden. |
-| **Environment Variables** | Durchsuchbare Variablennamen. Nur freigegebene Entwicklungspfade mit Wert und Existenz anzeigen. „Nicht gesetzt“, „leer“ und „Pfad fehlt“ unterscheiden. Vertrauliche Werte weder abrufen noch protokollieren. |
-| **PATH Manager** | Verzeichnisse in Suchreihenfolge, fehlende Ordner, Duplikate und alle Treffer eines Befehls. Den ersten Treffer hervorheben. Benutzer-Shell, `adev`, Bridge und Setup getrennt ausweisen. Keine Versionsordner pauschal in `PATH` aufnehmen. |
-| **Build Tools** | Je Version Paket-ID, Installationsort, aufgelöster Programmpfad, gemeldete Version und Eignung für den Host. „Installiert“, „über PATH erreichbar“, „ausführbar“ und „vom Projekt verwendet“ separat ausweisen. |
-| **Gradle Settings** | Wrapper, AGP, Gradle-JVM, Java-Toolchain, SDK-Pfad, NDK, ABI-Filter und relevante Überschreibungen samt Herkunft. Vermutete Werte als solche kennzeichnen. Nur bekannte Schlüssel auslesen, keine vollständigen `gradle.properties` anzeigen. |
+| SDK Platforms | `compileSdk` und gegebenenfalls `compileSdkMinor` je Modul. Die Grundversion 37 kann im Katalog 37.0 heißen. |
+| Build-Tools | `buildToolsVersion` oder die Vorgabe des verwendeten Android Gradle Plugins. Ein gesetzter `android.aapt2FromMavenOverride` kann ein anderes Programm auswählen. |
+| NDK | [`ndkVersion` oder `ndkPath`](https://developer.android.com/studio/projects/configure-agp-ndk). Ein gesonderter Pfad in einem Modul ändert die Anforderungen der übrigen Module nicht. ARM64-Adapter sind derzeit für r27 mit LLVM 18 und r28 mit LLVM 19 vorgesehen. |
+| CMake | `externalNativeBuild.cmake.version` und gegebenenfalls `cmake.dir`. Auf ARM64 prüft der Installer die Prüfsumme der entsprechenden [Kitware-Veröffentlichung](https://cmake.org/download/). |
+| OpenJDK | `ADEV_JAVA_VERSION=17 adev ./gradlew --version` wählt eine bereits installierte JVM für einen Aufruf. Die Java-Toolchain zum Kompilieren kann davon abweichen. |
+| Gradle und AGP | Der projektbezogene Wrapper und die Plugin-Deklaration bleiben erhalten. Die Paketliste überschreibt keine Projektversion. |
 
-Die Laufzeitansicht auch von **Where agents run** aus erreichbar machen. Beim Wechsel des Ziels oder SDK-Verzeichnisses die Bestandsliste neu ermitteln. Eine fehlende Variable wie `ANDROID_NDK_HOME` ist bei über Gradle konfigurierten NDK-Versionen allein kein Fehler.
+### Beim Start aus IDE und Run
 
-## Geplanter Ablauf unter „Install → All parts“
+Der [Build-Dialog](../app/src/main/java/ai/antigem/ui/run/BuildReview.kt) prüft lokale Standardbefehle mit `adev ./gradlew` sowie `adev flutter build` und `adev flutter run`. Bei einem Versionskonflikt führt **Review Android tools** zur Auswahl. Die Bestätigung eines Installationsplans startet den Build anschließend nicht selbst. Das Projekt nach der Prüfung erneut aufrufen.
 
-Die [Komponentenliste](../app/src/main/java/ai/antigem/ui/settings/AndroidDevScreen.kt#L319) heißt „All parts (install, repair or update one)“. Auf dem Screenshot ist sie bereits geöffnet und zeigt „Hide the parts“. Künftig sollen **Android SDK** und **C/C++ (NDK)** eine Versionsliste öffnen. Es gibt keine vorausgewählte Downloadversion. Eine Empfehlung bleibt ein Hinweis, bis der Nutzer sie auswählt.
+Die verwalteten Befehle verwenden [`android.builder.sdkDownload=false`](https://developer.android.com/studio/intro/update) und [`org.gradle.java.installations.auto-download=false`](https://docs.gradle.org/current/userguide/toolchains.html). Das ist wichtig, weil [AGP selbst NDK und CMake beziehen kann](https://developer.android.com/studio/projects/install-ndk). Ein Gradle-Wrapper, Bibliotheken, Plugins, eigene Shellskripte und andere Paketmanager können weiter auf das Netz zugreifen. Ein Start aus einem beliebigen Terminal oder ein eigener Befehl ohne `adev` umgeht den Dialog. Ein Projekt mit eigener `ndkPath`- oder `cmake.dir`-Angabe muss am tatsächlichen Pfad geprüft werden.
 
-1. **Projekt lesen.** Module über `settings.gradle(.kts)` und ihre tatsächlichen Projektordner finden. `build.gradle(.kts)`, Versionskataloge, relevante Properties und Wrapper auswerten. `sdk.dir` aus `local.properties` mit der aktiven Umgebung abgleichen. Für die Plattform zählt `compileSdk` einschließlich Minor-Version. `minSdk` und `targetSdk` lösen keine zusätzlichen Plattform-Downloads aus. Dynamische Angaben als „ungeklärt“ anzeigen. Beim Öffnen weder Projektskripte ausführen noch eine Gradle-Synchronisierung starten.
-2. **Versionen vergleichen.** Installierte Pakete und ihre Metadaten je SDK lesen. Über „Verfügbare Versionen laden“ den Katalog abrufen. Nach „Vom Projekt benötigt“, „Installiert“ und „Verfügbar“ filtern. Vorschauen und veraltete Pakete separat einblendbar machen. Offline den lokalen Bestand und gegebenenfalls den letzten Katalog mit Zeitstempel zeigen. Ohne Katalog die Verfügbarkeit offenlassen.
-3. **Gezielt auswählen.** Checkboxen gelten nur für die Installation. Bei jedem Treffer die anfordernden Module anzeigen. „Fehlende Projektversionen auswählen“ markiert nur eindeutig ermittelte, verfügbare und unterstützte Versionen. Bei fehlender Vorgabe, unbekannter Kompatibilität oder fehlendem Paket die Entscheidung offenlassen und den Grund nennen. Ohne geöffnetes Projekt ist eine manuelle Auswahl möglich.
-4. **Plan bestätigen.** Exakte Paket-IDs, Abhängigkeiten einschließlich benötigter ARM64-Werkzeuge, Zielordner, Downloadgröße, freien Speicher und anstehende Lizenzen anzeigen. Unbekannte Größen kennzeichnen. Erst „Auswahl installieren“ nach Prüfung des Plans startet die bestätigten Downloads. Änderungen am Plan erneut bestätigen lassen. Dies gilt auch für Schnellinstallation, Reparatur und optionale Komponenten.
-5. **Ergebnis prüfen.** Je Paket Erfolg, Fehler und ausstehende Anpassungen anzeigen. Nach einem Abbruch den Bestand erneut lesen und nur fehlgeschlagene oder ausstehende Schritte anbieten. Abwählen deinstalliert nichts. Vorhandene Versionen, andere Projekte und deren Einstellungen bleiben erhalten.
+## Nachvollziehbare Prüfungen
 
-| Gruppe | Auswahl zum Installieren | Auswahl für den Build |
-| --- | --- | --- |
-| SDK Platforms | Mehrere Plattformen einschließlich benötigter Minor-Versionen | Je Modul die angeforderte Plattform verwenden. |
-| SDK Build-Tools | Mehrere Revisionen parallel | Explizite `buildToolsVersion` bzw. die ermittelte AGP-Auswahl anzeigen. Abweichungen melden. |
-| NDK (Side by side) | Mehrere vollständige Revisionen unter `ndk/<Version>` | [`ndkVersion` oder `ndkPath` des Moduls](https://developer.android.com/studio/projects/configure-agp-ndk) beachten. Bei fehlender Angabe die AGP-Vorgabe ermitteln. |
-| CMake | Mehrere Versionen, sofern die jeweiligen Programme auf dem Host laufen | `externalNativeBuild.cmake.version` und den tatsächlich aufgelösten Pfad prüfen. |
-| JDK | Mehrere Installationen, soweit die Laufzeit dies unterstützt | Pro Gradle-Aufruf eine passende JVM wählen. Die Java-Toolchain des Projekts separat berücksichtigen. |
-| Gradle und AGP | Versionen aus Wrapper und Projekt anzeigen | Bestehende Projektvorgaben erhalten. Eine fehlende Wrapper-Distribution vor dem Start melden. |
-| Platform-Tools | Ein gemeinsames Paket `platform-tools` pro SDK | Änderungen an `adb` und `fastboot` mit Auswirkungen auf andere Projekte ausweisen. |
-
-**Beispiel für das Telefon nach Auswahl der fehlenden Plattform**
-
-```text
-AntiGem · Ubuntu 26.04 · ARM64
-SDK Platforms
-  [x] 37.1   fehlt · benötigt von :app
-      37.0   installiert
-      36     installiert · benötigt von :termux-am
-SDK Build-Tools
-      36.0.0          installiert · AGP-Vorgabe
-NDK (Side by side)
-      27.1.12297006   benötigt · ARM64-Prüfung offen
-      28.2.13676358   installiert · global erzwungen
-
-1 Paket ausgewählt · NDK-Konflikt offen
-[Installationsplan prüfen]
-```
-
-Sobald die ARM64-Unterstützung geklärt ist, lässt sich das passende NDK zusätzlich markieren. Eine weitere App darf weiter 28.2 nutzen. Das zuletzt installierte NDK wird kein globaler Standard.
-
-## Was App und Plugin dafür ändern müssten
-
-- **Oberfläche.** [InstallStep und PartRow](../app/src/main/java/ai/antigem/ui/settings/AndroidDevScreen.kt#L267) gruppieren heute Komponenten. Die Versionen darunter aufklappen und von [Check the tools](../app/src/main/java/ai/antigem/ui/settings/AndroidDevScreen.kt#L176) zur passenden Gruppe springen. Statische Einstellungszeilen gemäß [AGENTS.md](../AGENTS.md) mit `SettingsSection.ANDROID_DEV` und dem jeweiligen `L.…`-Titel erfassen. Dynamische Paketzeilen auslassen.
-- **Bestand und Installationsplan.** [AndroidDevManager.plan](../app/src/main/java/ai/antigem/data/androiddev/AndroidDevManager.kt#L416) überspringt bereits vorhandene Komponenten. Künftig pro Laufzeit, SDK-Verzeichnis und Paket-ID prüfen. [PRoot](../app/src/main/java/ai/antigem/data/androiddev/AndroidDevManager.kt#L300) prüft heute speziell `android-36`, [Chroot](../app/src/main/java/ai/antigem/data/androiddev/AndroidDevManager.kt#L233) liest den Skriptstatus. Die [heutige Statusabfrage](../app/src/main/java/ai/antigem/data/androiddev/AndroidDevManager.kt#L221) kann fehlende Setup-Dateien ins Chroot kopieren. Für die reine Anzeige einen lesenden Zugriff vorsehen. Ein grünes „SDK“ darf eine fehlende zweite Plattform nicht verdecken.
-- **Setup-Schnittstelle.** Im Nachbarprojekt `../antigem_plugins/android-dev/skills/android-dev/scripts/` bei `35ebc354` sind `android-setup.sh` und `adev-chroot` maßgeblich. `ADEV_PLATFORMS` erlaubt schon mehrere Plattformen (Vorgabe 37.0 und 36). `ADEV_BUILD_TOOLS` (36.0.0) und `ADEV_NDK_VERSION` (28.2.13676358) nehmen jeweils eine Version an, `SDK_CMAKE` ist fest auf 3.22.1 gesetzt. Die Schritte `status`, `sdk` und `ndk` um Versionslisten und explizite Paket-IDs erweitern. Eine leere Auswahl darf keine Vorgabewerte aktivieren. Nur validierte IDs übergeben. Die App bezieht die Skripte aus der [konfigurierten Quelle](../app/src/main/java/ai/antigem/data/androiddev/AndroidDevManager.kt#L361). Bei älteren Skripten die fehlende Unterstützung melden und die Installation anhalten.
-- **ARM64.** `step_ndk` passt LLVM, CMake und Ninja an. Pro NDK die passende LLVM-Version, den Sysroot und die ausführbaren Werkzeuge prüfen. Für r27 nennt das Skript LLVM 18. Der lokale APT-Katalog bietet `clang-18`, `lld-18` und `llvm-18` an. Installiert ist hier die Reihe 19. Die Verfügbarkeit der Pakete belegt noch keinen erfolgreichen nativen Build. `step_sdk` verlinkt heute `aapt2` in allen Build-Tools-Ordnern. Künftig Änderungen auf die bestätigten Pakete begrenzen.
-- **Gradle-Vorgaben.** Das von `step_sdk` erzeugte `~/.gradle/init.d/antigem-arm64.gradle` setzt bei `ADEV_ALL_ABIS != 1` für Android-Apps und Bibliotheken `arm64-v8a` und übernimmt eine einzige Version aus `ndk-arm64.txt`. Der Ersatz für reine Strip-Aufgaben enthält keinen vollständigen Compiler. Die ABI-Anpassung von der Versionswahl trennen. Bestehende globale Regeln erkennen und vor einer Migration anzeigen. Auch die gesonderte NDK-Suche der [x86-64-Bridge](../app/build.gradle.kts#L419) und von [netcap](../app/build.gradle.kts#L493) berücksichtigen.
-- **Downloads beim Bauen.** [AGP kann NDK und CMake bei akzeptierten Lizenzen selbst beziehen](https://developer.android.com/studio/projects/install-ndk). `step_sdk` akzeptiert Lizenzen heute pauschal. Vor einem von AntiGem gestarteten Sync oder Build fehlende Pakete melden und zum Plan zurückführen. Die von Android dokumentierte Option [`android.builder.sdkDownload=false`](https://developer.android.com/studio/intro/update) für die unterstützten AGP-Versionen prüfen. Keine Projektdateien still umschreiben. Wrapper, Java-Toolchains und eigene Download-Skripte separat betrachten. „Build a test app“ ruft heute schon vor dem Build `step_gradle_dist` auf. Deshalb auch dort vor dem ersten Download prüfen.
-
-## Prüffälle für die spätere Umsetzung
-
-- **Zwei Projekte.** Projekt A verlangt NDK 27.1, B verlangt 28.2. Beide auswählen und in beiden Reihenfolgen installieren. Nach einem Neustart für A, B und nochmals A prüfen, welchen Compiler das jeweilige Modul verwendet. Die Projektdateien bleiben unverändert.
-- **Bestehendes SDK.** Beim obigen AntiGem-Beispiel bleibt 36 erhalten. 37.0 verdeckt die fehlende 37.1 nicht. Dieselbe Auswahl ein zweites Mal führt zu keinem erneuten Download.
-- **Keine stillen Downloads.** Bei bereits akzeptierten Lizenzen eine fehlende Version simulieren. Öffnen, Prüfung, Abbrechen und der Versuch eines verwalteten Builds dürfen keinen Paketdownload auslösen. Ein anderes NDK darf den Fehler nicht kaschieren.
-- **Fehlerfälle.** Offline, voller Speicher, unterbrochener Download, fehlendes ARM64-Werkzeug und veraltetes Plugin ergeben jeweils einen konkreten Hinweis. Bei einem Wechsel von PRoot zu Ubuntu oder Remote dürfen weder Auswahlliste noch Auftrag im falschen Ziel landen.
+- Im [App-Testordner](../app/src/test/java/ai/antigem/data/androiddev) prüfen JVM-Tests echte und simulierte Kataloge, Auswahl ohne Netz, Mehrfachauswahl, Lizenz- und Zielwechsel, Ressourcenpfade, Java-Optionen und die Versionsanforderungen dieses Checkouts. `ANTIGEM_TEST_PROJECT` und `ANTIGEM_TEST_REPOSITORY_XML` aktivieren die beiden Prüfungen mit externen Testdaten.
+- Im Plugin-Repository führt `bash android-dev/tests/test-packages.sh` die Prüfung mit simulierten Paketquellen und isolierten Startern aus. Sie deckt unter anderem einen abgebrochenen Download und einen Wiederholungsversuch ab.
+- `bash android-dev/tests/test-native-tools.sh "$ANDROID_HOME"` benötigt ein **bereits vorbereitetes** Test-SDK. Hier wurden im selben SDK nacheinander r27b, r28c und nochmals r27b geprüft. Die kompilierten Header und die Einträge in `compile_commands.json` wiesen auf die jeweils ausgewählte Version. CMake 3.22.1 und 3.31.6 bauten getrennte Ninja-Testprojekte. Es wurden keine Apps installiert.
+- Am Gerät noch prüfen, ob alle Dialoge auf kleinen Displays und mit TalkBack nutzbar sind. Für echte Installationen in PRoot und Ubuntu eine separate Testumgebung verwenden. Bei abgebrochener Freigabe, fehlendem Netz oder einem Zielwechsel darf die App keinen Auftrag in einer anderen Umgebung starten.
