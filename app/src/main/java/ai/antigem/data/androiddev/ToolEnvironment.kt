@@ -25,7 +25,8 @@ internal class ToolEnvironment private constructor(
     val packages: Map<String, InstalledTool>,
     val availableJdks: Set<String>,
     val gradleProperties: Map<String, String>,
-    val hostTools: Map<String, String>
+    val hostTools: Map<String, String>,
+    val savedTools: Set<String>
 ) {
     val freeBytes = meta["freeKiB"]?.toLongOrNull()?.takeIf { it in 0..Long.MAX_VALUE / 1024 }?.times(1024)
     val sdk = meta["sdk"]
@@ -53,7 +54,8 @@ internal class ToolEnvironment private constructor(
             "XDG_RUNTIME_DIR", "DISPLAY")
         private val display = Regex(""":[0-9]{1,5}(?:\.[0-9]{1,5})?""")
         private val metaKeys = setOf("arch", "cwd", "user", "os", "sdk", "gradle", "freeKiB", "policy",
-            "commandLine", "cliRevision", "wrapper", "launcher", "sdkDownload", "javaDownload", "systemAapt2")
+            "commandLine", "cliRevision", "wrapper", "launcher", "sdkDownload", "javaDownload", "systemAapt2",
+            "systemCmake", "profile", "profileDigest", "sdkDirectory", "flutter", "node")
         private val propertyKeys = setOf("android.builder.sdkDownload", "org.gradle.java.home",
             "org.gradle.java.installations.auto-download", "android.aapt2FromMavenOverride", "org.gradle.vfs.watch")
 
@@ -69,6 +71,7 @@ internal class ToolEnvironment private constructor(
             val jdks = mutableSetOf<String>()
             val props = mutableMapOf<String, String>()
             val tools = mutableMapOf<String, String>()
+            val saved = linkedSetOf<String>()
             var completed = false
             for (line in lines) {
                 if (!line.startsWith("AGV\t") || line.length > 16_384 || "://" in line) continue
@@ -93,11 +96,12 @@ internal class ToolEnvironment private constructor(
                         packages[key] = InstalledTool(key, v, parts[4], parts[5], parts[6], parts.getOrNull(7).orEmpty())
                     "APT" -> ToolGroup.JDK.id(key)?.let { jdks += it }
                     "PROP" -> if (key in propertyKeys) props[key] = v
+                    "SAVED" -> if (key in setOf("sdk", "flutter", "node") || ToolGroup.parse(key) != null) saved += key
                     "HOST" -> if (key.startsWith("/")) tools[key] = v
                 }
             }
             if (!completed || meta["arch"].isNullOrBlank()) return null
-            return ToolEnvironment(meta, names.toList(), variables, paths, commands, packages, jdks, props, tools)
+            return ToolEnvironment(meta, names.toList(), variables, paths, commands, packages, jdks, props, tools, saved)
         }
     }
 }
@@ -144,7 +148,7 @@ internal class ToolInventory(
         if (ids.isEmpty() && !migrate) return null
         val chosen = rows.filter { it.id in ids && it.selectable(target.arm64, repair) }.mapNotNull { it.offer }
         if (chosen.size != ids.size || (migrate && !environment.legacyOverride)) return null
-        return PackagePlan(target, chosen, migrate, repair)
+        return PackagePlan(target, chosen, migrate, repair || chosen.any { it.id in environment.packages })
     }
 
     fun issue(plan: PackagePlan): PlanIssue? {

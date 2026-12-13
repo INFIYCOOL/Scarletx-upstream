@@ -9,11 +9,9 @@ import ai.antigem.data.preferences.AuthPreferences
 import ai.antigem.i18n.L
 import ai.antigem.ui.settings.search.SettingsSearchNav
 import ai.antigem.ui.settings.search.searchableSetting
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material3.*
@@ -67,7 +65,7 @@ internal fun DetailLine(title: String, detail: String, warning: Boolean = false)
 internal fun <T> ToolChips(
     choices: List<T>, selected: T, label: (T) -> String, tag: (T) -> Modifier = { Modifier }, onClick: (T) -> Unit
 ) {
-    Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+    FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
         for (choice in choices) FilterChip(selected == choice, onClick = { onClick(choice) },
             label = { Text(label(choice)) }, modifier = tag(choice))
     }
@@ -83,6 +81,7 @@ internal fun toolState(value: String) = when (value) {
     "mismatch" -> L.androiddev.tools.mismatch
     "incomplete" -> L.androiddev.tools.incomplete
     "unchecked" -> L.androiddev.tools.unchecked
+    "adapter" -> L.androiddev.tools.adapter
     else -> L.androiddev.tools.hidden
 }
 
@@ -133,7 +132,11 @@ private fun viewLabel(view: EnvironmentView) = when (view) {
     EnvironmentView.GRADLE -> L.androiddev.tools.gradle
 }
 
-internal fun environmentTab(title: String?) = EnvironmentView.entries.firstOrNull { viewLabel(it) == title }
+internal fun environmentTab(title: String?): EnvironmentView? {
+    val t = L.androiddev.tools
+    return if (title in listOf(t.profile, t.profileApply, t.profileReview, t.profileReset)) EnvironmentView.PATH
+        else EnvironmentView.entries.firstOrNull { viewLabel(it) == title }
+}
 
 @Composable
 internal fun BuildEnvironmentDialog(onClose: () -> Unit) {
@@ -179,6 +182,20 @@ internal fun BuildEnvironmentDialog(onClose: () -> Unit) {
             add(EnvironmentSource.ADEV)
         }
         add(EnvironmentSource.BRIDGE)
+    }
+    val profile = remember(probe, target, source) {
+        if (remote || source != AndroidToolInspector.managedSource()) null else probe?.let { BuildProfile.from(target, it) }
+    }
+    var editing by remember(profile) { mutableStateOf(false) }
+    var saved by remember(runtime, source) { mutableStateOf<Boolean?>(null) }
+    val observed = probe
+    if (editing && profile != null && observed != null) {
+        ProfileEditor(profile, observed, onSaved = { cleared ->
+            saved = cleared
+            editing = false
+            tick++
+        }, onClose = { editing = false })
+        return
     }
     ToolDialog(t.environment, onClose) {
         val env = probe
@@ -232,6 +249,17 @@ internal fun BuildEnvironmentDialog(onClose: () -> Unit) {
         fun matches(value: String) = value.contains(query.trim(), ignoreCase = true)
         key(view, source) {
             LazyColumn(Modifier.fillMaxWidth().weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                if (env != null && view != EnvironmentView.GRADLE) item {
+                    if (profile != null) {
+                        OutlinedButton(onClick = { editing = true }, modifier = Modifier.fillMaxWidth().searchableSetting(
+                            SettingsSection.ANDROID_DEV, L.androiddev.tools.profile,
+                            hint = L.androiddev.tools.profileHint, keywords = "PATH JAVA_HOME ANDROID_HOME NDK CMAKE_HOME profile")) {
+                            Text(t.profile)
+                            if (profile.saved.isNotEmpty()) Text(" · ${profile.saved.size}")
+                        }
+                        saved?.let { ToolNote(if (it) t.profileCleared else t.profileDone) }
+                    } else ToolNote(if (source != AndroidToolInspector.managedSource() || remote) t.profileLimit else t.profileUnavailable)
+                }
                 if (env != null) when (view) {
                     EnvironmentView.VARIABLES -> {
                         item {
@@ -240,7 +268,7 @@ internal fun BuildEnvironmentDialog(onClose: () -> Unit) {
                             env.sdk?.let { DetailLine(t.setupTarget, it) }
                             if (matches("PATH")) DetailLine("PATH", env.paths.joinToString(":") { it.path }.ifEmpty { t.unset })
                         }
-                        val names = (env.variables.keys + env.names.filter { it != "PATH" }).filter(::matches)
+                        val names = (env.variables.keys + env.names.filter { it != "PATH" && (it != "PWD" || "cwd" !in env.meta) }).filter(::matches)
                         items(names, key = { it }) { name ->
                             val variable = env.variables[name]
                             val detail = if (variable == null) t.hidden else listOfNotNull(variable.value, toolState(variable.state)).joinToString(" · ")
@@ -250,8 +278,12 @@ internal fun BuildEnvironmentDialog(onClose: () -> Unit) {
                     EnvironmentView.PATH -> items(env.paths.size) { i ->
                         val entry = env.paths[i]
                         if (matches(entry.path)) DetailLine("${i + 1} · ${entry.path}",
-                            listOfNotNull(if (entry.exists) t.directory else t.absent, t.duplicate.takeIf { entry.duplicate }).joinToString(" · "),
-                            !entry.exists)
+                            listOfNotNull(when {
+                                entry.exists -> t.directory
+                                entry.path == "/snap/bin" || entry.path.endsWith("/tools/adev-bin") ||
+                                    entry.path.endsWith("/tools/flutter/bin") || entry.path.endsWith("/tools/node/bin") -> t.pathOptional
+                                else -> t.pathMissing
+                            }, t.duplicate.takeIf { entry.duplicate }).joinToString(" · "))
                     }
                     EnvironmentView.COMMANDS -> {
                         val commands = env.commands.groupBy { it.name }
@@ -270,10 +302,13 @@ internal fun BuildEnvironmentDialog(onClose: () -> Unit) {
                         item {
                             if (env.sdk == null) ToolNote(if (remote) t.remoteHint else t.sourceHint)
                             else DetailLine(t.setupTarget, env.sdk)
+                            env.meta["systemCmake"]?.let { DetailLine(t.systemCmake, "$it · /usr/bin/cmake") }
                             env.meta["cliRevision"]?.let { DetailLine("cmdline-tools/latest", it) }
                         }
                         items(env.packages.values.filter { matches(it.id) }) { tool ->
-                            DetailLine(tool.id, installedInfo(tool), !tool.ready)
+                            DetailLine(tool.id, installedInfo(tool), tool.state in setOf("incomplete", "mismatch", "wrong_host"))
+                            if (tool.state == "adapter") ToolNote(t.adapterHint)
+                            if (tool.state == "mismatch" && tool.id.startsWith("cmake;")) ToolNote(t.cmakeHint)
                         }
                         items(env.hostTools.entries.filter { matches(it.key) }) { (file, state) ->
                             DetailLine(file, toolState(state), state != "present")

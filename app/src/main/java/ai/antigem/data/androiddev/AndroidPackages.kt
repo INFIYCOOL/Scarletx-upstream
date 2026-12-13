@@ -70,6 +70,7 @@ internal data class ToolPackage(
         !arm64 -> emptyList()
         group == ToolGroup.NDK && armLlvm != null ->
             listOf("clang-$armLlvm", "lld-$armLlvm", "llvm-$armLlvm", "make", "python3")
+        group == ToolGroup.BUILD_TOOLS -> listOf("zipalign")
         group == ToolGroup.CMAKE -> listOf("ninja-build", "Kitware CMake $version (linux-aarch64)")
         else -> emptyList()
     }

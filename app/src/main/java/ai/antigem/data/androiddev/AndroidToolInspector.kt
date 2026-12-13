@@ -85,7 +85,7 @@ internal object AndroidToolInspector {
             }
             if (expected != target()) return@withContext null
             val lines = if (chroot != null) {
-                val result = ChrootSetup.inspect(context, chroot, command)
+                val result = ChrootSetup.asRunningUser(context, chroot, command)
                 if (!result.ok) return@withContext null
                 result.out
             } else {

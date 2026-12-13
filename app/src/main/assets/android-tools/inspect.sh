@@ -62,6 +62,41 @@ user_gradle=${GRADLE_USER_HOME:-$gh}
 export PATH=/usr/local/bin:/usr/bin:/bin
 arch=$(uname -m)
 emit META sdk "$sdk"
+[ ! -d "$sdk" ] || emit META sdkDirectory present
+[ ! -x "${sdk%/*}/tools/flutter/bin/flutter" ] || emit META flutter present
+[ ! -x "${sdk%/*}/tools/node/bin/node" ] || emit META node present
+if [ -x /usr/bin/cmake ]; then
+    version=$(timeout 2 /usr/bin/cmake --version 2>/dev/null | sed -n '1s/^cmake version \([0-9.]*\).*/\1/p')
+    [ -z "$version" ] || emit META systemCmake "$version"
+fi
+# Only report our tool IDs and an edit token. Never print the contents of a user's login file.
+if [ -x /usr/bin/python3 ]; then
+    profile=.profile
+    case "${SHELL##*/}" in
+        zsh) profile=.zprofile ;;
+        bash|"")
+            if [ -e "$HOME/.bash_profile" ]; then profile=.bash_profile
+            elif [ -e "$HOME/.bash_login" ]; then profile=.bash_login; fi ;;
+        sh|dash) ;;
+        *) profile= ;;
+    esac
+    managed="$HOME/.antigem-build-env.sh"
+    stamp=none
+    if [ -L "$managed" ]; then stamp=conflict
+    elif [ -e "$managed" ]; then
+        stamp=conflict
+        if [ -f "$managed" ] && [ "$(stat -c %s "$managed")" -le 1048576 ] &&
+                [ "$(head -1 "$managed")" = "# AntiGem build environment v1" ]; then
+            stamp=$(sha256sum < "$managed" | cut -d' ' -f1)
+            read -ra saved <<< "$(sed -n '4s/^# selected //p' "$managed")"
+            for id in "${saved[@]}"; do
+                case "$id" in sdk|node|flutter|platform-tools|jdk\;*|cmdline-tools\;*|build-tools\;*|cmake\;*|ndk\;*) emit SAVED "$id" ;; esac
+            done
+        fi
+    fi
+    [ -z "$profile" ] || emit META profile "$profile"
+    emit META profileDigest "$stamp"
+fi
 emit META gradle "$user_gradle"
 if [[ "${3:-}" =~ ^[0-9][0-9a-z.-]*$ ]]; then
     wrapper=absent
@@ -112,6 +147,7 @@ revision() {
 host_state() {
     local file=$1 machine
     if [ ! -f "$file" ] || [ ! -x "$file" ]; then printf incomplete; return; fi
+    if [ "$(od -An -tx1 -N4 "$file" 2>/dev/null | tr -d ' ')" != 7f454c46 ]; then printf present; return; fi
     machine=$(od -An -tu2 -j18 -N2 "$file" 2>/dev/null | tr -d ' ')
     case "$arch:$machine" in aarch64:62|arm64:62|x86_64:183) printf wrong_host ;; *) printf present ;; esac
 }
@@ -132,10 +168,14 @@ for dir in "$sdk"/build-tools/*; do
     [ -d "$dir" ] || continue
     state=$(host_state "$dir/aapt2")
     [ -f "$dir/package.xml" ] || state=incomplete
-    package "build-tools;${dir##*/}" "$dir" "$dir/aapt2" "$state"
     for tool in zipalign apksigner; do
-        if [ -f "$dir/$tool" ]; then emit HOST "$dir/$tool" "$(host_state "$dir/$tool")"; fi
+        if [ "$tool" = zipalign ] || [ -f "$dir/$tool" ]; then
+            tool_state=$(host_state "$dir/$tool")
+            emit HOST "$dir/$tool" "$tool_state"
+            if [ "$state" = present ] && [ "$tool_state" != present ]; then state=$tool_state; fi
+        fi
     done
+    package "build-tools;${dir##*/}" "$dir" "$dir/aapt2" "$state"
 done
 for dir in "$sdk"/ndk/*; do
     [ -d "$dir" ] || continue
@@ -144,7 +184,7 @@ for dir in "$sdk"/ndk/*; do
     if [ "$state" = present ] && [ "$arch" != x86_64 ]; then
         if [ ! -s "$dir/.antigem-llvm" ] || ! grep -q 'aarch64)' "$dir/build/tools/ndk_bin_common.sh" 2>/dev/null ||
                 [ "$(host_state "$dir/toolchains/llvm/prebuilt/linux-x86_64/python3/bin/python3")" != present ]; then
-            state=unchecked
+            state=adapter
         fi
     fi
     [ -f "$dir/source.properties" ] && [ -x "$dir/ndk-build" ] || state=incomplete

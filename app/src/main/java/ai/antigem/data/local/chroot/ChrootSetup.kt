@@ -141,7 +141,7 @@ object ChrootSetup {
         )
 
     /** A stopped chroot stays stopped even if it exits between the UI's check and the probe. */
-    suspend fun inspect(context: Context, install: ChrootInstall, command: String): ChrootManager.SuResult =
+    suspend fun asRunningUser(context: Context, install: ChrootInstall, command: String): ChrootManager.SuResult =
         ChrootManager.runCtl(context, execArgs(install, asUser = true, script = command, runningOnly = true), timeoutMs = 30_000L)
 
     /** Runs [command] (bash) as root in the chroot. */
