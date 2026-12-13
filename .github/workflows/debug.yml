@@ -14,9 +14,10 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v5
 
-      # termux-am (termux/TermuxAm): am.apk is built from it. The other embedded folders are not submodules.
-      - name: Fetch the termux-am submodule
-        run: git submodule update --init --depth 1 termux-am
+      # termux-am (termux/TermuxAm) builds am.apk; termux-terminal-emulator builds the 16 KB-aligned terminal JNI.
+      # The other embedded folders are not submodules.
+      - name: Fetch Termux build submodules
+        run: git submodule update --init --depth 1 termux-am termux-terminal-emulator
 
       - name: Set up Java 21
         uses: actions/setup-java@v5
