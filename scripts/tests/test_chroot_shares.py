@@ -41,6 +41,30 @@ read_conf
 
 
 class ShareTest(unittest.TestCase):
+    def test_passive_exec_leaves_tmp_mode_and_shell_preferences_alone(self):
+        source = function("write_exec_file") + r"""
+die() { exit 3; }
+chown() { :; }
+sq() { echo xterm; }
+b64d() { echo 'echo inspected'; }
+CMD=exec-running
+RUN_B64=test
+write_exec_file 1000 1000
+"""
+        for shell in SHELLS:
+            with self.subTest(shell=shell), tempfile.TemporaryDirectory() as work:
+                root = Path(work)
+                meta = root / ".antigem"
+                meta.mkdir()
+                (root / "tmp").mkdir(mode=0o700)
+                name = subprocess.check_output([shell, "-c", source], text=True,
+                                               env=dict(ROOT=work, META=str(meta)), timeout=5).strip()
+                script = (root / name.lstrip("/")).read_text()
+                self.assertIn("echo inspected", script)
+                self.assertNotIn("dircolors", script)
+                self.assertFalse(list(meta.iterdir()))
+                self.assertEqual((root / "tmp").stat().st_mode & 0o7777, 0o700)
+
     def test_passive_probes_never_mount_a_stopped_chroot(self):
         source = function("ns_prefix") + "\n" + function("cmd_exec") + r"""
 die() { exit 3; }

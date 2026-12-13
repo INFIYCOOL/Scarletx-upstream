@@ -512,8 +512,10 @@ b64d() { printf '%s' "$1" | $BASE64 -d 2>/dev/null; }
 # the script a session runs inside the chroot: environment, folder, command (removes itself first). Created with
 # O_EXCL (set -C) so a symlink left in /tmp cannot redirect this root write.
 write_exec_file() {  # $1 = uid, $2 = gid
-    [ -d "$ROOT/tmp" ] || mkdir -p "$ROOT/tmp"
-    chmod 1777 "$ROOT/tmp" 2>/dev/null
+    if [ "$CMD" != exec-running ]; then
+        [ -d "$ROOT/tmp" ] || mkdir -p "$ROOT/tmp"
+        chmod 1777 "$ROOT/tmp" 2>/dev/null
+    fi
     name=".antigem-exec.$$.$RANDOM"
     f="$ROOT/tmp/$name"
     rm -f "$f" 2>/dev/null
@@ -522,7 +524,7 @@ write_exec_file() {  # $1 = uid, $2 = gid
     [ -n "$CWD_B64" ] && cwd=$(b64d "$CWD_B64")
     # ls's colors, once per user (a marker in .antigem, made like the file above: never through a symlink): see below
     lsfix=0
-    if [ "$1" != 0 ] && [ -d "$META" ] && [ ! -e "$META/dircolors.$1" ] && [ ! -L "$META/dircolors.$1" ]; then
+    if [ "$CMD" != exec-running ] && [ "$1" != 0 ] && [ -d "$META" ] && [ ! -e "$META/dircolors.$1" ] && [ ! -L "$META/dircolors.$1" ]; then
         ( set -C; : > "$META/dircolors.$1" ) 2>/dev/null && lsfix=1
     fi
     {
@@ -543,7 +545,9 @@ if [ ! -e "$HOME/.dircolors" ] && command -v dircolors >/dev/null 2>&1; then
 fi
 EOS
         fi
-        echo '[ -r "$HOME/.dircolors" ] && command -v dircolors >/dev/null 2>&1 && eval "$(dircolors -b "$HOME/.dircolors")"'
+        if [ "$CMD" != exec-running ]; then
+            echo '[ -r "$HOME/.dircolors" ] && command -v dircolors >/dev/null 2>&1 && eval "$(dircolors -b "$HOME/.dircolors")"'
+        fi
         if [ -n "$cwd" ]; then echo "cd -- $(sq "$cwd") 2>/dev/null || cd"; else echo "cd"; fi
         if [ -n "$RUN_B64" ]; then b64d "$RUN_B64"; echo; else echo 'exec "${SHELL:-/bin/bash}" -l'; fi
     } >> "$f"
