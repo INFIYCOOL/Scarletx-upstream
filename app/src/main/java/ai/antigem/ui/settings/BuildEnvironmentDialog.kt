@@ -7,6 +7,7 @@ import ai.antigem.data.local.chroot.ChrootManager
 import ai.antigem.data.local.chroot.ChrootSetup
 import ai.antigem.data.preferences.AuthPreferences
 import ai.antigem.i18n.L
+import ai.antigem.ui.settings.search.SettingsSearchNav
 import ai.antigem.ui.settings.search.searchableSetting
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
@@ -63,9 +64,12 @@ internal fun DetailLine(title: String, detail: String, warning: Boolean = false)
 }
 
 @Composable
-internal fun <T> ToolChips(choices: List<T>, selected: T, label: (T) -> String, onClick: (T) -> Unit) {
+internal fun <T> ToolChips(
+    choices: List<T>, selected: T, label: (T) -> String, tag: (T) -> Modifier = { Modifier }, onClick: (T) -> Unit
+) {
     Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-        for (choice in choices) FilterChip(selected == choice, onClick = { onClick(choice) }, label = { Text(label(choice)) })
+        for (choice in choices) FilterChip(selected == choice, onClick = { onClick(choice) },
+            label = { Text(label(choice)) }, modifier = tag(choice))
     }
 }
 
@@ -119,7 +123,17 @@ internal fun ToolProjectDetails(project: AndroidProject?, env: ToolEnvironment?)
     env?.gradleProperties?.forEach { (key, value) -> DetailLine("~/.gradle · $key", value) }
 }
 
-private enum class EnvironmentView { VARIABLES, PATH, COMMANDS, TOOLS, GRADLE }
+internal enum class EnvironmentView { VARIABLES, PATH, COMMANDS, TOOLS, GRADLE }
+
+private fun viewLabel(view: EnvironmentView) = when (view) {
+    EnvironmentView.VARIABLES -> L.androiddev.tools.envNames
+    EnvironmentView.PATH -> L.androiddev.tools.path
+    EnvironmentView.COMMANDS -> L.androiddev.tools.commands
+    EnvironmentView.TOOLS -> L.androiddev.tools.tools
+    EnvironmentView.GRADLE -> L.androiddev.tools.gradle
+}
+
+internal fun environmentTab(title: String?) = EnvironmentView.entries.firstOrNull { viewLabel(it) == title }
 
 @Composable
 internal fun BuildEnvironmentDialog(onClose: () -> Unit) {
@@ -134,7 +148,8 @@ internal fun BuildEnvironmentDialog(onClose: () -> Unit) {
     var source by remember(runtime, active) {
         mutableStateOf(if (remote) EnvironmentSource.BRIDGE else EnvironmentSource.SHELL)
     }
-    var view by remember { mutableStateOf(EnvironmentView.VARIABLES) }
+    val search = SettingsSearchNav.target?.takeIf { it.section == SettingsSection.ANDROID_DEV }
+    var view by remember { mutableStateOf(environmentTab(search?.title) ?: EnvironmentView.VARIABLES) }
     var query by remember(view) { mutableStateOf("") }
     var tick by remember { mutableIntStateOf(0) }
     val noShell = remote && !AuthPreferences.remoteShell
@@ -173,13 +188,21 @@ internal fun BuildEnvironmentDialog(onClose: () -> Unit) {
                 if (env != null) ToolNote(listOfNotNull(env.meta["user"], env.meta["os"], env.meta["arch"],
                     DateFormat.getTimeInstance().format(Date(checked))).joinToString(" · "))
             }
-            TextButton(onClick = { tick++ }, enabled = !loading && !noShell) { Text(L.common.refresh) }
+            TextButton(onClick = { tick++ }, enabled = !loading && !noShell, modifier = Modifier.searchableSetting(
+                SettingsSection.ANDROID_DEV, L.common.refresh, keywords = "build environment")) { Text(L.common.refresh) }
         }
         ToolChips(sources, source, { when (it) {
-            EnvironmentSource.SHELL -> if (ChrootSetup.install() == null) "Termux" else t.shell
+            EnvironmentSource.SHELL -> if (ChrootSetup.install() == null) L.common.termux else t.shell
             EnvironmentSource.PROOT -> t.container
-            EnvironmentSource.ADEV -> "adev"
+            EnvironmentSource.ADEV -> t.adev
             EnvironmentSource.BRIDGE -> t.bridge
+        } }, tag = { when (it) {
+            EnvironmentSource.SHELL -> if (ChrootSetup.install() == null)
+                Modifier.searchableSetting(SettingsSection.ANDROID_DEV, L.common.termux)
+            else Modifier.searchableSetting(SettingsSection.ANDROID_DEV, L.androiddev.tools.shell)
+            EnvironmentSource.PROOT -> Modifier.searchableSetting(SettingsSection.ANDROID_DEV, L.androiddev.tools.container)
+            EnvironmentSource.ADEV -> Modifier.searchableSetting(SettingsSection.ANDROID_DEV, L.androiddev.tools.adev)
+            EnvironmentSource.BRIDGE -> Modifier.searchableSetting(SettingsSection.ANDROID_DEV, L.androiddev.tools.bridge)
         } }) { source = it }
         if (loading) LinearProgressIndicator(Modifier.fillMaxWidth())
         if (!loading && env == null) ToolNote(when {
@@ -188,12 +211,17 @@ internal fun BuildEnvironmentDialog(onClose: () -> Unit) {
             else -> t.unavailable
         }, true)
         if (env != null) {
-            ToolChips(EnvironmentView.entries, view, { when (it) {
-                EnvironmentView.VARIABLES -> t.envNames
-                EnvironmentView.PATH -> t.path
-                EnvironmentView.COMMANDS -> t.commands
-                EnvironmentView.TOOLS -> t.tools
-                EnvironmentView.GRADLE -> t.gradle
+            ToolChips(EnvironmentView.entries, view, ::viewLabel, tag = { when (it) {
+                EnvironmentView.VARIABLES -> Modifier.searchableSetting(SettingsSection.ANDROID_DEV, L.androiddev.tools.envNames,
+                    keywords = "ANDROID_HOME JAVA_HOME ANDROID_SDK_ROOT DISPLAY")
+                EnvironmentView.PATH -> Modifier.searchableSetting(SettingsSection.ANDROID_DEV, L.androiddev.tools.path,
+                    keywords = "PATH duplicates search path")
+                EnvironmentView.COMMANDS -> Modifier.searchableSetting(SettingsSection.ANDROID_DEV, L.androiddev.tools.commands,
+                    keywords = "java sdkmanager adb aapt2 zipalign apksigner ndk-build cmake gradle adev")
+                EnvironmentView.TOOLS -> Modifier.searchableSetting(SettingsSection.ANDROID_DEV, L.androiddev.tools.tools,
+                    keywords = "SDK NDK OpenJDK CMake")
+                EnvironmentView.GRADLE -> Modifier.searchableSetting(SettingsSection.ANDROID_DEV, L.androiddev.tools.gradle,
+                    keywords = "compileSdk compileSdkMinor ndkVersion buildToolsVersion gradle.properties")
             } }) { view = it }
             if (view != EnvironmentView.GRADLE) OutlinedTextField(
                 query, { query = it }, singleLine = true, label = { Text(t.envSearch) },

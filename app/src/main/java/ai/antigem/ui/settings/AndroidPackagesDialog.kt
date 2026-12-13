@@ -5,6 +5,7 @@ import ai.antigem.data.androiddev.AndroidDevManager.Component
 import ai.antigem.data.daemon.IdeDaemonManager
 import ai.antigem.data.local.StorageSpace
 import ai.antigem.i18n.L
+import ai.antigem.ui.settings.search.SettingsSearchNav
 import ai.antigem.ui.settings.search.searchableSetting
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -31,11 +32,15 @@ private enum class PackageFilter { ALL, PROJECT, INSTALLED, AVAILABLE }
 private fun groupLabel(group: ToolGroup?) = when (group) {
     ToolGroup.PLATFORM -> L.androiddev.tools.platform
     ToolGroup.BUILD_TOOLS -> L.androiddev.tools.buildTools
-    ToolGroup.NDK -> "NDK"
-    ToolGroup.CMAKE -> "CMake"
-    ToolGroup.JDK -> "OpenJDK"
+    ToolGroup.NDK -> L.androiddev.tools.ndk
+    ToolGroup.CMAKE -> L.androiddev.tools.cmake
+    ToolGroup.JDK -> L.androiddev.tools.jdk
     ToolGroup.COMMAND_LINE, ToolGroup.PLATFORM_TOOLS -> L.androiddev.tools.utility
     null -> L.androiddev.tools.all
+}
+
+internal fun packageSearchGroup(title: String?) = ToolGroup.entries.firstOrNull {
+    it != ToolGroup.PLATFORM_TOOLS && groupLabel(it) == title
 }
 
 private fun issueLabel(issue: PlanIssue) = when (issue) {
@@ -147,9 +152,11 @@ internal fun SetupConfirmation(
             if (extra.isNotEmpty()) DetailLine(t.steps, extra.joinToString("\n") { "${it.label} · ${it.size}" })
             if (!state.filesReady) DetailLine(L.settings.androidDev.setupFiles, state.source)
             if (licenses.isNotEmpty()) {
-                OutlinedButton(onClick = { readLicenses = !readLicenses }) { Text(t.licenseText) }
+                OutlinedButton(onClick = { readLicenses = !readLicenses }, modifier = Modifier.searchableSetting(
+                    SettingsSection.ANDROID_DEV, L.androiddev.tools.licenseText)) { Text(t.licenseText) }
                 if (readLicenses) for (ref in licenses) DetailLine(ref, inventory?.catalog?.licenses?.get(ref).orEmpty())
-                Option(t.license, accepted) { accepted = it }
+                Option(t.license, accepted, Modifier.searchableSetting(
+                    SettingsSection.ANDROID_DEV, L.androiddev.tools.license)) { accepted = it }
             }
             if (!eligible) ToolNote(t.changed, true)
         }
@@ -159,7 +166,9 @@ internal fun SetupConfirmation(
             Button(onClick = {
                 AndroidDevManager.installReviewed(target, steps, plan, inventory, accepted)
                 onClose()
-            }, enabled = eligible && (licenses.isEmpty() || accepted), modifier = Modifier.weight(1f)) {
+            }, enabled = eligible && (licenses.isEmpty() || accepted), modifier = if (plan != null && plan.packages.isEmpty())
+                Modifier.weight(1f).searchableSetting(SettingsSection.ANDROID_DEV, L.androiddev.tools.confirmMigration)
+            else Modifier.weight(1f).searchableSetting(SettingsSection.ANDROID_DEV, L.androiddev.tools.install)) {
                 Text(if (plan != null && plan.packages.isEmpty()) t.confirmMigration else t.install)
             }
         }
@@ -187,12 +196,18 @@ internal fun PackageDialog(parts: List<Component>, state: AndroidDevManager.Stat
     var preview by remember { mutableStateOf(false) }
     var obsolete by remember { mutableStateOf(false) }
     var query by remember { mutableStateOf("") }
+    val search = SettingsSearchNav.target?.takeIf { it.section == SettingsSection.ANDROID_DEV }?.title
     var group by remember { mutableStateOf<ToolGroup?>(when (parts.lastOrNull()) {
         Component.NDK -> ToolGroup.NDK
         Component.JAVA -> ToolGroup.JDK
-        else -> null
+        else -> packageSearchGroup(search)
     }) }
-    var filter by remember { mutableStateOf(PackageFilter.ALL) }
+    var filter by remember { mutableStateOf(when (search) {
+        t.required -> PackageFilter.PROJECT
+        t.offered -> PackageFilter.AVAILABLE
+        L.common.installed -> PackageFilter.INSTALLED
+        else -> PackageFilter.ALL
+    }) }
     var reviewing by remember(target, folder, tick, catalog, ids, repair, migrate) { mutableStateOf(false) }
     var details by remember { mutableStateOf(false) }
     var prepare by remember(target) { mutableStateOf(false) }
@@ -226,7 +241,8 @@ internal fun PackageDialog(parts: List<Component>, state: AndroidDevManager.Stat
                 pending -> LinearProgressIndicator(Modifier.fillMaxWidth())
                 !container -> {
                     ToolNote(t.prepareHint)
-                    Button(onClick = { prepare = true }) { Text(t.prepare) }
+                    Button(onClick = { prepare = true }, modifier = Modifier.searchableSetting(
+                        SettingsSection.ANDROID_DEV, L.androiddev.tools.prepare)) { Text(t.prepare) }
                 }
                 else -> {
                     ToolNote(t.unavailable, true)
@@ -331,8 +347,23 @@ internal fun PackageDialog(parts: List<Component>, state: AndroidDevManager.Stat
                     PackageFilter.PROJECT -> t.required
                     PackageFilter.INSTALLED -> L.common.installed
                     PackageFilter.AVAILABLE -> t.offered
+                } }, tag = { when (it) {
+                    PackageFilter.ALL -> Modifier.searchableSetting(SettingsSection.ANDROID_DEV, L.androiddev.tools.all)
+                    PackageFilter.PROJECT -> Modifier.searchableSetting(SettingsSection.ANDROID_DEV, L.androiddev.tools.required)
+                    PackageFilter.INSTALLED -> Modifier.searchableSetting(SettingsSection.ANDROID_DEV, L.common.installed)
+                    PackageFilter.AVAILABLE -> Modifier.searchableSetting(SettingsSection.ANDROID_DEV, L.androiddev.tools.offered)
                 } }) { filter = it }
-                ToolChips(listOf(null) + ToolGroup.entries.filterNot { it == ToolGroup.PLATFORM_TOOLS }, group, ::groupLabel) { group = it }
+                ToolChips(listOf(null) + ToolGroup.entries.filterNot { it == ToolGroup.PLATFORM_TOOLS }, group,
+                    ::groupLabel, tag = { when (it) {
+                        ToolGroup.PLATFORM -> Modifier.searchableSetting(SettingsSection.ANDROID_DEV, L.androiddev.tools.platform)
+                        ToolGroup.BUILD_TOOLS -> Modifier.searchableSetting(SettingsSection.ANDROID_DEV, L.androiddev.tools.buildTools)
+                        ToolGroup.NDK -> Modifier.searchableSetting(SettingsSection.ANDROID_DEV, L.androiddev.tools.ndk)
+                        ToolGroup.CMAKE -> Modifier.searchableSetting(SettingsSection.ANDROID_DEV, L.androiddev.tools.cmake)
+                        ToolGroup.JDK -> Modifier.searchableSetting(SettingsSection.ANDROID_DEV, L.androiddev.tools.jdk)
+                        ToolGroup.COMMAND_LINE, ToolGroup.PLATFORM_TOOLS ->
+                            Modifier.searchableSetting(SettingsSection.ANDROID_DEV, L.androiddev.tools.utility)
+                        null -> Modifier
+                    } }) { group = it }
                 OutlinedTextField(query, { query = it }, singleLine = true, label = { Text(L.common.search) },
                     modifier = Modifier.fillMaxWidth().searchableSetting(SettingsSection.ANDROID_DEV, L.common.search,
                         keywords = "Android package version module"))
@@ -348,8 +379,10 @@ internal fun PackageDialog(parts: List<Component>, state: AndroidDevManager.Stat
         HorizontalDivider()
         if (issue != null) ToolNote(issue, true)
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            TextButton(onClick = { ids = emptySet(); migrate = false }, enabled = ids.isNotEmpty() || migrate) { Text(t.clear) }
-            Button(onClick = { reviewing = true }, modifier = Modifier.weight(1f),
+            TextButton(onClick = { ids = emptySet(); migrate = false }, enabled = ids.isNotEmpty() || migrate,
+                modifier = Modifier.searchableSetting(SettingsSection.ANDROID_DEV, L.androiddev.tools.clear)) { Text(t.clear) }
+            Button(onClick = { reviewing = true }, modifier = Modifier.weight(1f).searchableSetting(
+                SettingsSection.ANDROID_DEV, L.androiddev.tools.plan),
                 enabled = plan != null && issue == null && state.packageApi == 2 && !refreshing && !state.busy) {
                 Text("${t.plan} (${ids.size})")
             }

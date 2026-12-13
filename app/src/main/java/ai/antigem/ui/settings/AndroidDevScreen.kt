@@ -87,11 +87,19 @@ fun AndroidDevScreen(
     var importSetup by remember(target) { mutableStateOf(false) }
     val search = SettingsSearchNav.target
     LaunchedEffect(search?.token, state.ready) {
+        if (!state.ready || search?.section != SettingsSection.ANDROID_DEV) return@LaunchedEffect
         val t = L.androiddev.tools
-        if (state.ready && search?.section == SettingsSection.ANDROID_DEV && search.title == t.envSearch) environment = true
-        if (state.ready && search?.section == SettingsSection.ANDROID_DEV && search.title in listOf(
-                t.load, t.reload, t.preview, t.obsolete, t.repair, t.migration, t.missing, L.common.search
-            )) requested = emptyList()
+        val title = search.title
+        // Navigation can choose a view or filter. Never change runtime, package selection or consent.
+        if (environmentTab(title) != null || title in listOf(
+                t.envSearch, t.shell, t.bridge, t.container, t.adev, L.common.termux, L.common.refresh
+            )) {
+            environment = true
+        } else if (target != null && (packageSearchGroup(title) != null || title in listOf(
+                t.load, t.reload, t.preview, t.obsolete, t.repair, t.migration, t.missing, L.common.search,
+                t.clear, t.plan, t.prepare, t.install, t.confirmMigration, t.licenseText, t.license,
+                t.all, t.required, t.offered, L.common.installed
+            ))) requested = emptyList()
     }
     if (environment) BuildEnvironmentDialog { environment = false }
     requested?.let { parts ->
