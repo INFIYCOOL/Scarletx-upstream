@@ -1,0 +1,3 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Keep main's applicationId-based shared UID for the explicitly paired ARM debug build. -->
+<manifest />

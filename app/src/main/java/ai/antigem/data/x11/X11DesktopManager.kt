@@ -2,8 +2,11 @@ package ai.antigem.data.x11
 
 import android.content.Context
 import android.content.Intent
+import android.content.pm.ApplicationInfo
+import android.content.pm.PackageInfo
 import android.content.pm.PackageManager
 import android.net.Uri
+import android.os.Build
 import android.os.Process
 import android.system.Os
 import android.system.OsConstants
@@ -39,8 +42,8 @@ import ai.antigem.i18n.L
  * Settings → X11 Desktop: sets up Termux:X11 (the app that shows the desktop, its companion
  * termux package with the `termux-x11` command, and a desktop such as XFCE) and starts/stops it.
  *
- * It uses AntiGem's own Termux:X11 build (github.com/antigem/termux-x11), package ai.antigem.x11, signed
- * with AntiGem's key. That app joins AntiGem's UID (sharedUserId ai.antigem) and process, so Android keeps the
+ * It uses AntiGem's own Termux:X11 build, package ai.antigem.x11 (ai.antidev.x11 for paired Dev),
+ * signed with the same key as the host. That app joins AntiGem's UID and process, so Android keeps the
  * desktop at full speed while it is on screen. Its companion package is antigem-termux-x11 from the same
  * release; the official termux-x11-nightly's loader only starts the official Termux:X11, so it is replaced when
  * found. The fork keeps its Java names (com.termux.x11.*): its intent actions below are those.
@@ -59,6 +62,15 @@ object X11DesktopManager {
     /** AntiGem's Termux:X11: this app's package name + ".x11". */
     const val X11_PACKAGE = "${BuildConfig.APPLICATION_ID}.x11"
     const val COMPANION_ANTIGEM = "antigem-termux-x11"
+    private const val COMPANION_DEV = "antigem-termux-x11-dev"
+    private const val DEV_APK = "termux-x11-dev.apk"
+    private const val DEV_DEB = "$COMPANION_DEV.deb"
+    val devBuild = BuildConfig.DEBUG && BuildConfig.APPLICATION_ID == "ai.antidev"
+    private val devAssets by lazy {
+        if (devBuild) appContext.assets.list("x11-dev").orEmpty().toSet() else emptySet()
+    }
+    val devApkBundled get() = DEV_APK in devAssets
+    val devCommandBundled get() = DEV_DEB in devAssets
     const val COMPANION_OFFICIAL = "termux-x11-nightly"
 
     private const val FORK_REPO = "antigem/termux-x11"
@@ -141,10 +153,10 @@ object X11DesktopManager {
         val isError: Boolean = false
     ) {
         /** The companion package whose loader starts AntiGem's Termux:X11. */
-        val neededCompanion: String get() = COMPANION_ANTIGEM
+        val neededCompanion: String get() = if (devBuild) COMPANION_DEV else COMPANION_ANTIGEM
 
         /** Only AntiGem's Termux:X11, sharing AntiGem's UID, runs inside AntiGem. */
-        val appOk: Boolean get() = app?.sameProcess == true
+        val appOk: Boolean get() = app?.sameProcess == true && (!devBuild || app.antigemBuild)
         /** The chroot needs no companion: the app starts the X server itself. */
         val companionOk: Boolean get() = chroot || companion == neededCompanion
         val desktopOk: Boolean get() = desktop in installedDesktops && dbusInstalled
@@ -261,7 +273,8 @@ object X11DesktopManager {
         val prefix = LocalEnvironmentManager.getPrefixDir(ctx)
         val bin = LocalEnvironmentManager.getBinDir(ctx)
         val dpkgInfo = File(prefix, "var/lib/dpkg/info")
-        val companion = listOf(COMPANION_ANTIGEM, COMPANION_OFFICIAL).firstOrNull { File(dpkgInfo, "$it.list").exists() }
+        val companion = setOf(_state.value.neededCompanion, COMPANION_ANTIGEM, COMPANION_OFFICIAL)
+            .firstOrNull { File(dpkgInfo, "$it.list").exists() }
             ?.takeIf { File(bin, "termux-x11").exists() }
         val running = xServerPids().isNotEmpty()
         val previous = _state.getAndUpdate {
@@ -324,13 +337,13 @@ object X11DesktopManager {
     private fun readAppInfo(ctx: Context): AppInfo? {
         val pm = ctx.packageManager
         val info = try {
-            pm.getPackageInfo(X11_PACKAGE, 0)
+            pm.getPackageInfo(X11_PACKAGE, if (devBuild) PackageManager.GET_PERMISSIONS else 0)
         } catch (_: PackageManager.NameNotFoundException) {
             return null
         }
         return AppInfo(
             versionName = info.versionName,
-            sameProcess = info.applicationInfo?.uid == Process.myUid(),
+            sameProcess = info.applicationInfo?.uid == Process.myUid() && (!devBuild || matchesDevManifest(info)),
             antigemBuild = pm.checkSignatures(ctx.packageName, X11_PACKAGE) == PackageManager.SIGNATURE_MATCH
         )
     }
@@ -343,21 +356,65 @@ object X11DesktopManager {
         val pid = dir.name.toIntOrNull() ?: return@mapNotNull null
         val cmdline = runCatching { File(dir, "cmdline").readBytes() }.getOrNull() ?: return@mapNotNull null
         val argv0 = String(cmdline, Charsets.UTF_8).substringBefore('\u0000')
-        pid.takeIf { argv0.startsWith("termux-x11 ") }
+        // The Dev terminal and chroot both include the exact package in --nice-name.
+        // Never mistake an existing Beta desktop for our own server or send it a stop signal.
+        pid.takeIf { argv0.startsWith(if (devBuild) "termux-x11 $X11_PACKAGE " else "termux-x11 ") }
     }
 
     // ---------------- step 1: the Termux:X11 app ----------------
 
-    /** Downloads AntiGem's Termux:X11 build and opens the system installer. */
+    @Suppress("DEPRECATION")
+    private fun matchesDevManifest(info: PackageInfo): Boolean {
+        val application = info.applicationInfo ?: return false
+        return info.packageName == X11_PACKAGE && info.sharedUserId == appContext.packageName &&
+            application.processName == appContext.packageName && application.flags and ApplicationInfo.FLAG_TEST_ONLY == 0 &&
+            "${appContext.packageName}.permission.RUN_COMMAND" in info.requestedPermissions.orEmpty()
+    }
+
+    /** A development APK must target this host and be signed by the very same local key. */
+    @Suppress("DEPRECATION")
+    private fun matchesDevApp(apk: File): Boolean {
+        val pm = appContext.packageManager
+        val flags = if (Build.VERSION.SDK_INT >= 28) PackageManager.GET_SIGNING_CERTIFICATES else PackageManager.GET_SIGNATURES
+        fun PackageInfo.signers() = if (Build.VERSION.SDK_INT >= 28) {
+            signingInfo?.apkContentsSigners.orEmpty().toSet()
+        } else signatures.orEmpty().toSet()
+        val host = pm.getPackageInfo(appContext.packageName, flags)
+        val candidate = pm.getPackageArchiveInfo(apk.absolutePath, flags or PackageManager.GET_PERMISSIONS) ?: return false
+        val signers = host.signers()
+        return host.sharedUserId == host.packageName && matchesDevManifest(candidate) &&
+            signers.isNotEmpty() && candidate.signers() == signers
+    }
+
+    private fun copyDevAsset(name: String, dest: File) {
+        appContext.assets.open("x11-dev/$name").use { input ->
+            dest.outputStream().use { input.copyTo(it) }
+        }
+        appendLog("$name  (${dest.length() / 1024} KiB)")
+    }
+
+    /** Dev never substitutes the public release for a missing local build. */
     fun installApp() = runTask(Task.APP) {
-        val url = FORK_APK_URL
-        appendLog(L.x11.desktopManager.downloadingAntigemsTermuxX11Build)
-        appendLog(url)
-        // private cache: on Android 10 and older other apps could swap a file in externalCacheDir before it installs
         val dir = File(appContext.cacheDir, "x11").apply { mkdirs() }
         val apk = File(dir, "termux-x11.apk")
-        download(url, apk) { pct -> _state.update { it.copy(progress = L.x11.desktopManager.downloadingTermuxX11Pct(pct)) } }
-        appendLog(L.x11.desktopManager.downloadedValueKb(apk.length() / 1024))
+        if (devBuild) {
+            if (!devApkBundled) {
+                report(L.settings.x11Desktop.devAppMissing, isError = true)
+                return@runTask
+            }
+            copyDevAsset(DEV_APK, apk)
+            if (!matchesDevApp(apk)) {
+                apk.delete()
+                report(L.settings.x11Desktop.devAppMismatch, isError = true)
+                return@runTask
+            }
+        } else {
+            val url = FORK_APK_URL
+            appendLog(L.x11.desktopManager.downloadingAntigemsTermuxX11Build)
+            appendLog(url)
+            download(url, apk) { pct -> _state.update { it.copy(progress = L.x11.desktopManager.downloadingTermuxX11Pct(pct)) } }
+            appendLog(L.x11.desktopManager.downloadedValueKb(apk.length() / 1024))
+        }
         val opened = withContext(Dispatchers.Main) { AppUpdateManager(appContext).installApk(apk) }
         if (opened) {
             appendLog(L.x11.desktopManager.openedTheInstallerConfirmTheInstall)
@@ -383,16 +440,25 @@ object X11DesktopManager {
             return@runTask
         }
         val enableRepo = "apt-get update && apt-get install -y $KEEP_CONFIGS x11-repo && apt-get update"
-        val deb = File(LocalEnvironmentManager.getTmpDir(appContext), "$COMPANION_ANTIGEM.deb")
-        appendLog(L.x11.desktopManager.findingTheLatestCompanionAntigemPackage(COMPANION_ANTIGEM))
-        val url = latestForkDebUrl()
-        appendLog(url)
-        download(url, deb) { pct -> _state.update { it.copy(progress = L.x11.desktopManager.downloadingNamePct(COMPANION_ANTIGEM, pct)) } }
-        appendLog(L.x11.desktopManager.downloadedValueKb(deb.length() / 1024))
+        val name = _state.value.neededCompanion
+        val deb = File(LocalEnvironmentManager.getTmpDir(appContext), "$name.deb")
+        if (devBuild) {
+            if (!devCommandBundled) {
+                report(L.settings.x11Desktop.devCommandMissing, isError = true)
+                return@runTask
+            }
+            copyDevAsset(DEV_DEB, deb)
+        } else {
+            appendLog(L.x11.desktopManager.findingTheLatestCompanionAntigemPackage(name))
+            val url = latestForkDebUrl()
+            appendLog(url)
+            download(url, deb) { pct -> _state.update { it.copy(progress = L.x11.desktopManager.downloadingNamePct(name, pct)) } }
+            appendLog(L.x11.desktopManager.downloadedValueKb(deb.length() / 1024))
+        }
         // A path (not a name) makes apt install the file and pull its dependency (xkeyboard-config) from x11-repo;
         // it also removes termux-x11-nightly, which it conflicts with
         val command = "$enableRepo && apt-get install -y $KEEP_CONFIGS '${deb.absolutePath}'; s=\$?; rm -f '${deb.absolutePath}'; exit \$s"
-        shellTask("Installing $COMPANION_ANTIGEM…", command, 1800)
+        shellTask("Installing $name…", command, 1800)
     }
 
     // ---------------- step 3: a desktop ----------------
@@ -455,6 +521,13 @@ object X11DesktopManager {
      * that, and when the desktop session fails, termux-x11 stops the server too.) Otherwise the end of its log says why.
      */
     fun start(context: Context) = runTask(Task.START) {
+        if (devBuild) {
+            val installed = readAppInfo(appContext)
+            if (installed?.sameProcess != true || !installed.antigemBuild) {
+                report(L.settings.x11Desktop.devAppMismatch, isError = true)
+                return@runTask
+            }
+        }
         chroot?.let { install ->
             if (startInChroot(install)) withContext(Dispatchers.Main) { open(context) }
             return@runTask

@@ -597,6 +597,29 @@ providers.gradleProperty("androidDevScriptsDir").orNull?.let { source ->
     tasks.matching { it.name == "preDebugBuild" }.configureEach { dependsOn(bundleAndroidDevSetup) }
 }
 
+// Optional local companions for AntiGem Dev. The Android installer is opened only on explicit request.
+val x11DevFiles = mapOf("x11DevApk" to "termux-x11-dev.apk", "x11DevDeb" to "antigem-termux-x11-dev.deb")
+    .mapNotNull { (key, name) ->
+        providers.gradleProperty(key).orNull?.let { path ->
+            val source = rootProject.file(path)
+            require(!isX86 && source.isFile && source.length() > 0) { "Invalid ARM development companion for $key" }
+            source to name
+        }
+    }
+if (x11DevFiles.isNotEmpty()) {
+    require(providers.gradleProperty("x11DevApk").isPresent) { "x11DevDeb requires x11DevApk" }
+    // The usual debug overlay explicitly removes sharedUserId. Only a paired Dev APK
+    // inherits the shared UID from main. Do not switch an existing installation between them.
+    android.sourceSets.getByName("debug").manifest.srcFile("src/x11Dev/AndroidManifest.xml")
+    val output = layout.buildDirectory.dir("generated/x11DevAssets")
+    val bundleX11Dev by tasks.registering(Sync::class) {
+        x11DevFiles.forEach { (source, name) -> from(source) { rename { name } } }
+        into(output.map { it.dir("x11-dev") })
+    }
+    android.sourceSets.getByName("debug").assets.srcDir(output.get().asFile)
+    tasks.matching { it.name == "preDebugBuild" }.configureEach { dependsOn(bundleX11Dev) }
+}
+
 /**
  * am.apk: the Java code of the Linux system's `am` command (termux-am), built from the termux-am submodule
  * (termux/TermuxAm, see termux-am-build/build.gradle.kts) so that it sends intents as ai.antigem. Termux's own one says
