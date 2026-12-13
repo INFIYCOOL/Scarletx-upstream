@@ -628,6 +628,7 @@ func main() {
 	mux.HandleFunc("/api/term/list", term.ListHandler)
 	mux.HandleFunc("/api/term/kill", term.KillHandler)
 	mux.HandleFunc("/api/search", h.FileSearchHandler)
+	mux.HandleFunc("/api/ide/symbols", h.ProjectSymbolsHandler)
 	mux.HandleFunc("/api/upload", h.UploadHandler)
 	mux.HandleFunc("/api/mcp/config", h.McpConfigHandler)
 

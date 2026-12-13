@@ -395,6 +395,9 @@ wire {
   }
 }
 
+// Identical declaration patterns for the editor's unsaved buffers and the bridge's project scan.
+android.sourceSets.getByName("main").assets.srcDir(rootProject.file("agy_ide_bridge/pkg/handlers/editorassets"))
+
 // The bridge is built into build/ and shipped xz-compressed (13 MB -> 3.8 MB in the APK); the app unpacks it into the
 // terminal's bin/ (LocalServerManager). Preset 6 compresses as well as -9e here, with an 8 MB dictionary, so unpacking
 // needs little memory.

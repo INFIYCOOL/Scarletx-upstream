@@ -1,0 +1,10 @@
+# Source extensions followed by a line pattern. Capture 1 is the declared identifier.
+# Keep the syntax supported by both Go regexp and Kotlin Regex. Never match initializer values.
+kt,kts,java,cs,scala,swift,ts,tsx,js,jsx,cpp,h,hpp,c,rs,py,php,rb ^\s*(?:(?:public|private|internal|open|sealed|final|abstract|protected|data|value|annotation|partial|export|default|declare|pub|static|readonly)\s+)*(?:class|interface|object|record|struct|enum|trait|protocol|typealias|namespace)\s+([A-Za-z_][A-Za-z_0-9]{0,127})\b
+kt,kts ^\s*(?:(?:public|private|protected|internal|override|final|abstract|suspend|inline|operator|actual|expect|const|lateinit|infix|open|tailrec|external)\s+)*(?:fun|val|var)\s+(?:<[^>]{1,128}>\s*)?(?:[A-Za-z_][\w<>?,]*\.)?([A-Za-z_][A-Za-z_0-9]{0,127})\b
+py,pyi,rb ^\s*(?:async\s+)?def\s+([A-Za-z_][A-Za-z_0-9]{0,127})\b
+js,jsx,mjs,cjs,ts,tsx,php ^\s*(?:(?:export|default|declare|async|private|protected|public|static)\s+)*(?:function\*?|const|var|let|type)\s+([A-Za-z_][A-Za-z_0-9]{0,127})\b
+go ^\s*(?:func|type|var|const)\s+(?:\([^)]{1,100}\)\s*)?([A-Za-z_][A-Za-z_0-9]{0,127})\b
+rs ^\s*(?:(?:pub|unsafe|async)\s+)*(?:fn|type|static|mod|const)\s+([A-Za-z_][A-Za-z_0-9]{0,127})\b
+java,cs,c,h,cpp,cc,cxx,hpp ^\s*(?:(?:private|protected|public|abstract|static|final|inline|native|virtual|override|extern|async|const|unsigned|synchronized)\s+)*[A-Za-z_][A-Za-z_0-9.:<>,?*\[\]]*\s+[*&]*([A-Za-z_][A-Za-z_0-9]{0,127})\s*\(
+sh,bash,zsh ^\s*(?:function\s+)?([A-Za-z_][A-Za-z_0-9]{0,127})\s*\(\s*\)\s*\{
