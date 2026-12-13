@@ -30,6 +30,7 @@ import ai.antigem.ui.components.pet.PetSettings
 import ai.antigem.ui.components.pet.pack.PackInfo
 import ai.antigem.ui.components.pet.pack.PetStore
 import kotlinx.coroutines.test.runTest
+import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.boolean
@@ -461,6 +462,18 @@ class Phase4ToolsDevicePageHandlerTest {
             )
             return Result.success("Robo Cat")
         }
+
+        override fun themeState() = Phase4ToolsDevicePageHandler.ThemeState(
+            "SYSTEM", listOf("light_default" to "Default"), listOf("dark_default" to "Default"), "light_default", "dark_default"
+        )
+        override suspend fun setThemeMode(mode: String) = Unit
+        override suspend fun selectTheme(themeId: String): Result<Unit> = Result.success(Unit)
+        override suspend fun appearanceState() = Phase4ToolsDevicePageHandler.AppearanceState(
+            1f, 1f, true, 2, true, false, "RIGHT", 16, listOf("newchat")
+        )
+        override suspend fun setAppearance(key: String, value: JsonElement?): Result<Unit> = Result.success(Unit)
+        override fun filePickerState() = Phase4ToolsDevicePageHandler.FilePickerState(false, false, false, false, "/home")
+        override fun setFilePickerOption(key: String, on: Boolean) = Unit
     }
 
     private fun assertValidPageSchema(page: JsonObject, expectedId: String) {

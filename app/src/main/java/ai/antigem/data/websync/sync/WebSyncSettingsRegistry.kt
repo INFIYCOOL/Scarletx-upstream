@@ -96,6 +96,33 @@ class WebSyncSettingsRegistry(context: Context) {
             write = { prefs, v -> prefs.saveGroupAgentSteps(asBool(v)); true }
         ),
         SettingDescriptor(
+            key = "chat_link_open_mode",
+            category = "Chats",
+            title = "Chat Link Opening",
+            description = "How tapped web and localhost links in chat open",
+            type = SettingType.ENUM,
+            options = listOf("ASK", "IN_APP", "EXTERNAL"),
+            read = { it.chatLinkOpenMode.firstOrNull() ?: "ASK" },
+            write = { prefs, v ->
+                val s = v.toString().uppercase()
+                if (s in listOf("ASK", "IN_APP", "EXTERNAL")) { prefs.saveChatLinkOpenMode(s); true } else false
+            }
+        ),
+        SettingDescriptor(
+            key = "group_steps_min",
+            category = "Chats",
+            title = "Fold Agent Steps After",
+            description = "Steps in a row before they fold into one progress pill (0 = always)",
+            type = SettingType.NUMBER,
+            min = 0.0, max = 10.0, step = 1.0,
+            read = { it.groupStepsMin.firstOrNull() ?: 2 },
+            write = { prefs, v ->
+                val n = ((v as? Number)?.toInt() ?: v.toString().toIntOrNull())?.coerceIn(0, 10)
+                    ?: return@SettingDescriptor false
+                prefs.saveGroupStepsMin(n); true
+            }
+        ),
+        SettingDescriptor(
             key = "show_message_stats",
             category = "Chats",
             title = "Show Message Stats",

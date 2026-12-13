@@ -9,6 +9,7 @@ import ai.antigem.data.adb.RootShell
 import ai.antigem.data.adb.ShizukuShell
 import ai.antigem.data.androiddev.AndroidDevManager
 import ai.antigem.data.automation.AndroidAutomation
+import ai.antigem.data.files.AntiGemDocumentsProvider
 import ai.antigem.data.github.GitHubManager
 import ai.antigem.data.local.LocalServerManager
 import ai.antigem.data.local.LocalServerStatus
@@ -21,6 +22,9 @@ import ai.antigem.data.netcap.NetcapRootCapture
 import ai.antigem.data.netcap.NetcapVpnService
 import ai.antigem.data.pc.PcConnect
 import ai.antigem.data.preferences.AuthPreferences
+import ai.antigem.data.preferences.JumpButtonPosition
+import ai.antigem.data.preferences.JumpButtonSetting
+import ai.antigem.data.preferences.ReplyCostSetting
 import ai.antigem.data.rea.ReaManager
 import ai.antigem.data.remote.AndroidLocalBridgeServer
 import ai.antigem.data.remote.LocalServerAuth
@@ -33,6 +37,8 @@ import ai.antigem.data.vscreen.VScreen
 import ai.antigem.domain.model.AgentKind
 import ai.antigem.domain.model.McpServerSpec
 import ai.antigem.domain.model.McpServerState
+import ai.antigem.theme.AppFontScale
+import ai.antigem.theme.ThemeManager
 import ai.antigem.ui.browser.BrowserExtension
 import ai.antigem.ui.browser.BrowserExtensionManager
 import ai.antigem.ui.browser.PluginRepo
@@ -54,11 +60,14 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
+import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.intOrNull
+import kotlinx.serialization.json.jsonPrimitive
 import java.net.URI
 import java.util.Locale
 import kotlin.math.roundToInt
@@ -78,6 +87,37 @@ class Phase4ToolsDevicePageHandler(
         application: Application,
         viewModelProvider: (() -> ChatViewModel)? = null
     ) : this(DefaultAdapter(application, viewModelProvider))
+
+    /** Settings → Themes, as the web page shows it. */
+    data class ThemeState(
+        val mode: String,
+        val lightThemes: List<Pair<String, String>>,
+        val darkThemes: List<Pair<String, String>>,
+        val lightId: String,
+        val darkId: String
+    )
+
+    /** Settings → Appearance, as the web page shows it. */
+    data class AppearanceState(
+        val appFontScale: Float,
+        val chatFontScale: Float,
+        val groupAgentSteps: Boolean,
+        val groupStepsMin: Int,
+        val showMessageStats: Boolean,
+        val showReplyCost: Boolean,
+        val jumpPosition: String,
+        val jumpSideOffset: Int,
+        val headerItems: List<String>
+    )
+
+    /** Settings → Files in other apps, as the web page shows it. */
+    data class FilePickerState(
+        val enabled: Boolean,
+        val chrootShown: Boolean,
+        val hiddenShown: Boolean,
+        val hasChroot: Boolean,
+        val homePath: String
+    )
 
     interface Adapter {
         // ---- MCP ----
@@ -250,6 +290,15 @@ class Phase4ToolsDevicePageHandler(
         suspend fun petStoreAddSource(text: String): Result<PetStore.Source>
         fun petStoreRemoveSource(key: String)
         suspend fun petStoreInstall(key: String): Result<String>
+
+        // ---- Themes, Appearance & File Picker ----
+        fun themeState(): ThemeState
+        suspend fun setThemeMode(mode: String)
+        suspend fun selectTheme(themeId: String): Result<Unit>
+        suspend fun appearanceState(): AppearanceState
+        suspend fun setAppearance(key: String, value: JsonElement?): Result<Unit>
+        fun filePickerState(): FilePickerState
+        fun setFilePickerOption(key: String, on: Boolean)
     }
 
     override val supportedPages: Set<String> = setOf(
@@ -267,7 +316,10 @@ class Phase4ToolsDevicePageHandler(
         "PETS",
         "PET_EDIT",
         "PET_EDIT:*",
-        "PET_STORE"
+        "PET_STORE",
+        "THEMES",
+        "APPEARANCE",
+        "FILE_PICKER"
     )
 
     override suspend fun buildPage(pageId: String): JsonObject? = when {
@@ -285,6 +337,9 @@ class Phase4ToolsDevicePageHandler(
         pageId == "PETS" -> buildPetsPage()
         pageId == "PET_EDIT" || pageId.startsWith("PET_EDIT:") -> buildPetEditPage(pageId)
         pageId == "PET_STORE" -> buildPetStorePage()
+        pageId == "THEMES" -> buildThemesPage()
+        pageId == "APPEARANCE" -> buildAppearancePage()
+        pageId == "FILE_PICKER" -> buildFilePickerPage()
         else -> null
     }
 
@@ -309,6 +364,7 @@ class Phase4ToolsDevicePageHandler(
         pageId == "PETS" -> handlePetsAction(itemId)
         pageId == "PET_EDIT" || pageId.startsWith("PET_EDIT:") -> handlePetEditAction(pageId, itemId)
         pageId == "PET_STORE" -> handlePetStoreAction(itemId, rowId, actionId, values)
+        pageId == "APPEARANCE" -> handleAppearanceAction(itemId)
         else -> WebSyncActionResult(ok = false, message = "Unknown page: $pageId", refreshPage = false)
     }
 
@@ -328,6 +384,9 @@ class Phase4ToolsDevicePageHandler(
         pageId == "REA" -> handleReaChange(itemId, value)
         pageId == "PETS" -> handlePetsChange(itemId, value)
         pageId == "PET_EDIT" || pageId.startsWith("PET_EDIT:") -> handlePetEditChange(pageId, itemId, value)
+        pageId == "THEMES" -> handleThemesChange(itemId, value)
+        pageId == "APPEARANCE" -> handleAppearanceChange(itemId, value)
+        pageId == "FILE_PICKER" -> handleFilePickerChange(itemId, value)
         else -> WebSyncActionResult(ok = false, message = "Unsupported change on $pageId/$itemId", refreshPage = false)
     }
 
@@ -3114,6 +3173,203 @@ class Phase4ToolsDevicePageHandler(
     // Production Android Adapter
     // =========================================================================
 
+    // =========================================================================
+    // 12. Themes, Appearance & File Picker
+    // =========================================================================
+
+    private fun okResult(message: String) = WebSyncActionResult(ok = true, message = message, level = "success", refreshPage = true)
+
+    private fun errResult(message: String) = WebSyncActionResult(ok = false, message = message, level = "error", refreshPage = false)
+
+    private fun percent(value: Float): String = "${(value * 100).roundToInt()}%"
+
+    private suspend fun buildThemesPage(): JsonObject {
+        val s = adapter.themeState()
+        val modeOptions = listOf(
+            SettingOptionData("SYSTEM", "System", "Follow the phone's light or dark mode"),
+            SettingOptionData("LIGHT", "Light"),
+            SettingOptionData("DARK", "Dark")
+        )
+        val sections = listOf(
+            WebSyncPageSchema.section(
+                id = "themes_mode",
+                title = "Theme mode",
+                items = listOf(
+                    WebSyncPageSchema.selectItem("themes.mode", "Mode", s.mode.uppercase(), modeOptions)
+                )
+            ),
+            WebSyncPageSchema.section(
+                id = "themes_light",
+                title = "Light theme",
+                description = "Used in light mode and by the app's light parts",
+                items = listOf(
+                    WebSyncPageSchema.selectItem(
+                        "themes.light", "Light theme", s.lightId,
+                        s.lightThemes.map { SettingOptionData(it.first, it.second) }
+                    )
+                )
+            ),
+            WebSyncPageSchema.section(
+                id = "themes_dark",
+                title = "Dark theme",
+                description = "Used in dark mode and by the app's dark parts",
+                items = listOf(
+                    WebSyncPageSchema.selectItem(
+                        "themes.dark", "Dark theme", s.darkId,
+                        s.darkThemes.map { SettingOptionData(it.first, it.second) }
+                    )
+                )
+            )
+        )
+        return WebSyncPageSchema.page("THEMES", "Themes", sections)
+    }
+
+    private suspend fun handleThemesChange(itemId: String, value: JsonElement?): WebSyncActionResult = when (itemId) {
+        "themes.mode" -> {
+            val mode = value?.jsonPrimitive?.contentOrNull?.uppercase().orEmpty()
+            if (mode !in setOf("SYSTEM", "LIGHT", "DARK")) errResult("Unknown theme mode: $mode")
+            else runCatching { adapter.setThemeMode(mode) }
+                .fold({ okResult("Theme mode set to ${mode.lowercase()}") }, { errResult(it.message ?: "Could not set the theme mode") })
+        }
+        "themes.light", "themes.dark" -> {
+            val id = value?.jsonPrimitive?.contentOrNull.orEmpty()
+            adapter.selectTheme(id)
+                .fold({ okResult("Theme selected") }, { errResult(it.message ?: "Could not select the theme") })
+        }
+        else -> errResult("Unsupported change on THEMES/$itemId")
+    }
+
+    private suspend fun buildAppearancePage(): JsonObject {
+        val s = adapter.appearanceState()
+        val appScaleOptions = (15..26).map { n ->
+            val v = n / 20f
+            SettingOptionData(v.toString(), percent(v))
+        }
+        val chatScaleOptions = listOf(0.85f, 1.00f, 1.15f, 1.30f, 1.50f).map { v ->
+            SettingOptionData(v.toString(), percent(v))
+        }
+        val headerOptions = listOf(
+            "newchat" to "New chat",
+            "run" to "Run",
+            "ide" to "IDE",
+            "terminal" to "Terminal",
+            "browser" to "Browser",
+            "notes" to "Notes",
+            "files" to "Files"
+        ).map { (id, label) -> SettingOptionData(id, label) }
+        val sections = listOf(
+            WebSyncPageSchema.section(
+                id = "appearance_text",
+                title = "Text size",
+                items = listOf(
+                    WebSyncPageSchema.selectItem(
+                        "appearance.app_font_scale", "App text size", s.appFontScale.toString(), appScaleOptions,
+                        description = "The app's screens, menus and dialogs, not chat messages. Takes effect after the app restarts"
+                    ),
+                    WebSyncPageSchema.selectItem(
+                        "appearance.chat_font_scale", "Chat text size", s.chatFontScale.toString(), chatScaleOptions,
+                        description = "Messages, markdown and code blocks in chats"
+                    )
+                )
+            ),
+            WebSyncPageSchema.section(
+                id = "appearance_chat",
+                title = "Chat",
+                items = listOf(
+                    WebSyncPageSchema.toggleItem(
+                        "appearance.group_agent_steps", "Group agent steps", s.groupAgentSteps,
+                        "Fold runs of thinking and tool calls into one progress pill"
+                    ),
+                    WebSyncPageSchema.selectItem(
+                        "appearance.group_steps_min", "Fold after N steps", s.groupStepsMin.toString(),
+                        (0..10).map { n -> SettingOptionData(n.toString(), if (n == 0) "0+ (always)" else "$n+") }
+                    ),
+                    WebSyncPageSchema.toggleItem(
+                        "appearance.show_message_stats", "Show message stats", s.showMessageStats,
+                        "Token counts, cache percentage and time under a reply"
+                    ),
+                    WebSyncPageSchema.toggleItem(
+                        "appearance.show_reply_cost", "Show reply cost", s.showReplyCost,
+                        "What each reply cost, when message stats are on"
+                    ),
+                    WebSyncPageSchema.checklistItem(
+                        "appearance.chat_header_items", "Top bar shortcuts", s.headerItems, headerOptions,
+                        "Icons in the chat's top bar"
+                    )
+                )
+            ),
+            WebSyncPageSchema.section(
+                id = "appearance_jump",
+                title = "Jump-to-bottom button",
+                items = listOf(
+                    WebSyncPageSchema.selectItem(
+                        "appearance.jump_position", "Position", s.jumpPosition,
+                        listOf(
+                            SettingOptionData("LEFT", "Left"),
+                            SettingOptionData("CENTER", "Center"),
+                            SettingOptionData("RIGHT", "Right")
+                        ),
+                        description = "Where the down arrow sits when you scroll up"
+                    ),
+                    WebSyncPageSchema.infoItem("appearance.jump_offset", "Side offset", "${s.jumpSideOffset} dp"),
+                    WebSyncPageSchema.buttonItem(
+                        "appearance.jump_reset", "Reset to default", "Position, opacity and offsets back to their defaults",
+                        style = "secondary"
+                    )
+                )
+            )
+        )
+        return WebSyncPageSchema.page("APPEARANCE", "Appearance", sections)
+    }
+
+    private suspend fun handleAppearanceChange(itemId: String, value: JsonElement?): WebSyncActionResult {
+        if (!itemId.startsWith("appearance.")) return errResult("Unsupported change on APPEARANCE/$itemId")
+        if (value == null) return errResult("Missing value")
+        val key = itemId.removePrefix("appearance.")
+        return adapter.setAppearance(key, value)
+            .fold({ okResult("Saved") }, { errResult(it.message ?: "Could not save the setting") })
+    }
+
+    private suspend fun handleAppearanceAction(itemId: String): WebSyncActionResult = when (itemId) {
+        "appearance.jump_reset" -> adapter.setAppearance("jump_reset", JsonPrimitive(true))
+            .fold({ okResult("Jump button reset") }, { errResult(it.message ?: "Could not reset the jump button") })
+        else -> errResult("Unknown action: $itemId")
+    }
+
+    private fun buildFilePickerPage(): JsonObject {
+        val s = adapter.filePickerState()
+        val sections = listOf(
+            WebSyncPageSchema.section(
+                id = "file_picker",
+                title = "Files in other apps",
+                description = "What AntiGem shows in other apps' file pickers",
+                items = listOf(
+                    WebSyncPageSchema.toggleItem(
+                        "file_picker.enabled", "Show AntiGem in the system file picker", s.enabled,
+                        "AntiGem's folders appear when another app asks for a file"
+                    ),
+                    WebSyncPageSchema.toggleItem(
+                        "file_picker.chroot", "Show the Ubuntu chroot home", s.chrootShown,
+                        disabled = !s.hasChroot
+                    ),
+                    WebSyncPageSchema.toggleItem(
+                        "file_picker.hidden", "Show hidden files and folders", s.hiddenShown
+                    ),
+                    WebSyncPageSchema.infoItem("file_picker.home", "Home folder", s.homePath)
+                )
+            )
+        )
+        return WebSyncPageSchema.page("FILE_PICKER", "Files in other apps", sections)
+    }
+
+    private fun handleFilePickerChange(itemId: String, value: JsonElement?): WebSyncActionResult {
+        val on = value?.jsonPrimitive?.booleanOrNull ?: return errResult("Missing value")
+        val key = itemId.removePrefix("file_picker.")
+        if (key !in setOf("enabled", "chroot", "hidden")) return errResult("Unsupported change on FILE_PICKER/$itemId")
+        adapter.setFilePickerOption(key, on)
+        return okResult(if (on) "Turned on" else "Turned off")
+    }
+
     class DefaultAdapter(
         private val application: Application,
         private val viewModelProvider: (() -> ChatViewModel)? = null
@@ -3680,6 +3936,105 @@ class Phase4ToolsDevicePageHandler(
             val entry = PetStore.all(PetStore.catalogs.value, PetStore.sources.value).firstOrNull { it.key == key }
                 ?: return Result.failure(IllegalArgumentException("Store entry not found: $key"))
             return PetStore.install(entry).map { it.info.name }
+        }
+
+        // ---- Themes, Appearance & File Picker ----
+
+        override fun themeState(): ThemeState {
+            ThemeManager.init(application)
+            val all = ThemeManager.all()
+            return ThemeState(
+                mode = authPrefs.getThemeModeSync(),
+                lightThemes = all.filter { !it.dark }.map { it.id to it.name },
+                darkThemes = all.filter { it.dark }.map { it.id to it.name },
+                lightId = ThemeManager.lightId,
+                darkId = ThemeManager.darkId
+            )
+        }
+
+        override suspend fun setThemeMode(mode: String) {
+            authPrefs.saveThemeMode(mode.uppercase())
+        }
+
+        override suspend fun selectTheme(themeId: String): Result<Unit> = runCatching {
+            ThemeManager.init(application)
+            val theme = ThemeManager.all().firstOrNull { it.id == themeId }
+                ?: error("Unknown theme: $themeId")
+            ThemeManager.select(theme)
+        }
+
+        override suspend fun appearanceState(): AppearanceState {
+            JumpButtonSetting.init(application)
+            val jump = JumpButtonSetting.config.value
+            return AppearanceState(
+                appFontScale = AppFontScale.read(application),
+                chatFontScale = authPrefs.chatFontScale.first(),
+                groupAgentSteps = authPrefs.getGroupAgentStepsSync(),
+                groupStepsMin = authPrefs.getGroupStepsMinSync(),
+                showMessageStats = authPrefs.getShowMessageStatsSync(),
+                showReplyCost = ReplyCostSetting.show.value,
+                jumpPosition = jump.position.name,
+                jumpSideOffset = jump.sideOffsetDp,
+                headerItems = authPrefs.getChatHeaderItemsSync()
+            )
+        }
+
+        override suspend fun setAppearance(key: String, value: JsonElement?): Result<Unit> = runCatching {
+            when (key) {
+                "app_font_scale" -> {
+                    val v = (value?.jsonPrimitive?.contentOrNull?.toFloatOrNull() ?: error("Missing size"))
+                        .coerceIn(AppFontScale.MIN, AppFontScale.MAX)
+                    authPrefs.saveAppFontScaleSync(v)
+                    authPrefs.saveAppFontScale(v)
+                    AppFontScale.restart(application)
+                }
+                "chat_font_scale" ->
+                    authPrefs.saveChatFontScale(value?.jsonPrimitive?.contentOrNull?.toFloatOrNull() ?: error("Missing size"))
+                "group_agent_steps" ->
+                    authPrefs.saveGroupAgentSteps(value?.jsonPrimitive?.booleanOrNull ?: error("Missing value"))
+                "group_steps_min" ->
+                    authPrefs.saveGroupStepsMin((value?.jsonPrimitive?.contentOrNull?.toIntOrNull() ?: error("Missing number")).coerceIn(0, 10))
+                "show_message_stats" ->
+                    authPrefs.saveShowMessageStats(value?.jsonPrimitive?.booleanOrNull ?: error("Missing value"))
+                "show_reply_cost" ->
+                    ReplyCostSetting.set(value?.jsonPrimitive?.booleanOrNull ?: error("Missing value"))
+                "jump_position" -> {
+                    JumpButtonSetting.init(application)
+                    val pos = JumpButtonPosition.entries.firstOrNull {
+                        it.name == value?.jsonPrimitive?.contentOrNull?.uppercase()
+                    } ?: error("Unknown position")
+                    JumpButtonSetting.update(JumpButtonSetting.config.value.copy(position = pos))
+                }
+                "jump_reset" -> {
+                    JumpButtonSetting.init(application)
+                    JumpButtonSetting.reset()
+                }
+                "chat_header_items" -> {
+                    val items = (value as? JsonArray)?.mapNotNull { it.jsonPrimitive.contentOrNull }
+                        ?: error("Missing list")
+                    authPrefs.saveChatHeaderItems(items)
+                }
+                else -> error("Unsupported setting: $key")
+            }
+        }
+
+        override fun filePickerState(): FilePickerState {
+            ChrootManager.init(application)
+            return FilePickerState(
+                enabled = AntiGemDocumentsProvider.isEnabled(application),
+                chrootShown = AntiGemDocumentsProvider.isChrootShown(application),
+                hiddenShown = AntiGemDocumentsProvider.isHiddenShown(application),
+                hasChroot = ChrootManager.installs.value.isNotEmpty(),
+                homePath = ai.antigem.data.local.LocalEnvironmentManager.getHomeDir(application).absolutePath
+            )
+        }
+
+        override fun setFilePickerOption(key: String, on: Boolean) {
+            when (key) {
+                "enabled" -> AntiGemDocumentsProvider.setEnabled(application, on)
+                "chroot" -> AntiGemDocumentsProvider.setChrootShown(application, on)
+                "hidden" -> AntiGemDocumentsProvider.setHiddenShown(application, on)
+            }
         }
     }
 }

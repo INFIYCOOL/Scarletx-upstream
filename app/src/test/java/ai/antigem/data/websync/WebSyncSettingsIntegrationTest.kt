@@ -866,6 +866,17 @@ class WebSyncSettingsIntegrationTest {
             Result.failure(IllegalStateException("unsupported"))
         override fun petStoreRemoveSource(key: String) = Unit
         override suspend fun petStoreInstall(key: String): Result<String> = Result.success("ok")
+        override fun themeState() = Phase4ToolsDevicePageHandler.ThemeState(
+            "SYSTEM", listOf("light_default" to "Default"), listOf("dark_default" to "Default"), "light_default", "dark_default"
+        )
+        override suspend fun setThemeMode(mode: String) = Unit
+        override suspend fun selectTheme(themeId: String): Result<Unit> = Result.success(Unit)
+        override suspend fun appearanceState() = Phase4ToolsDevicePageHandler.AppearanceState(
+            1f, 1f, true, 2, true, false, "RIGHT", 16, listOf("newchat")
+        )
+        override suspend fun setAppearance(key: String, value: JsonElement?): Result<Unit> = Result.success(Unit)
+        override fun filePickerState() = Phase4ToolsDevicePageHandler.FilePickerState(false, false, false, false, "/home")
+        override fun setFilePickerOption(key: String, on: Boolean) = Unit
     }
 
     private class FakePhase5Adapter : Phase5CommandsPageHandler.Adapter {
