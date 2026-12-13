@@ -101,7 +101,7 @@ fun RunScreen(isVisible: Boolean, onClose: () -> Unit, onSendToChat: () -> Unit)
     BackHandler(enabled = isVisible) { onClose() }
     // results that finish while the screen is in front are seen already (no bubble for them later)
     LaunchedEffect(isVisible, runs) { if (isVisible) RunPanel.markSeen() }
-    RunScreenContent(runs = runs, onClose = onClose, onSendToChat = onSendToChat)
+    RunScreenContent(isVisible = isVisible, runs = runs, onClose = onClose, onSendToChat = onSendToChat)
 }
 
 /**
@@ -124,7 +124,7 @@ fun RunBubbleHost(isRunScreen: Boolean) {
 }
 
 @Composable
-private fun RunScreenContent(runs: List<RunEntry>, onClose: () -> Unit, onSendToChat: () -> Unit) {
+private fun RunScreenContent(isVisible: Boolean, runs: List<RunEntry>, onClose: () -> Unit, onSendToChat: () -> Unit) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val prefs = remember { RunPanelPrefs(context) }
@@ -175,6 +175,23 @@ private fun RunScreenContent(runs: List<RunEntry>, onClose: () -> Unit, onSendTo
     }
 
     val reviewBuild = rememberBuildReview()
+    var quick by remember(isVisible, folder, runtime) { mutableStateOf(false) }
+    fun runHere(name: String, resolved: RunCommand): Boolean {
+        if (runtime != RunConfigManager.target || AuthPreferences.currentRemoteMode && !AuthPreferences.remoteShell) return false
+        val path = folder
+        reviewBuild(resolved) {
+            if (folder == path && runtime == RunConfigManager.target) {
+                val run = RunManager.start(context, name, resolved)
+                if (path.isNotBlank()) prefs.remember(path)
+                RunPanel.selectedRunId.value = run.id
+                showRuns = true
+            }
+        }
+        return true
+    }
+    if (quick && isVisible) QuickCommandsDialog(runtime, folder, onRun = if (cannotRun) null else ::runHere) {
+        quick = false
+    }
     fun start(config: RunConfiguration) {
         if (cannotRun) {
             ai.antigem.ui.components.AppToastHelper.showToast(
@@ -187,12 +204,7 @@ private fun RunScreenContent(runs: List<RunEntry>, onClose: () -> Unit, onSendTo
             ai.antigem.ui.components.AppToastHelper.showToast(L.run.screen.checkRunProfile, ai.antigem.ui.components.ChatToastType.ERROR)
             return
         }
-        reviewBuild(resolved) {
-            val run = RunManager.start(context, config.name, resolved)
-            if (folder.isNotBlank()) prefs.remember(folder)
-            RunPanel.selectedRunId.value = run.id
-            showRuns = true
-        }
+        runHere(config.name, resolved)
     }
 
     fun updateProfiles(change: suspend (RunProfiles?, RunProfiles?) -> Boolean) {
@@ -279,6 +291,7 @@ private fun RunScreenContent(runs: List<RunEntry>, onClose: () -> Unit, onSendTo
                         suggested = suggested,
                         onPickFolder = ::pickFolder,
                         onBrowse = { showBrowser = true },
+                        onQuick = { quick = true },
                         onRunConfig = ::start,
                         onRunTemplate = { start(it.toConfig()) },
                         onAddTemplate = { t ->
@@ -402,6 +415,7 @@ private fun CommandsView(
     suggested: List<RunTemplateGroup>,
     onPickFolder: (String) -> Unit,
     onBrowse: () -> Unit,
+    onQuick: () -> Unit,
     onRunConfig: (RunConfiguration) -> Unit,
     onRunTemplate: (RunTemplate) -> Unit,
     onAddTemplate: (RunTemplate) -> Unit,
@@ -422,6 +436,7 @@ private fun CommandsView(
             Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 12.dp, vertical = 4.dp).selectableGroup(),
             horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
+            FilterPill(L.quick.title, selected = false, role = Role.Button, onClick = onQuick)
             CommandFilter.entries.forEach { f ->
                 val count = when (f) {
                     CommandFilter.PROJECT -> usableProject.size

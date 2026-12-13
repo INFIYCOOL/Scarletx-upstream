@@ -283,7 +283,7 @@ object RunManager {
             dir.startsWith("~/") -> "\"\$HOME\"/" + quote(dir.drop(2))
             else -> quote(dir)
         }
-        val script = profile?.exports.orEmpty() + command
+        val script = if (profile == null) command else profile.exports + profile.executable
         val header = "printf '\\033[1;32m▶ %s\\033[0m\\n' ${quote(command)}"
         if (AuthPreferences.remoteShell) {
             val prefs = AuthPreferences(context)

@@ -53,6 +53,9 @@ import ai.antigem.data.local.LocalPtySession
 import ai.antigem.data.local.LocalTerminalManager
 import ai.antigem.data.local.TerminalExtraKeys
 import ai.antigem.data.preferences.AuthPreferences
+import ai.antigem.data.daemon.IdeDaemonManager
+import ai.antigem.data.ide.RunConfigManager
+import ai.antigem.ui.run.QuickCommandsDialog
 import ai.antigem.theme.*
 import com.termux.terminal.KeyHandler
 import com.termux.terminal.TerminalSession
@@ -300,6 +303,19 @@ fun LocalTerminalContent(
     // Termux's left drawer (sessions, KEYBOARD, NEW SESSION): the full terminal only, not a single custom session
     val hasSessionsDrawer = customSession == null
     val drawerState = rememberTerminalDrawerState()
+    var showCommands by remember(activeSession, isVisible) { mutableStateOf(false) }
+    if (showCommands && hasSessionsDrawer && isVisible && wantedSession === activeSession) {
+        val project by IdeDaemonManager.activeProject.collectAsState()
+        val runtime = RunConfigManager.target
+        val title by activeSession.title.collectAsState()
+        QuickCommandsDialog(runtime, project?.path.orEmpty(), terminal = title, onInsert = { line ->
+            val canInsert = !activeSession.isExited.value && RunConfigManager.target == runtime &&
+                LocalTerminalManager.activeSessionId.value == activeSession.id &&
+                LocalTerminalManager.sessions.value.any { it === activeSession }
+            if (canInsert) activeSession.paste(line)
+            canInsert
+        }) { showCommands = false }
+    }
     // a Boolean, so the drawer's per-frame movement doesn't recompose the whole terminal
     val isDrawerShown by remember(drawerState) { derivedStateOf { drawerState.isShown } }
     LaunchedEffect(isVisible) { if (!isVisible) drawerState.snapClosed() }
@@ -486,6 +502,7 @@ fun LocalTerminalContent(
             "DRAWER" -> if (hasSessionsDrawer) {
                 if (drawerState.isShown) drawerState.close() else drawerState.open()
             }
+            "COMMANDS" -> if (hasSessionsDrawer) showCommands = true
             "KEYBOARD" -> toggleKeyboard()
             "PASTE" -> {
                 val clip = (context.getSystemService(Context.CLIPBOARD_SERVICE) as? android.content.ClipboardManager)?.primaryClip
@@ -1182,6 +1199,7 @@ fun LocalTerminalContent(
                 onRenameSession = { sess, name -> LocalTerminalManager.renameSession(sess.id, name) },
                 onCloseSession = { sessionToClose = it },
                 onCloseAllSessions = { LocalTerminalManager.closeAll() },
+                onCommands = { showCommands = true },
                 onOpenSettings = onOpenSettings
             )
         }

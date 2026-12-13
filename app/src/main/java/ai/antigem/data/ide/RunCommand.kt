@@ -6,12 +6,18 @@ import java.io.File
 class RunCommand private constructor(
     val command: String,
     val folder: String,
-    val exports: String
+    val exports: String,
+    internal val executable: String = command
 ) {
     companion object {
         private val variable = Regex("""\$\{(workspaceFolder|file|fileBasename|fileBasenameNoExtension|fileDirname|fileExt)\}""")
         private val envKey = Regex("[A-Za-z_][A-Za-z0-9_]*")
-        private fun quote(value: String) = "'" + value.replace("'", "'\\''") + "'"
+        internal fun quote(value: String) = "'" + value.replace("'", "'\\''") + "'"
+
+        internal fun quick(display: String, script: String, assignments: String, root: String, file: String?): RunCommand? {
+            val command = resolve(RunConfiguration(name = "", command = script), root, file) ?: return null
+            return RunCommand(display, command.folder, assignments, command.command)
+        }
 
         fun needsFile(profile: RunConfiguration): Boolean =
             (listOfNotNull(profile.command, profile.cwd) + profile.args.orEmpty() + profile.env.orEmpty().values).any {

@@ -211,6 +211,33 @@ fun IdeScreen(
         }
     }
 
+    var showQuick by remember(isVisible, activeProject?.path, activeTabPath, profileTarget) { mutableStateOf(false) }
+    if (showQuick && isVisible) {
+        val path = activeProject?.path.orEmpty()
+        val file = activeTabPath
+        val allowed = !ai.antigem.data.preferences.AuthPreferences.currentRemoteMode ||
+            ai.antigem.data.preferences.AuthPreferences.remoteShell
+        fun sameTarget() = path == IdeDaemonManager.activeProject.value?.path.orEmpty() &&
+            file == IdeDaemonManager.activeTabPath.value && profileTarget == RunConfigManager.target &&
+            (!ai.antigem.data.preferences.AuthPreferences.currentRemoteMode || ai.antigem.data.preferences.AuthPreferences.remoteShell)
+        fun runQuick(name: String, command: RunCommand): Boolean {
+            if (!sameTarget()) return false
+            reviewBuild(command) {
+                if (sameTarget()) {
+                    // Previous processes remain accessible in Run.
+                    lastExecutedProfile = null
+                    ideRunProject = path
+                    runHidden = false
+                    ideRunId = ai.antigem.data.run.RunManager.start(context, name, command, origin = "ide").id
+                }
+            }
+            return true
+        }
+        ai.antigem.ui.run.QuickCommandsDialog(profileTarget, path, file, onRun = if (allowed) ::runQuick else null) {
+            showQuick = false
+        }
+    }
+
     val findFocusRequester = remember { FocusRequester() }
     val keyboardController = LocalSoftwareKeyboardController.current
     val composeView = LocalView.current
@@ -1070,6 +1097,11 @@ fun IdeScreen(
 
                                 HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp))
 
+                                DropdownMenuItem(
+                                    text = { Text(L.quick.title, fontSize = 13.sp) },
+                                    leadingIcon = { Icon(Icons.Default.Terminal, null, Modifier.size(18.dp)) },
+                                    onClick = { showRunMenu = false; showQuick = true }
+                                )
                                 DropdownMenuItem(
                                     text = { Text(L.ide.screen.openRunScreen, fontSize = 13.sp) },
                                     leadingIcon = {
@@ -2190,7 +2222,14 @@ fun IdeScreen(
                                 }
                             },
                             onRetry = {
-                                lastExecutedProfile?.let { executeRun(it) }
+                                if (runnerEntry != null && runnerEntry.target == RunConfigManager.target &&
+                                    ideRunProject == activeProject?.path.orEmpty()) {
+                                    val profile = lastExecutedProfile
+                                    if (profile != null) executeRun(profile)
+                                    else reviewBuild(runnerEntry.profile) {
+                                        ai.antigem.data.run.RunManager.restart(context, runnerEntry.id)
+                                    }
+                                }
                             },
                             onClose = {
                                 closeIdeRun()

@@ -35,6 +35,7 @@ import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.Keyboard
+import androidx.compose.material.icons.outlined.Terminal
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.outlined.StopCircle
 import androidx.compose.material3.AlertDialog
@@ -296,6 +297,7 @@ fun TerminalSessionsDrawer(
     /** The stop icon, after the user confirms: closes every session and stops their processes. */
     onCloseAllSessions: () -> Unit,
     /** The gear; null = no gear (no settings screen where this terminal runs). */
+    onCommands: () -> Unit,
     onOpenSettings: (() -> Unit)?
 ) {
     var renaming by remember { mutableStateOf<LocalPtySession?>(null) }
@@ -350,6 +352,11 @@ fun TerminalSessionsDrawer(
                     }
 
                     HorizontalDivider(thickness = 0.5.dp, color = AppColors.editorText.copy(alpha = 0.15f))
+                    TextButton(onClick = { state.snapClosed(); onCommands() },
+                        modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
+                        Icon(Icons.Outlined.Terminal, null, tint = AppColors.editorText)
+                        Text(L.quick.title, Modifier.padding(start = 8.dp), color = AppColors.editorText)
+                    }
                     // settings (only where the terminal has a settings screen), keyboard, new session, close all
                     Row(modifier = Modifier.fillMaxWidth().height(48.dp)) {
                         if (onOpenSettings != null) {
