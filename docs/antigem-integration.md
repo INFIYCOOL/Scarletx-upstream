@@ -3,6 +3,7 @@
 Stand 13.12.2026. **AntiGem hat bereits eine IDE.** Die Erweiterungen verwenden den vorhandenen Editor, den Projektbaum, Git, die Bridge und Run. Die Tabellen nennen die untersuchten Ausgangsversionen. Der Entwicklungsstand ist in Git auf `standalone-dev`, `toolchain-dev`, `languages-dev` und `antigem-x11-dev` dokumentiert. Die laufende Beta im Ubuntu-Chroot bleibt unverändert.
 
 - [Arbeitsstand sichern](antigem-sichern.md) und die Entwicklung nach einer Unterbrechung fortsetzen.
+- [Änderungsprotokoll](../CHANGELOG.md) ab Beta 4 mit einem eigenen Abschnitt **AntiGem Dev** unter der jeweiligen Trennlinie. Für neue Funktionen und Korrekturen auf `standalone-dev` einen kurzen englischen Eintrag unter dem passenden `version_name` in [changelog_dev.json](../scripts/changelog_dev.json) ergänzen. Mit `python3 scripts/changelog_history.py` aus der vollständigen Historie neu erzeugen und beide Dateien zusammen einchecken. Die ursprünglichen Einträge und die Versionsnummer der App bleiben erhalten. Die Dev-Einträge beschreiben den Quellstand. Welche APK bereits getestet wurde, steht im Teststand.
 - [Debug-APK und Teststand](antigem-teststand.md) mit Anleitung für den Laptop, bekannten Testfehlern und Checkliste für das Telefon.
 - [IDE ausprobieren](antigem-ide.md) mit einem Projektprofil, einer künstlichen Warnung und einer Suche nach Funktionen.
 - [Umgebungen und Android-Versionen](antigem-build-tools.md) mit PATH, Projektanforderungen, Mehrfachauswahl und Lizenzprüfung.
