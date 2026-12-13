@@ -49,9 +49,11 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import ai.antigem.data.agent.codex.CodexChatBackend
+import ai.antigem.data.agent.codex.CxPlugin
+import ai.antigem.data.agent.codex.CxPluginData
+import ai.antigem.data.agent.codex.parsePluginList
 import ai.antigem.data.agent.opencode.a
 import ai.antigem.data.agent.opencode.bool
-import ai.antigem.data.agent.opencode.o
 import ai.antigem.data.agent.opencode.str
 import ai.antigem.theme.QuotaGreen
 import ai.antigem.theme.QuotaRed
@@ -72,55 +74,6 @@ import androidx.compose.ui.semantics.contentDescription
 
 private fun toast(msg: String, ok: Boolean = true) =
     AppToastHelper.showToast(msg, if (ok) ChatToastType.SUCCESS else ChatToastType.ERROR)
-
-/** One plugin of a marketplace, from Codex' `plugin/list`. */
-private data class CxPlugin(
-    val id: String,
-    val name: String,
-    val title: String,
-    val description: String,
-    val category: String?,
-    val version: String?,
-    val installed: Boolean,
-    val enabled: Boolean,
-    val marketplace: String,
-    val marketplacePath: String?
-)
-
-private data class CxMarketplace(val name: String, val title: String, val path: String?, val plugins: List<CxPlugin>)
-
-private data class CxPluginData(val marketplaces: List<CxMarketplace>, val loadErrors: List<String>) {
-    val all: List<CxPlugin> = marketplaces.flatMap { it.plugins }.distinctBy { it.id }
-}
-
-private fun parsePluginList(result: JsonElement): CxPluginData {
-    val o = result as? JsonObject ?: return CxPluginData(emptyList(), emptyList())
-    val markets = o.a("marketplaces").orEmpty().mapNotNull { m ->
-        val mo = m as? JsonObject ?: return@mapNotNull null
-        val name = mo.str("name") ?: return@mapNotNull null
-        val path = mo.str("path")
-        val plugins = mo.a("plugins").orEmpty().mapNotNull { p ->
-            val po = p as? JsonObject ?: return@mapNotNull null
-            val ui = po.o("interface")
-            val pName = po.str("name") ?: return@mapNotNull null
-            CxPlugin(
-                id = po.str("id") ?: "$pName@$name",
-                name = pName,
-                title = ui.str("displayName") ?: pName,
-                description = ui.str("shortDescription") ?: ui.str("longDescription") ?: "",
-                category = ui.str("category"),
-                version = po.str("localVersion") ?: po.str("version"),
-                installed = po.bool("installed") == true,
-                enabled = po.bool("enabled") != false,
-                marketplace = name,
-                marketplacePath = path
-            )
-        }.distinctBy { it.id }
-        CxMarketplace(name, mo.o("interface").str("displayName") ?: name, path, plugins)
-    }.distinctBy { it.name } // marketplace and plugin rows are keyed by name / id: a repeat would crash the list
-    val errors = o.a("marketplaceLoadErrors").orEmpty().mapNotNull { (it as? JsonObject)?.str("message") }
-    return CxPluginData(markets, errors)
-}
 
 /** "method not found" from an older Codex: the plugin commands came with newer versions. */
 private fun friendly(e: Throwable): String {
@@ -177,10 +130,7 @@ fun CodexPluginsPage(backend: CodexChatBackend) {
         }
     }
 
-    fun install(p: CxPlugin) = run(p.id, "install", "plugin/install", buildJsonObject {
-        put("pluginName", p.name)
-        if (p.marketplacePath != null) put("marketplacePath", p.marketplacePath) else put("remoteMarketplaceName", p.marketplace)
-    }) { res ->
+    fun install(p: CxPlugin) = run(p.id, "install", "plugin/install", p.installParams()) { res ->
         val apps = (res as? JsonObject)?.a("appsNeedingAuth").orEmpty().mapNotNull { (it as? JsonObject)?.str("name") }
         if (apps.isNotEmpty()) L.codex.plugins.titleInstalledStartANewChat2(p.title, apps.joinToString()) else L.codex.plugins.titleInstalledStartANewChat(p.title)
     }
