@@ -26,6 +26,7 @@ internal fun ProfileEditor(
     profile: BuildProfile,
     env: ToolEnvironment,
     onSaved: (Boolean) -> Unit,
+    readOnly: Boolean = false,
     onClose: () -> Unit
 ) {
     val context = LocalContext.current
@@ -96,7 +97,7 @@ internal fun ProfileEditor(
                     catch (_: Exception) { failed = true }
                     finally { writing = false }
                 }
-            }, enabled = !writing, modifier = Modifier.fillMaxWidth().searchableSetting(
+            }, enabled = !readOnly && !writing, modifier = Modifier.fillMaxWidth().searchableSetting(
                 SettingsSection.ANDROID_DEV, L.androiddev.tools.profileApply)) { Text(t.profileApply) }
             TextButton(onClick = back, enabled = !writing) { Text(L.common.cancel) }
         }

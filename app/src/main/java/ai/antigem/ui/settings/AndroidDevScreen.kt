@@ -508,7 +508,10 @@ private fun TestBuildRow(f: Framework, state: AndroidDevManager.State, busy: Boo
 private fun isInstallTask(key: String?): Boolean = key == "batch" || Component.entries.any { it.step == key }
 
 @Composable
-private fun InstallationProgress(state: AndroidDevManager.State, cardBg: Color, cardBorder: BorderStroke) {
+internal fun InstallationProgress(
+    state: AndroidDevManager.State, cardBg: Color, cardBorder: BorderStroke,
+    onStop: () -> Unit = AndroidDevManager::stop
+) {
     val t = L.androiddev.tools
     val current = state.batchIndex
     val count = state.batch.size
@@ -528,7 +531,7 @@ private fun InstallationProgress(state: AndroidDevManager.State, cardBg: Color, 
         }
         BatchProgress(state)
         Hint(L.settings.androidDev.keepAntigemOpenTheScreenStays)
-        OutlinedButton(onClick = AndroidDevManager::stop, colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.error),
+        OutlinedButton(onClick = onStop, colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.error),
             modifier = Modifier.searchableSetting(SettingsSection.ANDROID_DEV, L.common.stop, keywords = "android installation")) {
             Icon(Icons.Outlined.StopCircle, null, Modifier.size(18.dp))
             Spacer(Modifier.width(8.dp))

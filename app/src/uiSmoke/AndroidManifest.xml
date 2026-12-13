@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The opt-in UI test app has no shared UID, network/storage permissions, background services or app startup. -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools" tools:remove="android:sharedUserId">
+    <uses-permission tools:node="removeAll" />
+    <permission tools:node="removeAll" />
+    <application android:allowBackup="false" android:label="AntiGem UI Test"
+        android:theme="@android:style/Theme.Material.NoActionBar" tools:node="replace">
+        <activity android:name="ai.antigem.smoke.UiSmokeActivity" android:exported="true"
+            android:windowSoftInputMode="adjustResize">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
+    </application>
+</manifest>

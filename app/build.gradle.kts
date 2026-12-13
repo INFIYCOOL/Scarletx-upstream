@@ -606,6 +606,26 @@ val x11DevFiles = mapOf("x11DevApk" to "termux-x11-dev.apk", "x11DevDeb" to "ant
             source to name
         }
     }
+// Optional, isolated smoke-test activity. It never uses the Termux bootstrap or the app's shared UID.
+val uiSmoke = providers.gradleProperty("antigemUiSmoke").orNull == "true"
+if (uiSmoke) {
+    require(!isX86 && x11DevFiles.isEmpty()) { "Build the UI preview separately from the paired Dev app" }
+    android.sourceSets.getByName("debug").manifest.srcFile("src/uiSmoke/AndroidManifest.xml")
+}
+
+// Build a standalone Dev APK with an explicitly chosen pack. No fetch and no change of the active language.
+providers.gradleProperty("devGermanPack").orNull?.let { path ->
+    val pack = rootProject.file(path)
+    require(pack.isFile && pack.name == "de.json") { "Use -PdevGermanPack=/path/to/languages/de/de.json" }
+    val output = layout.buildDirectory.dir("generated/devGermanAssets")
+    val bundleDevGerman by tasks.registering(Sync::class) {
+        from(pack)
+        into(output.map { it.dir("i18n") })
+    }
+    android.sourceSets.getByName("debug").assets.srcDir(output.get().asFile)
+    tasks.matching { it.name == "preDebugBuild" }.configureEach { dependsOn(bundleDevGerman) }
+}
+
 if (x11DevFiles.isNotEmpty()) {
     require(providers.gradleProperty("x11DevApk").isPresent) { "x11DevDeb requires x11DevApk" }
     // The usual debug overlay explicitly removes sharedUserId. Only a paired Dev APK
@@ -1190,7 +1210,10 @@ androidComponents {
         // have the length of com.termux (10): the Termux packages are rewritten for it byte for byte.
         // TEMPORARY: x86_64 debug builds stay ai.antigem while the x86_64 rootfs is made on the emulator (its backup
         // must have ai.antigem paths). Remove `&& !isX86` once that rootfs is hosted.
-        if (variant.buildType == "debug" && !isX86) variant.applicationId.set("ai.antidev")
+        if (variant.buildType == "debug" && !isX86) {
+            variant.applicationId.set(if (uiSmoke) "ai.antidev.preview" else "ai.antidev")
+            if (uiSmoke) variant.sources.kotlin?.addStaticSourceDirectory("src/uiSmoke/kotlin")
+        }
 
         val amBuildType = if (variant.buildType == "release") "release" else "debug"
         val termuxAm = tasks.register<TermuxAmAssetTask>("termuxAm${variant.name.replaceFirstChar { it.uppercase() }}") {

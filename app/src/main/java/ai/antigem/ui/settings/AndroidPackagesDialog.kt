@@ -169,7 +169,8 @@ internal fun SetupConfirmation(
     onClose: () -> Unit,
     onBack: () -> Unit = onClose,
     plan: PackagePlan? = null,
-    inventory: ToolInventory? = null
+    inventory: ToolInventory? = null,
+    readOnly: Boolean = false
 ) {
     val t = L.androiddev.tools
     var accepted by remember(plan, target, steps) { mutableStateOf(false) }
@@ -208,7 +209,7 @@ internal fun SetupConfirmation(
                 Option(t.license, accepted, Modifier.searchableSetting(
                     SettingsSection.ANDROID_DEV, L.androiddev.tools.license)) { accepted = it }
             }
-            if (!eligible) ToolNote(t.changed, true)
+            if (!eligible && !readOnly) ToolNote(t.changed, true)
         }
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -216,7 +217,7 @@ internal fun SetupConfirmation(
             Button(onClick = {
                 AndroidDevManager.installReviewed(target, steps, plan, inventory, accepted)
                 onClose()
-            }, enabled = eligible && (licenses.isEmpty() || accepted), modifier = if (plan != null && plan.packages.isEmpty())
+            }, enabled = !readOnly && eligible && (licenses.isEmpty() || accepted), modifier = if (plan != null && plan.packages.isEmpty())
                 Modifier.weight(1f).searchableSetting(SettingsSection.ANDROID_DEV, L.androiddev.tools.confirmMigration)
             else Modifier.weight(1f).searchableSetting(SettingsSection.ANDROID_DEV, L.androiddev.tools.install)) {
                 Text(if (plan != null && plan.packages.isEmpty()) t.confirmMigration else t.install)
@@ -226,12 +227,15 @@ internal fun SetupConfirmation(
 }
 
 @Composable
-internal fun PackageDialog(parts: List<Component>, state: AndroidDevManager.State, projectFolder: String? = null, onClose: () -> Unit) {
+internal fun PackageDialog(
+    parts: List<Component>, state: AndroidDevManager.State, projectFolder: String? = null,
+    readOnly: ToolInventory? = null, onClose: () -> Unit
+) {
     val t = L.androiddev.tools
     val context = LocalContext.current
     val project by IdeDaemonManager.activeProject.collectAsState()
     val folder = projectFolder ?: project?.path
-    val target = AndroidToolInspector.target()
+    val target = readOnly?.target ?: AndroidToolInspector.target()
     val scope = rememberCoroutineScope()
     var tick by remember { mutableIntStateOf(0) }
     var env by remember(target, folder, tick) { mutableStateOf<ToolEnvironment?>(null) }
@@ -274,6 +278,12 @@ internal fun PackageDialog(parts: List<Component>, state: AndroidDevManager.Stat
     var container by remember(target) { mutableStateOf(true) }
     LaunchedEffect(target, folder, tick) {
         try {
+            if (readOnly != null) {
+                catalog = readOnly.catalog
+                model = readOnly.project
+                env = readOnly.environment
+                return@LaunchedEffect
+            }
             catalog = AndroidToolInspector.cachedCatalog(context)
             if (target == null) return@LaunchedEffect
             container = AndroidToolInspector.hasContainer(context)
@@ -317,7 +327,7 @@ internal fun PackageDialog(parts: List<Component>, state: AndroidDevManager.Stat
     val issue = plan?.let { setupIssue(parts, inventory, it) }
     if (reviewing && plan != null && issue == null) {
         val steps = remember(plan) { AndroidDevManager.installationSteps(parts, plan) }
-        SetupConfirmation(target, steps, state, onClose, { reviewing = false }, plan, inventory)
+        SetupConfirmation(target, steps, state, onClose, { reviewing = false }, plan, inventory, readOnly = readOnly != null)
         return
     }
     val picker = remember(inventory, requestedGroups, filter, query, preview, obsolete, unsupported) {
@@ -328,7 +338,7 @@ internal fun PackageDialog(parts: List<Component>, state: AndroidDevManager.Stat
     val overview = category == null && filter == PackageFilter.ALL && query.isBlank()
     val visible = remember(picker, category) { picker.rowsFor(category) }
     val missing = picker.missing
-    val canImport = state.bundledVersion != null && (state.packageApi != 2 ||
+    val canImport = readOnly == null && state.bundledVersion != null && (state.packageApi != 2 ||
         AndroidCatalog.compareVersions(state.bundledVersion, state.filesVersion.orEmpty()) > 0)
     val title = if (category != null) groupLabel(category) else t.manageTools
     fun selectCategory(next: ToolGroup?) {
@@ -376,7 +386,7 @@ internal fun PackageDialog(parts: List<Component>, state: AndroidDevManager.Stat
                             style = MaterialTheme.typography.labelLarge)
                     }
                     if (category != ToolGroup.JDK && catalog.timestamp > 0L) {
-                        IconButton(onClick = ::refreshCatalog, enabled = !refreshing,
+                        IconButton(onClick = ::refreshCatalog, enabled = readOnly == null && !refreshing,
                             modifier = Modifier.searchableSetting(SettingsSection.ANDROID_DEV, L.androiddev.tools.load,
                                 keywords = "Android SDK repository catalog sdkmanager")) {
                             Icon(Icons.Default.Refresh, t.load)
@@ -419,7 +429,7 @@ internal fun PackageDialog(parts: List<Component>, state: AndroidDevManager.Stat
                 if (offline) ToolNote(t.offline, true)
                 if (catalog.timestamp == 0L && category != ToolGroup.JDK) {
                     ToolNote(t.noCatalog)
-                    Button(onClick = ::refreshCatalog, enabled = !refreshing, modifier = Modifier.fillMaxWidth()
+                    Button(onClick = ::refreshCatalog, enabled = readOnly == null && !refreshing, modifier = Modifier.fillMaxWidth()
                         .searchableSetting(SettingsSection.ANDROID_DEV, L.androiddev.tools.load,
                             keywords = "Android SDK repository catalog sdkmanager")) { Text(t.load) }
                 }
