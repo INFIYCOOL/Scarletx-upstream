@@ -98,7 +98,7 @@ sealed class FileReadOutcome {
 
     /** Bigger than the limit ([size] is -1 when the bridge did not say). Nothing past the limit was downloaded. */
     data class TooLarge(val size: Long, val category: String) : FileReadOutcome()
-    data class Failed(val message: String) : FileReadOutcome()
+    data class Failed(val message: String, val missing: Boolean = false) : FileReadOutcome()
 }
 
 /** One folder of the IDE sidebar's tree (see [IdeApiClient.listTreeLevel]). */
@@ -439,7 +439,14 @@ object IdeApiClient {
                 val body = response.body
                 when {
                     response.code == 413 -> FileReadOutcome.TooLarge(declared ?: -1, category.orEmpty())
-                    !response.isSuccessful || body == null -> FileReadOutcome.Failed(errorText(response))
+                    !response.isSuccessful || body == null -> {
+                        val detail = errorText(response)
+                        // Pre-404 bridges return Go's os.Open error in a JSON error field.
+                        // A proxy 404, permission error or a disconnected bridge is never a missing file.
+                        val missing = (response.code == 404 && response.header("X-File-Missing") == "1") ||
+                            (response.code == 500 && detail == "open $path: no such file or directory")
+                        FileReadOutcome.Failed(detail, missing)
+                    }
                     (declared ?: body.contentLength()) > maxBytes ->
                         FileReadOutcome.TooLarge(declared ?: body.contentLength(), category.orEmpty())
                     else -> {
@@ -494,7 +501,8 @@ object IdeApiClient {
                 .build()
             client.newCall(request).execute().use { response ->
                 val bodyStr = response.body?.string().orEmpty()
-                Log.d(TAG, "[saveFileDetailed] Response code=${response.code}, body=$bodyStr")
+                // A conflict can include the entire file, including private profile values.
+                Log.d(TAG, "[saveFileDetailed] Response code=${response.code}")
                 if (response.code == 409) {
                     val json = try { JSONObject(bodyStr) } catch (_: Exception) { JSONObject() }
                     val diskHash = json.optString("diskHash")

@@ -2,12 +2,12 @@
 
 Stand 13.12.2026. **AntiGem hat bereits eine IDE.** Der sinnvollste Einstieg für die spätere Portierung ist der vorhandene Editor mit Projektbaum, Git und Run-Menü. Den größten Zusatznutzen versprechen die Projektanalyse, Sprachdienste, Debugger und Layoutwerkzeuge aus dem ersten Projekt.
 
-**Entwicklungsstand.** Die Analyse beschreibt die Ausgangsbasis. Die Umsetzung ist freigegeben. Die [Freigabe-Korrektur und ihre Tests](antigem-chroot-mounts.md) liegen im Quellcode vor, die laufende App bleibt unverändert. Wine folgt erst nach den aktuellen Arbeiten. Änderungen an AntiGem ausschließlich auf `standalone-dev`, bei offenen Entscheidungen vor der Umsetzung nachfragen. Die beiden Nachbar-Repositories dienen als Quellen.
+**Entwicklungsstand.** Die Analyse beschreibt die Ausgangsbasis. Die Umsetzung ist freigegeben. Die [Freigabe-Korrektur und ihre Tests](antigem-chroot-mounts.md) liegen im Quellcode vor, die laufende App bleibt unverändert. Wine folgt erst nach den aktuellen Arbeiten. Änderungen an AntiGem ausschließlich auf `standalone-dev`, bei offenen Entscheidungen vor der Umsetzung nachfragen. Das Plugin hat den eigenen Arbeitszweig `android-tools-dev`. Termux IDE Wine dient als Referenz.
 
 | Arbeitskopie | Untersuchte Basis | Rolle |
 | --- | --- | --- |
 | `antigem` | `standalone-dev` bei `464aa0b8`, Basis `standalone`, 2.0.9-beta.4 | Zielprojekt |
-| `../antigem_plugins` | `35ebc354` | Setup-Skripte, Befehle und Anleitungen für die Android-Entwicklung |
+| `../antigem_plugins` | `android-tools-dev` ab `35ebc354` | Setup-Skripte, Befehle und Anleitungen für die Android-Entwicklung |
 | `../termux-ide-wine` | `master-x11-submodule-tmp` bei `bb525314` | IDE, Wine, Desktop und Files als Referenz. Die lokalen Notizen stehen in `docs/antigem-portierung.md` dieses Nachbarprojekts. |
 
 ## Einstieg auf dem Telefon
@@ -52,12 +52,16 @@ X11 Desktop ─► X11DesktopManager ──► X-Server auf Android + Desktopsit
 | Debugger und Layouts | Befehle und Editoransichten. In den untersuchten IDE-Pfaden fehlt eine vergleichbare integrierte Bedienung. | Haltepunkte, Schrittsteuerung über JDI/GDB, XML-Designer und Ressourcen-Vorschau |
 | Grafische Linux-Projekte | X11-Desktop und Terminal | Vorlagen und dedizierte Start- und Stoppsteuerung je Projekt |
 
-### Konkrete Lücken im Chroot
+### Projektprofile in IDE und Run
 
-1. **Projektpfade.** [IdeFileLauncher](../app/src/main/java/ai/antigem/data/files/IdeFileLauncher.kt#L62) öffnet Texte über die Bridge. [IdeScreen](../app/src/main/java/ai/antigem/ui/ide/IdeScreen.kt#L156) liest Profile über `loadConfigurations`, öffnet sie [direkt als File](../app/src/main/java/ai/antigem/ui/ide/IdeScreen.kt#L1017) und ruft [addConfiguration](../app/src/main/java/ai/antigem/ui/ide/IdeScreen.kt#L1996) auf. Diese Funktionen verwenden Androids `java.io.File`. Auch der asynchrone Weg in [RunConfigManager](../app/src/main/java/ai/antigem/data/ide/RunConfigManager.kt#L118) nutzt die Bridge nur bei `currentRemoteMode`. Ein aktiver Chroot allein setzt diesen Wert nicht. Ein Ubuntu-Projekt unter `/home/ubuntu/projects` kann daher im Editor lesbar sein, obwohl seine Profile fehlen. Der IDE-Dialog zeigt nach dem Speicherversuch Erfolg an, ohne das Boolean-Ergebnis auszuwerten. Das ist ein Befund aus dem Code, noch kein durchgeklickter Gerätetest.
-2. **Profilformat.** Aktuell ist [`.antigem/run.json`](../app/src/main/java/ai/antigem/data/ide/RunConfigManager.kt#L32) maßgeblich. `.ide/launch.json` ist der Fallback, den ältere Benutzeranleitungen noch nennen. Globale Profile liegen getrennt in `.antigem/global-run.json` im lokalen AntiGem-Home. Bei einer Überarbeitung fehlende, unlesbare und fehlerhafte Dateien unterscheiden. Ein Bridge-Ausfall darf keine leere Ersatzkonfiguration erzeugen.
-3. **Ausführung.** [IDE](../app/src/main/java/ai/antigem/ui/ide/IdeScreen.kt#L178) und [Run-Seite](../app/src/main/java/ai/antigem/ui/run/RunScreen.kt#L176) nutzen beide [RunManager](../app/src/main/java/ai/antigem/data/run/RunManager.kt#L234). Die Run-Seite verarbeitet zusätzlich `env` und `args` und löst relative Arbeitsverzeichnisse gegen den Projektordner auf. Der IDE-Pfad reicht diese beiden Felder an der untersuchten Stelle nicht weiter. Bei der Vereinheitlichung Platzhalter für die aktive Datei erhalten.
-4. **SDK-Erkennung.** [RunTemplates](../app/src/main/java/ai/antigem/data/run/RunTemplates.kt#L40) prüft den Launcher `adev` im lokalen Termux-Bin-Verzeichnis. Das Skript liegt in diesem Ubuntu unter `/usr/local/bin/adev`. [AndroidDevManager](../app/src/main/java/ai/antigem/data/androiddev/AndroidDevManager.kt#L232) besitzt bereits eine separate Chroot-Erkennung. Die Werkzeugprüfung sollte zum aktiven Ziel passen.
+Auf der Ausgangsbasis las die IDE Profile nur über Android-Dateipfade, obwohl der Editor selbst Ubuntu-Dateien über die Bridge öffnen konnte. Die beiden Startwege behandelten Argumente und Umgebungsvariablen unterschiedlich. Auf `standalone-dev` gelten nun folgende Regeln.
+
+1. [RunConfigManager](../app/src/main/java/ai/antigem/data/ide/RunConfigManager.kt) nutzt im Chroot und auf einem PC die aktive Bridge. Lokale Dateien und `.antigem/global-run.json` im AntiGem-Home bleiben lokal. [RunTemplates](../app/src/main/java/ai/antigem/data/run/RunTemplates.kt) sucht `adev` im Chroot unter `/usr/local/bin`.
+2. [RunProfileStore](../app/src/main/java/ai/antigem/data/ide/RunProfiles.kt) verwendet `.antigem/run.json`. Nur bei bestätigtem Fehlen liest er `.ide/launch.json`. Beim Öffnen oder Speichern eines gültigen alten Profils entsteht eine Kopie am neuen Ort. Die alte Datei bleibt erhalten. Bei ungültigem JSON kann man die Originaldatei zur Reparatur öffnen. Bei einem Verbindungsfehler entsteht kein leeres Profil.
+3. Der Speichervorgang vergleicht Laufzeit, Quelle und Inhalt. Die neue Bridge erkennt fehlende Dateien und schützt eine Neuanlage mit exklusivem Öffnen. Fremde Felder bleiben bei Edits unter gleichem Profilnamen erhalten. Beide Dialoge melden fehlgeschlagene Schreibvorgänge.
+4. [RunCommand](../app/src/main/java/ai/antigem/data/ide/RunCommand.kt) löst Projekt, aktive Datei, `cwd`, `args` und `env` in beiden Ansichten auf. Dateiabhängige Profile brauchen die IDE. Der Terminaltitel enthält keine zusätzlichen `env`-Werte. Ein Projektbefehl selbst ist weiterhin ausführbarer Shell-Code. Nur vertrauenswürdige Befehle starten.
+
+[Profiltests](../app/src/test/java/ai/antigem/data/ide/RunProfilesTest.kt) prüfen Dateifehler, Wechsel der Laufzeit und Shell-Argumente mit Leerzeichen und Anführungszeichen. Die [Bridge-Tests](../agy_ide_bridge/pkg/handlers/ide_tree_read_test.go) prüfen HTTP-Fehler und Schreibkonflikte. Auf dem Telefon zusätzlich in beiden Ansichten öffnen, ändern, erneut öffnen und das Profil mit einem ungefährlichen Befehl ausführen.
 
 ### Was sich übernehmen lässt
 
@@ -129,7 +133,7 @@ Die folgenden drei Variablen lieferten in der untersuchten Codex-Shell und über
 | [jiaxinchen-max/termux-app-packages](https://github.com/jiaxinchen-max/termux-app-packages) | Relevant für eigenständig gehostete IDE- und Wine-Komponenten. `IdeToolingRuntime` prüft das URL-Präfix, Größe und SHA-256. Ein Fork allein stellt die referenzierten Release-Dateien nicht bereit. Quellen, Artefakte und Prüfsummen zusammen planen. |
 | [jiaxinchen-max/AndroidIDE](https://github.com/jiaxinchen-max/AndroidIDE) und Sora | Im ersten Projekt liegen bereits ausgewählte Quellen, Lizenzen und `upstream-lock.json` unter `third-party/`. Ein zusätzlicher Fork ist für den Vergleich der Schnittstellen entbehrlich. |
 
-## Empfohlene Reihenfolge bei späterer Freigabe
+## Reihenfolge der Entwicklung
 
 1. **Freigaben verlässlich machen.** Parser für Start und Backup zusammen testen. Den allgemeinen Schreibschutz von `/sdcard` erhalten und fehlende Einzel-Mounts kennzeichnen.
 2. **Laufzeit und Projektpfade vereinheitlichen.** Eine Testdatei und ein Run-Profil im Ubuntu-Projekt über Editor und Run-Seite öffnen, ändern, erneut öffnen und vergleichen. Offline- und Schreibfehler dürfen vorhandene Profile nicht überschreiben.
@@ -137,4 +141,4 @@ Die folgenden drei Variablen lieferten in der untersuchten Codex-Shell und über
 4. **IDE gezielt erweitern.** Zuerst Befehlsausgabe mit Fehlernavigation, dann Projektmodell, Vervollständigung und Diagnose. Debugger und Layoutdesigner getrennt planen.
 5. **Grafik und Wine erproben.** Vorhandene X11-Sitzung und Wiederverbindung prüfen. Weitere Desktops und eine isolierte Wine-Umgebung erst danach bewerten. Der Wechsel zwischen Editor, Chat und Anzeige darf laufende Agenten nicht beenden.
 
-Diese Reihenfolge ist ein Vorschlag. Vor Änderungen an App-Code, Paketquellen oder laufenden Umgebungen die gewünschte Etappe abstimmen. Laut Projektanweisung keinen Emulator ohne ausdrücklichen Auftrag starten.
+Die App und das Plugin werden nur in den Entwicklungszweigen geändert. Laufende Installationen bleiben unangetastet. Laut Projektanweisung keinen Emulator ohne ausdrücklichen Auftrag starten.

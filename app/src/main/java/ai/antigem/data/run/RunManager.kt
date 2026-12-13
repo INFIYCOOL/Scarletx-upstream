@@ -2,6 +2,8 @@ package ai.antigem.data.run
 
 import android.content.Context
 import android.util.Log
+import ai.antigem.data.ide.RunCommand
+import ai.antigem.data.ide.RunConfigManager
 import ai.antigem.data.local.LocalPtySession
 import ai.antigem.data.preferences.AuthPreferences
 import kotlinx.coroutines.CoroutineScope
@@ -35,7 +37,9 @@ data class RunEntry(
     /** "panel" or "ide": the IDE closes its own runs when its runner sheet closes. */
     val origin: String = "panel",
     /** Remote runs: the tmux session on the server the command runs in. */
-    val tmuxName: String? = null
+    val tmuxName: String? = null,
+    val target: String = RunConfigManager.target,
+    internal val profile: RunCommand? = null
 )
 
 /**
@@ -85,11 +89,15 @@ object RunManager {
 
     fun find(id: String): RunEntry? = _runs.value.find { it.id == id }
 
-    fun start(context: Context, name: String, command: String, folder: String, origin: String = "panel"): RunEntry {
+    fun start(context: Context, name: String, profile: RunCommand, origin: String = "panel") =
+        start(context, name, profile.command, profile.folder, origin, profile)
+
+    fun start(context: Context, name: String, command: String, folder: String, origin: String = "panel", profile: RunCommand? = null): RunEntry {
+        check(!AuthPreferences.currentRemoteMode || AuthPreferences.remoteShell)
         appContext = context.applicationContext
         val id = UUID.randomUUID().toString()
-        val (session, tmux) = createSession(context.applicationContext, id, name, command, folder)
-        val entry = RunEntry(id = id, name = name, command = command, folder = folder, session = session, origin = origin, tmuxName = tmux)
+        val (session, tmux) = createSession(context.applicationContext, id, name, command, folder, profile)
+        val entry = RunEntry(id = id, name = name, command = command, folder = folder, session = session, origin = origin, tmuxName = tmux, profile = profile)
         _runs.update { it + entry }
         watch(entry)
         return entry
@@ -98,10 +106,11 @@ object RunManager {
     /** Runs the same command again in the same tab (stops the old process first if it still runs). */
     fun restart(context: Context, id: String) {
         val old = find(id) ?: return
+        if (old.target != RunConfigManager.target || (AuthPreferences.currentRemoteMode && !AuthPreferences.remoteShell)) return
         watchers.remove(id)?.cancel()
         if (old.status == RunStatus.RUNNING) kill(old)
         stopRequested.remove(id)
-        val (session, tmux) = createSession(context.applicationContext, id, old.name, old.command, old.folder)
+        val (session, tmux) = createSession(context.applicationContext, id, old.name, old.command, old.folder, old.profile)
         val fresh = old.copy(
             session = session, tmuxName = tmux, status = RunStatus.RUNNING, exitCode = null,
             startedAt = System.currentTimeMillis(), finishedAt = null
@@ -231,8 +240,15 @@ object RunManager {
 
     private fun quote(s: String) = "'" + s.replace("'", "'\\''") + "'"
 
-    private fun createSession(context: Context, id: String, name: String, command: String, folder: String): Pair<LocalPtySession, String?> {
+    private fun createSession(context: Context, id: String, name: String, command: String, folder: String, profile: RunCommand?): Pair<LocalPtySession, String?> {
         val dir = folder.takeIf { it.isNotBlank() }
+        val quotedDir = when {
+            dir == null -> null
+            dir == "~" -> "\"\$HOME\""
+            dir.startsWith("~/") -> "\"\$HOME\"/" + quote(dir.drop(2))
+            else -> quote(dir)
+        }
+        val script = profile?.exports.orEmpty() + command
         val header = "printf '\\033[1;32m▶ %s\\033[0m\\n' ${quote(command)}"
         if (AuthPreferences.remoteShell) {
             val prefs = AuthPreferences(context)
@@ -243,9 +259,9 @@ object RunManager {
                 )
             }
             val tmux = "antigem-run-" + id.take(8)
-            val cd = if (dir != null) "cd ${quote(dir)} || exit 1; " else ""
+            val cd = if (quotedDir != null) "cd $quotedDir || exit 1; " else ""
             // Typed into the session's shell: the exit marker carries the code, then the shell (and the tmux session) ends
-            val typed = "$cd$header; $command\n__rc=\$?; printf '\\n[antigem-run exit %d]\\n' \$__rc; exit \$__rc"
+            val typed = "$cd$header; $script\n__rc=\$?; printf '\\n[antigem-run exit %d]\\n' \$__rc; exit \$__rc"
             Log.d(TAG, "remote run $name in $dir (tmux $tmux)")
             val session = LocalPtySession(
                 id = "run_$id",
@@ -262,15 +278,15 @@ object RunManager {
             )
             return session to tmux
         }
-        val cd = if (dir != null) "cd ${quote(dir)} || exit 1\n" else ""
+        val cd = if (quotedDir != null) "cd $quotedDir || exit 1\n" else ""
         Log.d(TAG, "run $name in $dir")
         val session = LocalPtySession(
             id = "run_$id",
             initialTitle = name,
             context = context,
             forceShell = "bash",
-            initialWorkingDir = dir,
-            initialCommand = "$cd$header\n$command",
+            initialWorkingDir = dir?.takeIf { it.startsWith("/") },
+            initialCommand = "$cd$header\n$script",
             execShellAfterCommand = false,
             showExitNotice = false
         )

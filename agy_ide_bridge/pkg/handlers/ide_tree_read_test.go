@@ -98,6 +98,44 @@ func readFile(t *testing.T, h *Handler, path, query string, header map[string]st
 	return rec
 }
 
+func TestFileReadDistinguishesMissingFromUnreadable(t *testing.T) {
+	h, dir := fsTestHandler(t)
+	rec := readFile(t, h, filepath.Join(dir, ".antigem", "run.json"), "", nil)
+	if rec.Code != http.StatusNotFound || rec.Header().Get("X-File-Missing") != "1" {
+		t.Fatalf("missing file: %d, headers %v", rec.Code, rec.Header())
+	}
+	rec = readFile(t, h, dir, "", nil)
+	if rec.Code != http.StatusBadRequest || rec.Header().Get("X-File-Missing") != "" {
+		t.Fatalf("folder marked missing: %d, headers %v", rec.Code, rec.Header())
+	}
+}
+
+func TestProfileCreateDoesNotOverwriteAnExistingFile(t *testing.T) {
+	h, dir := fsTestHandler(t)
+	path := filepath.Join(dir, ".antigem", "run.json")
+	save := func(text, expected string) int {
+		payload, err := json.Marshal(models.FileSaveReq{Path: path, Content: text, ExpectedHash: expected})
+		if err != nil {
+			t.Fatal(err)
+		}
+		rec := httptest.NewRecorder()
+		h.FileSaveHandler(rec, httptest.NewRequest(http.MethodPost, "/api/file/save", strings.NewReader(string(payload))))
+		return rec.Code
+	}
+	if save("old", "NEW") != http.StatusOK || save("new", "NEW") != http.StatusConflict {
+		t.Fatal("expected exclusive profile creation")
+	}
+	if text, err := os.ReadFile(path); err != nil || string(text) != "old" {
+		t.Fatalf("profile changed: %q, %v", text, err)
+	}
+	if err := os.Remove(path); err != nil {
+		t.Fatal(err)
+	}
+	if save("new", "previous") != http.StatusConflict {
+		t.Fatal("deleted profile was recreated")
+	}
+}
+
 func TestFileReadStreamsAndRefusesAboveMax(t *testing.T) {
 	h, dir := fsTestHandler(t)
 	text := filepath.Join(dir, "notes.txt")

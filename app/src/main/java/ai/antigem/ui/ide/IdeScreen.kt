@@ -41,6 +41,9 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import ai.antigem.data.ide.RunCommand
+import ai.antigem.data.ide.RunProfiles
+import ai.antigem.data.ide.ProfileError
 import ai.antigem.data.daemon.DaemonStatus
 import ai.antigem.data.daemon.FileNode
 import ai.antigem.data.daemon.GitApiClient
@@ -138,9 +141,13 @@ fun IdeScreen(
     val talkBackOn = rememberTalkBackOn()
 
     var showRunMenu by remember { mutableStateOf(false) }
-    var showAddProfileDialog by remember { mutableStateOf(false) }
-    var selectedProfileName by remember { mutableStateOf<String?>(null) }
-    var runConfigurations by remember { mutableStateOf<List<RunConfiguration>>(emptyList()) }
+    val profileTarget = RunConfigManager.target
+    var showAddProfileDialog by remember(activeProject?.path, profileTarget) { mutableStateOf(false) }
+    var selectedProfileName by remember(activeProject?.path, profileTarget) { mutableStateOf<String?>(null) }
+    var profiles by remember(activeProject?.path, profileTarget) { mutableStateOf<RunProfiles?>(null) }
+    var refreshProfiles by remember { mutableIntStateOf(0) }
+    var savingProfile by remember { mutableStateOf(false) }
+    val runConfigurations = profiles?.commands.orEmpty()
     // The IDE's run goes through RunManager (so the Run panel shows it too); closing the runner here still stops it
     var ideRunId by remember { mutableStateOf<String?>(null) }
     val allRuns by ai.antigem.data.run.RunManager.runs.collectAsState()
@@ -151,45 +158,39 @@ fun IdeScreen(
     }
     var runnerHeightFraction by remember { mutableFloatStateOf(0.5f) }
     var isRunnerMaximized by remember { mutableStateOf(true) }
-    var lastExecutedProfile by remember { mutableStateOf<RunConfiguration?>(null) }
+    var lastExecutedProfile by remember(activeProject?.path, profileTarget) { mutableStateOf<RunConfiguration?>(null) }
 
-    fun refreshRunConfigurations() {
-        val projPath = activeProject?.path
-        if (!projPath.isNullOrBlank()) {
-            runConfigurations = RunConfigManager.loadConfigurations(projPath)
-        } else {
-            runConfigurations = emptyList()
+    LaunchedEffect(activeProject?.path, profileTarget, openTabs.size, refreshProfiles, isVisible) {
+        val path = activeProject?.path
+        if (!path.isNullOrBlank() && isVisible) {
+            profiles = RunConfigManager.loadProject(path)
         }
-    }
-
-    LaunchedEffect(activeProject?.path, openTabs.size) {
-        refreshRunConfigurations()
     }
 
     // Ready-made commands for the project's kind (Flutter, React Native, Gradle, npm…), as in the Run panel's Suggested
     var suggestedRuns by remember { mutableStateOf<List<Pair<String, ai.antigem.data.run.RunTemplate>>>(emptyList()) }
-    LaunchedEffect(activeProject?.path) {
+    LaunchedEffect(activeProject?.path, profileTarget) {
         val path = activeProject?.path
+        suggestedRuns = emptyList()
         suggestedRuns = if (path.isNullOrBlank()) emptyList() else
             ai.antigem.data.run.RunTemplates.detect(context, path).flatMap { g -> g.templates.map { g.kind to it } }
     }
 
     fun executeRun(profile: RunConfiguration) {
-        lastExecutedProfile = profile
-        val projectPath = activeProject?.path ?: ""
-        val rawCmd = profile.command ?: ""
-        val resolvedCmd = if (rawCmd.isNotBlank()) {
-            RunConfigManager.resolveVariables(rawCmd, activeTabPath, projectPath)
-        } else {
-            val fallback = activeTabPath?.let { RunConfigManager.getDefaultRunnerForFile(it, projectPath) }
-            RunConfigManager.resolveVariables(fallback?.command ?: "bash", activeTabPath, projectPath)
+        if (ai.antigem.data.preferences.AuthPreferences.currentRemoteMode &&
+            !ai.antigem.data.preferences.AuthPreferences.remoteShell) {
+            Toast.makeText(context, L.run.screen.thisPcDoesntLetThePhone, Toast.LENGTH_LONG).show()
+            return
         }
-        val resolvedCwd = RunConfigManager.resolveWorkingDir(profile.cwd, activeTabPath, projectPath)
-
+        val projectPath = activeProject?.path.orEmpty()
+        val resolved = RunCommand.resolve(profile, projectPath, activeTabPath)
+        if (resolved == null || profileTarget != RunConfigManager.target) {
+            Toast.makeText(context, L.run.screen.checkRunProfile, Toast.LENGTH_LONG).show()
+            return
+        }
+        lastExecutedProfile = profile
         closeIdeRun()
-        ideRunId = ai.antigem.data.run.RunManager.start(
-            context, profile.name, resolvedCmd, resolvedCwd.orEmpty(), origin = "ide"
-        ).id
+        ideRunId = ai.antigem.data.run.RunManager.start(context, profile.name, resolved, origin = "ide").id
     }
 
     val findFocusRequester = remember { FocusRequester() }
@@ -780,7 +781,7 @@ fun IdeScreen(
 
                                 IconButton(
                                     onClick = {
-                                        refreshRunConfigurations()
+                                        refreshProfiles++
                                         showRunMenu = true
                                     },
                                     modifier = Modifier
@@ -871,6 +872,13 @@ fun IdeScreen(
                                     modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp)
                                 )
 
+                                profiles?.error?.let { error ->
+                                    Text(
+                                        if (error == ProfileError.INVALID) L.run.screen.invalidProfiles else L.run.screen.unavailableProfiles,
+                                        fontSize = 12.sp, color = MaterialTheme.colorScheme.error,
+                                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp)
+                                    )
+                                }
                                 if (runConfigurations.isNotEmpty()) {
                                     runConfigurations.forEach { profile ->
                                         val isSelected = selectedProfileName == profile.name
@@ -968,7 +976,7 @@ fun IdeScreen(
                                             onClick = {
                                                 showRunMenu = false
                                                 // a sub-folder of the project (React Native's android/) is relative to the project
-                                                executeRun(template.toConfig().copy(cwd = template.cwd?.let { "\${workspaceFolder}/$it" } ?: "\${workspaceFolder}"))
+                                                executeRun(template.toConfig())
                                             }
                                         )
                                     }
@@ -1014,9 +1022,17 @@ fun IdeScreen(
                                         if (projectPath.isBlank()) {
                                             Toast.makeText(context, L.ide.screen.openAProjectFolderFirst, Toast.LENGTH_SHORT).show()
                                         } else {
-                                            val file = RunConfigManager.getOrCreateLaunchJson(projectPath, activeTabPath)
-                                            val content = try { file.readText() } catch (_: Exception) { "{}" }
-                                            IdeDaemonManager.openOrSelectTab(file.absolutePath, "run.json", content)
+                                            coroutineScope.launch {
+                                                val file = RunConfigManager.openProfileFile(projectPath, activeTabPath)
+                                                if (projectPath != activeProject?.path || profileTarget != RunConfigManager.target) return@launch
+                                                if (file == null) {
+                                                    Toast.makeText(context, L.run.screen.unavailableProfiles, Toast.LENGTH_LONG).show()
+                                                } else {
+                                                    IdeDaemonManager.openOrSelectTab(file.first, file.first.substringAfterLast('/'),
+                                                        file.second, ai.antigem.data.daemon.computeSha256(file.second))
+                                                    refreshProfiles++
+                                                }
+                                            }
                                         }
                                     }
                                 )
@@ -1987,16 +2003,36 @@ fun IdeScreen(
             // Add Run Configuration Dialog
             if (showAddProfileDialog) {
                 val projPath = activeProject?.path ?: ""
+                // A background reload must not make a stale edit look current.
+                val snapshot = remember(profiles != null) { profiles }
                 AddRunProfileDialog(
                     projectPath = projPath,
                     activeFilePath = activeTabPath,
-                    onDismiss = { showAddProfileDialog = false },
+                    onDismiss = { if (!savingProfile) { showAddProfileDialog = false; refreshProfiles++ } },
+                    saving = savingProfile,
                     onSaveProfile = { newProfile ->
-                        showAddProfileDialog = false
-                        RunConfigManager.addConfiguration(projPath, newProfile)
-                        refreshRunConfigurations()
-                        selectedProfileName = newProfile.name
-                        Toast.makeText(context, L.ide.screen.addedRunConfigurationName(newProfile.name), Toast.LENGTH_SHORT).show()
+                        if (!savingProfile) {
+                            savingProfile = true
+                            coroutineScope.launch {
+                                try {
+                                    val updated = snapshot?.commands.orEmpty().filterNot {
+                                        it.name.equals(newProfile.name, ignoreCase = true)
+                                    } + newProfile
+                                    val ok = RunConfigManager.save(snapshot, updated)
+                                    if (activeProject?.path != projPath || profileTarget != RunConfigManager.target) return@launch
+                                    refreshProfiles++
+                                    if (ok) {
+                                        showAddProfileDialog = false
+                                        selectedProfileName = newProfile.name
+                                        Toast.makeText(context, L.ide.screen.addedRunConfigurationName(newProfile.name), Toast.LENGTH_SHORT).show()
+                                    } else {
+                                        Toast.makeText(context, L.run.screen.profileSaveFailed, Toast.LENGTH_LONG).show()
+                                    }
+                                } finally {
+                                    savingProfile = false
+                                }
+                            }
+                        }
                     }
                 )
             }
@@ -2074,6 +2110,7 @@ private fun AddRunProfileDialog(
     projectPath: String,
     activeFilePath: String?,
     onDismiss: () -> Unit,
+    saving: Boolean,
     onSaveProfile: (RunConfiguration) -> Unit
 ) {
     val defaultRunner = activeFilePath?.let { RunConfigManager.getDefaultRunnerForFile(it, projectPath) }
@@ -2186,6 +2223,7 @@ private fun AddRunProfileDialog(
         },
         confirmButton = {
             Button(
+                enabled = !saving && commandInput.isNotBlank(),
                 onClick = {
                     val config = RunConfiguration(
                         name = profileName.trim().ifEmpty { L.ide.screen.runProfile },

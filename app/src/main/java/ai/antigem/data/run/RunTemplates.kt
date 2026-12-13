@@ -37,8 +37,13 @@ object RunTemplates {
 
     suspend fun detect(context: Context, folder: String): List<RunTemplateGroup> {
         if (folder.isBlank()) return emptyList()
-        val remote = AuthPreferences.remoteShell
-        val adevReady = remote || File(LocalEnvironmentManager.getBinDir(context), "adev").exists()
+        val remote = AuthPreferences.currentRemoteMode
+        val adevReady = when {
+            remote -> true
+            ai.antigem.data.local.chroot.ChrootManager.isActiveNow() ->
+                RunConfigManager.readText("/usr/local/bin/adev") != null
+            else -> File(LocalEnvironmentManager.getBinDir(context), "adev").canExecute()
+        }
         val adev = if (remote) "" else "adev "
         suspend fun read(rel: String) = RunConfigManager.readText("$folder/$rel")
 
