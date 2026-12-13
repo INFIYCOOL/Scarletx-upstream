@@ -20,10 +20,12 @@ import (
 // network error text in the response.
 type Site struct {
 	defaultBranch string
+	defaultTip    string
 	URL           string `json:"url,omitempty"`
 	State         string `json:"state"`
 	Active        string `json:"active,omitempty"`
 	Base          string `json:"base,omitempty"`
+	BaseUnknown   bool   `json:"baseUnknown,omitempty"`
 	Key           string `json:"key,omitempty"`
 	Recognized    bool   `json:"recognized,omitempty"`
 	ViaAgent      bool   `json:"viaAgent,omitempty"`
@@ -63,7 +65,9 @@ func value(dir string, args ...string) string {
 
 func extraURL(dir, key, remote string) string {
 	if raw := value(dir, "config", "--local", "--get", "antigem."+key+"Url"); raw != "" {
-		return raw
+		// --get-url expands insteadOf locally, just like remote get-url.
+		// Show and bind the actual endpoint before asking to read it.
+		return value(dir, "ls-remote", "--get-url", "--", raw)
 	}
 	return value(dir, "remote", "get-url", "--", remote)
 }
@@ -162,17 +166,23 @@ func getOverview(ctx context.Context, dir, review string, read siteReader) (*Ove
 		if after.Review != r.Review {
 			return nil, ErrOverviewChanged
 		}
-		if r.BaseBranch == "" {
-			// A local clone may have no origin/HEAD yet. Do not infer the
-			// default branch from the active development branch.
-			r.BaseBranch = r.Fork.defaultBranch
-			if r.BaseBranch != "" {
-				r.Local.Base = value(dir, "show-ref", "--verify", "--hash", "refs/heads/"+r.BaseBranch)
-				if r.Original.defaultBranch != r.BaseBranch {
-					r.Original.Base = ""
+		if current := r.Fork.defaultBranch; current != "" && current != r.BaseBranch {
+			// origin/HEAD can be absent or stale. We requested the old branch
+			// and HEAD. A different HEAD at a peer says nothing about whether
+			// it has the new branch, so don't claim that branch is missing.
+			r.BaseBranch = current
+			r.Local.Base = value(dir, "show-ref", "--verify", "--hash", "refs/heads/"+current)
+			for _, site := range []*Site{&r.Fork, &r.Original, &r.Mirror} {
+				if site.State != "live" {
+					continue
 				}
-				if r.Mirror.defaultBranch != r.BaseBranch {
-					r.Mirror.Base = ""
+				switch {
+				case site.defaultBranch == current:
+					site.Base = site.defaultTip
+				case r.Push.TargetBranch == current && site != &r.Original:
+					site.Base = site.Active
+				default:
+					site.Base, site.BaseUnknown = "", true
 				}
 			}
 		}
@@ -228,6 +238,10 @@ func compareRefs(dir, local, source string) Distance {
 }
 
 func readSite(ctx context.Context, dir, raw, branch, base string, info *models.GitPushInfo) Site {
+	// Refuse a second URL rewrite, including one introduced after review.
+	if value(dir, "ls-remote", "--get-url", "--", raw) != raw {
+		return Site{State: "unsupported"}
+	}
 	_, ssh := pushLabel(raw)
 	if ssh && info.CustomSSH {
 		return Site{State: "custom"}
@@ -270,7 +284,6 @@ func readSite(ctx context.Context, dir, raw, branch, base string, info *models.G
 		}
 		return r
 	}
-	var tip string
 	for _, line := range strings.Split(string(out), "\n") {
 		h, ref, ok := strings.Cut(line, "\t")
 		if !ok {
@@ -283,7 +296,7 @@ func readSite(ctx context.Context, dir, raw, branch, base string, info *models.G
 			continue
 		}
 		if ref == "HEAD" {
-			tip = h
+			r.defaultTip = h
 		}
 		if ref == "refs/heads/"+branch {
 			r.Active = h
@@ -291,9 +304,6 @@ func readSite(ctx context.Context, dir, raw, branch, base string, info *models.G
 		if ref == "refs/heads/"+base {
 			r.Base = h
 		}
-	}
-	if base == "" && r.defaultBranch != "" {
-		r.Base = tip
 	}
 	return r
 }

@@ -107,6 +107,48 @@ func TestOverviewSeparatesForkFromSourceAndMirror(t *testing.T) {
 	}
 }
 
+func TestOverviewUsesLiveDefaultWithoutConfusingPeerBranches(t *testing.T) {
+	dir, git := overviewFixture(t)
+	main, tip := git("rev-parse", "main"), git("rev-parse", "HEAD")
+	git("branch", "trunk")
+	read := func(_ context.Context, _, url, _, _ string, _ *models.GitPushInfo) Site {
+		if strings.Contains(url, "mirror-lan") {
+			return Site{State: "live", defaultBranch: "main", defaultTip: main, Base: main}
+		}
+		return Site{State: "live", defaultBranch: "trunk", defaultTip: tip, Base: main}
+	}
+	for _, cached := range []string{"main", ""} {
+		if cached == "" {
+			git("symbolic-ref", "--delete", "refs/remotes/origin/HEAD")
+		}
+		plan, _ := overviewPlan(dir)
+		if plan.BaseBranch != cached {
+			t.Fatal("wrong offline default", plan.BaseBranch)
+		}
+		r, err := getOverview(context.Background(), dir, plan.Review, read)
+		if err != nil || r.BaseBranch != "trunk" || r.Local.Base != tip || r.Fork.Base != tip || r.Original.Base != tip {
+			t.Fatal("stale default", r, err)
+		}
+		if !r.Mirror.BaseUnknown || r.Mirror.Base != "" || r.Compare["mirrorBase"].State != "unknown" {
+			t.Fatal("peer default treated as the requested branch")
+		}
+	}
+}
+
+func TestOverviewReviewsTheResolvedComparisonURL(t *testing.T) {
+	dir, git := overviewFixture(t)
+	git("config", "antigem.originalUrl", "https://up.test/project")
+	plan, _ := overviewPlan(dir)
+	git("config", "url.git@new.test:org/.insteadOf", "https://up.test/")
+	r, _ := overviewPlan(dir)
+	if r.Original.URL != "ssh://new.test/org/project" || plan.Review == r.Review {
+		t.Fatal("changed endpoint not reflected in review")
+	}
+	if _, err := GetOverview(context.Background(), dir, plan.Review); !errors.Is(err, ErrOverviewChanged) {
+		t.Fatal("accepted review from before URL rewrite")
+	}
+}
+
 func TestOverviewHandlesAmbiguousAndUnknownRefs(t *testing.T) {
 	dir, git := overviewFixture(t)
 	old := pushInfo(dir)
@@ -186,5 +228,85 @@ func TestSSHKeyRecognitionDoesNotImplyAuthentication(t *testing.T) {
 	sshDetails(&s, "debug1: Offering public key: /private/path/key ED25519 SHA256:def agent")
 	if s.Key != "" || s.Recognized || !s.ViaAgent {
 		t.Fatal(s)
+	}
+}
+
+// Exercise real Git transports against an isolated bare repository. The SSH
+// stub takes no keys, rejects an unexpected socket, and never opens a network.
+func TestProjectAgentUsedOnlyForApprovedOperations(t *testing.T) {
+	if filepath.Separator != '/' {
+		t.Skip("requires a Unix socket and shell")
+	}
+	dir, git := overviewFixture(t)
+	home := os.Getenv("HOME")
+	for _, key := range []string{"GIT_SSH", "GIT_SSH_COMMAND", "GIT_SSH_VARIANT"} {
+		// The fixture uses t.Setenv, so cleanup still restores the original values.
+		if err := os.Unsetenv(key); err != nil {
+			t.Fatal(err)
+		}
+	}
+	git("config", "--unset", "antigem.originalUrl")
+	git("config", "--unset", "antigem.mirrorUrl")
+	git("config", "ssh.variant", "ssh")
+	dest := filepath.Join(home, "remote.git")
+	git("init", "--bare", "-b", "main", dest)
+	git("push", dest, "main", "work-dev")
+	old := git("rev-parse", "HEAD")
+	git("commit", "--allow-empty", "-m", "next")
+	tip := git("rev-parse", "HEAD")
+	sock := filepath.Join(home, "chosen.sock")
+	ln, err := net.Listen("unix", sock)
+	if err != nil {
+		t.Skip(err)
+	}
+	defer ln.Close()
+	bin := filepath.Join(home, ".local", "bin")
+	if err := os.MkdirAll(bin, 0700); err != nil {
+		t.Fatal(err)
+	}
+	const ssh = `#!/bin/sh
+if [ "$SSH_AUTH_SOCK" != "$HOME/chosen.sock" ]; then
+    echo "Permission denied (publickey)." >&2
+    exit 1
+fi
+echo "debug1: Server accepts key: $HOME/.ssh/test ED25519 SHA256:abc explicit agent" >&2
+case "$*" in
+    *git-upload-pack*) exec git upload-pack "$HOME/remote.git" ;;
+    *git-receive-pack*) exec git receive-pack "$HOME/remote.git" ;;
+    *) exit 2 ;;
+esac
+`
+	if err := os.WriteFile(filepath.Join(bin, "ssh"), []byte(ssh), 0700); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", bin+":"+os.Getenv("PATH"))
+	t.Setenv("GIT_ALLOW_PROTOCOL", "ssh")
+	before := pushInfo(dir)
+	if err := os.Symlink(sock, filepath.Join(home, ".ssh", before.AgentLink)); err != nil {
+		t.Fatal(err)
+	}
+	ctx := context.Background()
+	offline, err := GetOverview(ctx, dir, "")
+	if err != nil || !offline.Push.LinkActive {
+		t.Fatal(offline, err)
+	}
+	live, err := GetOverview(ctx, dir, offline.Review)
+	if err != nil || live.Fork.Active != old || live.Fork.State != "live" || !live.Fork.ViaAgent || !live.Fork.Recognized {
+		t.Fatal(live, err)
+	}
+	if _, err = PushReviewed(dir, ""); err == nil || !strings.Contains(err.Error(), "publickey") {
+		t.Fatal("unreviewed push received the agent", err)
+	}
+	if git("--git-dir="+dest, "rev-parse", "work-dev") != old {
+		t.Fatal("unexpected write")
+	}
+	if _, err = PushReviewed(dir, live.Push.Review); err != nil {
+		t.Fatal(err)
+	}
+	if git("--git-dir="+dest, "rev-parse", "work-dev") != tip {
+		t.Fatal("approved push missing")
+	}
+	if os.Getenv("SSH_AUTH_SOCK") != "" {
+		t.Fatal("agent leaked to bridge environment")
 	}
 }
