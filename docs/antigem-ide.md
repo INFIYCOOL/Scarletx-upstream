@@ -4,6 +4,26 @@
 
 Für diese Schritte den **Entwicklungsbuild mit der zugehörigen Bridge** verwenden. Die installierte Beta enthält die neuen Menüpunkte noch nicht. Im Projektwähler einen eigenen Testordner wählen. Das Symbol **`<>`** öffnet die IDE. Im Explorer eine Textdatei antippen. Der Play-Button im Hauptmenü öffnet die eigenständige Run-Seite. Der Play-Button in der IDE verwendet die aktive Datei oder das gewählte Profil.
 
+## Projekt öffnen und durchsuchen
+
+Auf der Startseite und in der horizontal verschiebbaren Leiste liegen Dateien, Git, Suche, [Schnellbefehle](antigem-befehle-und-ssh.md), Run, Ausgabe, Probleme und der Wechsel zur Build-Umgebung. Die verfügbaren Aktionen hängen von Projekt und Ziel ab. Bei einem lokalen Projekt öffnet das Terminalsymbol die Projektkonsole. Beim Ausblenden läuft die Sitzung weiter. Entsprechend bleibt auch der Speicher eines dort gestarteten Programms belegt.
+
+Unter **Im Projekt suchen** zwischen **Dateinamen** und **Text** wählen. Ein guter Test ist eine gespeicherte Textdatei mit einem Begriff, den du im Editor anschließend durch einen anderen ersetzt. Den Tab offen lassen und nach dem neuen Text suchen. Der ungespeicherte Stand hat Vorrang. Ein Treffer führt zur Datei, bei der Textsuche auch zur Fundstelle. Für geschlossene Dateien braucht die Bridge den Endpunkt `/api/ide/find`. Fehlt er, beschränkt sich die Suche auf offene Tabs. Für große Projekte sind Dauer, Dateigröße und Anzahl der Treffer begrenzt.
+
+## Git-Push prüfen
+
+Vor dem Push das angezeigte Ziel, den Branch und die Angaben zum SSH-Agenten lesen. Die IDE lässt das Git der Bridge arbeiten. Der aktive SSH-Zugang einer anderen Terminalsitzung kann davon abweichen. Bei „Permission denied“ im Projektterminal mit dem funktionierenden Terminal vergleichen.
+
+```bash
+id -un
+printf 'HOME=%s\n' "$HOME"
+git branch --show-current
+git remote get-url --push origin
+test -S "$SSH_AUTH_SOCK" && printf '%s\n' 'SSH-Agent-Socket vorhanden'
+```
+
+Die Remote-Adresse kann bei HTTPS Zugangsdaten enthalten. Nur lokal ansehen. Ein vorhandener Socket sagt noch nichts über den passenden Schlüssel oder die Schreibberechtigung auf GitHub aus. Ein privates Repository, ein falscher Eigentümer und ein abweichender Benutzer sind getrennt zu prüfen. Beim X11-Fork ist das erwartete Ziel `git@github.com:kriz84/termux-x11.git`.
+
 ## Dateien und Symbole finden
 
 1. Im Projekt eine Datei `Demo.kt` mit folgendem Inhalt anlegen und speichern.

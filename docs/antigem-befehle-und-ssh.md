@@ -1,28 +1,26 @@
-# Befehlsvorlagen und SSH-Schlüssel in AntiGem
+# Schnellbefehle und SSH in AntiGem Dev
 
-[Zurück zur Integrationsübersicht](antigem-integration.md) · Entwurf vom 13.12.2026
+Stand 13.12.2026 · [IDE](antigem-ide.md) · [Build-Umgebung](antigem-build-tools.md)
 
-**Stand** – Zwei Wünsche für eine spätere Etappe nach den laufenden IDE- und Werkzeugtests. Diese Notiz beschreibt die Bedienung und Integrationspunkte. Sie enthält weder Zugangsdaten noch eine Kopie der lokalen DaRemote-Bilder. Für die Beispiele werden erfundene Werte verwendet.
+## 1. Schnellbefehle verwenden
 
-## 1. Befehle mit wiederverwendbaren Variablen
+Im vollständigen Terminal das Seitenmenü mit den Sitzungen öffnen und **Schnellbefehle** wählen. Optional lässt sich die Zusatztaste `COMMANDS` einrichten. Dieselbe Sammlung ist über **Run** und über den Blitz in der IDE erreichbar. In der eingebetteten Projektkonsole der IDE dafür den Blitz der IDE benutzen.
 
-**Einstieg über Run → Global oder Projekt.** Die Liste, das Plus, mehrzeilige Befehle, Duplizieren und der Geltungsbereich haben bereits ein Gegenstück in [RunScreen](../app/src/main/java/ai/antigem/ui/run/RunScreen.kt). Die lokalen Vorlagen `Liste_befehle.jpg`, `Variable_erstellen.jpg` und `Vorlage_command_mit_variable.jpg` zeigen vor allem, was der Editor zusätzlich braucht.
+- Die Sammlung beginnt mit 15 bearbeitbaren Befehlen. Darunter sind `git status -sb`, `git diff --staged`, `git switch`, `git commit` und `git push`. Häufige Befehle oben anheften. Ein Beispiel lässt sich duplizieren oder einzeln zurücksetzen. **Fehlende Beispiele wiederherstellen** ergänzt gelöschte Beispiele und erhält Änderungen an den übrigen.
+- **Global** gilt für alle Projekte. **Dieser Ordner** gilt für die Kombination aus Ziel und Projektpfad. Eine Ordner-Variable hat Vorrang vor der gleichnamigen globalen Variable. Im Terminal bestimmt das aktive IDE-Projekt die Sammlung. Ein `cd` im Terminal ändert den Arbeitsordner der Shell unabhängig davon.
+- Das Terminal fügt mit **Einfügen** nur eine Zeile ein. Erst die Eingabetaste sendet sie an die Shell. Vor dem Einfügen prüfen, ob eine leere Eingabezeile bereitsteht. In Run und der IDE startet **Ausführen** nach Prüfung des Ziels den Befehl. Dort funktionieren auch mehrzeilige Vorlagen.
 
-1. In der Befehlsliste **Variablen** öffnen. Über **+** einen Namen, eine Beschreibung, den Wert und den Geltungsbereich erfassen. Beispiel für den Namen ist `MAIL`. In der Liste steht `$MAIL` mit der Beschreibung „Adresse für Testausgaben“. Die erste Fassung sollte sich auf gewöhnliche Textwerte beschränken.
-2. Unter **Neuer Befehl** oder **Bearbeiten** im Textfeld den Cursor setzen. **Variablen** öffnet die Auswahl und fügt dort den markierten Platzhalter ein. Ein Chip oberhalb des Befehls führt zurück zu seiner Definition. Der Befehl bleibt mehrzeilig bearbeitbar.
-3. Eine ungefährliche Probe könnte `printf '%s\n' @[$MAIL]` sein. Mit dem Beispielwert `test@example.invalid` soll genau diese Adresse als einzelnes Argument ankommen. Die Kombination aus Paketaktualisierung und Mailadresse im Bild diente nur zum Zeigen der Oberfläche.
-4. Vor dem Ausführen Ziel, Arbeitsverzeichnis, Vorlagentext und verwendete Variablennamen prüfen. Bei einem fehlenden Wert zur Variablenverwaltung führen. Abbrechen startet nichts. Beim Löschen anzeigen, welche Vorlagen noch darauf verweisen.
-5. Die IDE kann dieselben Projektbefehle starten. Ein Schnellzugriff im Terminal wäre später sinnvoll. Dort **Einfügen** und **Ausführen** getrennt anbieten.
+### Eine Variable ausprobieren
 
-### Umsetzungspunkte für später
+1. **Schnellbefehle → Variablen → Neue Variable** öffnen. Als Namen `MAIL` und als Beschreibung etwa „Testadresse“ wählen. Den Wert `test@example.invalid` eintragen oder für eine Rückfrage bei jeder Verwendung leer lassen.
+2. Unter **Befehle → Neuer Befehl** den Cursor nach dem Leerzeichen hinter `printf '%s\n'` setzen. Über die Variablenauswahl `MAIL` einfügen. Die fertige Zeile lautet `printf '%s\n' @[$MAIL]`.
+3. Speichern und den Befehl zur Prüfung öffnen. Bei Bedarf den Wert für diesen Lauf eingeben. Im Terminal **Einfügen** wählen, die Zeile prüfen und erst dann Enter drücken. Als Ausgabe erscheint die Testadresse.
 
-- [RunProfiles](../app/src/main/java/ai/antigem/data/ide/RunProfiles.kt) und [RunConfigManager](../app/src/main/java/ai/antigem/data/ide/RunConfigManager.kt) kennen Projektprofile, globale Befehle und ältere Profile. Die Vorlage kann die Referenz speichern. Persönliche Werte sollen beim Teilen des Projekts auf dem eigenen Gerät bleiben. Ein globaler Eintrag in der Liste bedeutet keine automatische Änderung an `.bashrc`.
-- [RunCommand](../app/src/main/java/ai/antigem/data/ide/RunCommand.kt) ist der gemeinsame Ort für die Auflösung in IDE und Run. `@[$MAIL]` wäre ein sichtbarer Vorlagenplatzhalter nach dem Vorbild des Bildes. Bereits vorhandene Shellvariablen wie `$MAIL`, `$HOME` und IDE-Platzhalter wie `${workspaceFolder}` behalten ihre Bedeutung. Bezeichner prüfen und Texte als Daten übergeben. Weder erneute Shell-Auswertung noch rekursive Ersetzung.
-- Die [Umgebungsübersicht](antigem-build-tools.md) zeigt beobachtete Prozesswerte. Eigene Vorlagenvariablen werden getrennt bearbeitet. Zugangsdaten gehören nicht in Projektdateien, Verlauf, Vorschautext oder Chat. Vor einer späteren Umsetzung klären, ob Variablen zusätzlich pro Server gelten sollen und wie gleichnamige Einträge behandelt werden.
+Die App übergibt den Wert als ein einzelnes Argument. Den Platzhalter nach einem Leerzeichen außerhalb von Anführungszeichen einsetzen. Verschachtelte Shell-Befehle und Here-Dokumente sind bei diesen Vorlagen gesperrt. Gewöhnliche Shell-Variablen wie `$MAIL` und `$HOME` behalten ihre Bedeutung. Die Schnellbefehle verändern keine Login-Datei.
 
-**Prüffälle** – Globale Befehle ohne Projekt, zwei gleichnamige Variablen in verschiedenen Projekten, Bearbeiten ohne Verlust der Referenz, ein Wert mit Leerzeichen, Apostroph und Dollarzeichen, unbekannte Variable, Abbruch, Wechsel zwischen Termux und Ubuntu sowie ein verbundenes Ziel ohne Shellzugriff.
+[QuickCommandStore](../app/src/main/java/ai/antigem/data/ide/QuickCommandStore.kt) speichert die Sammlung lokal im App-Verzeichnis für Daten ohne automatisches Backup. Die Werte sind Klartext und können im Terminalverlauf oder in Ausgaben erscheinen. Passwörter, Tokens und Schlüssel gehören in einen geeigneten geschützten Speicher. Das Git-Backup des Entwicklungsstands enthält keine persönlichen Vorlagen.
 
-## 2. SSH-Schlüsselpaar erstellen
+## 2. SSH-Schlüsselpaar erstellen (geplant)
 
 **Einstieg über Private Space → SSH-Schlüssel → + → Schlüsselpaar erstellen.** Beim Einrichten eines Servers unter **Where agents run → SSH** zusätzlich **Aus Private Space auswählen** oder **Neu erstellen** anbieten. Der lokale Bildschirm `create_key.jpg` dient als Beispiel für Bezeichnung, öffentlichen und privaten Anteil, RSA, Ed25519 und Speichern.
 
