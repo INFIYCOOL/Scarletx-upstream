@@ -3444,7 +3444,7 @@ class Phase4ToolsDevicePageHandler(
         override suspend fun startNetcapCapture(apps: List<String>): Result<Unit> =
             NetcapVpnService.startCapture(application, apps)
         override fun stopNetcapCapture() {
-            NetcapVpnService.stop(application)
+            NetcapVpnService.stop()
         }
 
         override fun isAccessibilityServiceRunning(): Boolean = AndroidAutomation.isServiceRunning()
@@ -3498,7 +3498,7 @@ class Phase4ToolsDevicePageHandler(
         }
         override fun adbPairManually(port: Int, code: String) {
             AdbConnectManager.init(application)
-            AdbConnectManager.pairManually(application, port, code)
+            AdbConnectManager.pairManually(port, code)
         }
         override fun adbDisconnect(serial: String) {
             AdbConnectManager.init(application)

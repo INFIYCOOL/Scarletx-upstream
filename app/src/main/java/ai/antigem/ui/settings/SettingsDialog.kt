@@ -727,64 +727,6 @@ fun SettingsDialog(
                 )
             )
 
-            if (searchOpen) {
-                OutlinedTextField(
-                    value = searchQuery,
-                    onValueChange = { searchQuery = it },
-                    placeholder = { Text("Search settings…", fontSize = 14.sp) },
-                    singleLine = true,
-                    leadingIcon = { Icon(Icons.Outlined.Search, null, modifier = Modifier.size(18.dp)) },
-                    trailingIcon = {
-                        if (searchQuery.isNotEmpty()) {
-                            IconButton(onClick = { searchQuery = "" }) {
-                                Icon(Icons.Outlined.Close, "Clear", modifier = Modifier.size(18.dp))
-                            }
-                        }
-                    },
-                    shape = RoundedCornerShape(14.dp),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 16.dp, vertical = 8.dp)
-                )
-            }
-
-            HorizontalDivider(
-                thickness = 0.8.dp,
-                color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.08f)
-            )
-
-            val searchResults = remember(searchQuery, searchOpen) {
-                if (searchOpen && searchQuery.isNotBlank()) SettingsSearchIndex.search(searchQuery) else emptyList()
-            }
-            if (searchOpen && searchQuery.isNotBlank()) {
-                Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
-                    if (searchResults.isEmpty()) {
-                        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                            Text(
-                                text = "No matching settings",
-                                color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.5f),
-                                fontSize = 14.sp
-                            )
-                        }
-                    } else {
-                        SettingsRowList(
-                            groups = listOf(searchResults.map { entry ->
-                                SettingsRowItem(
-                                    icon = entry.icon,
-                                    tint = entry.tint,
-                                    title = entry.title,
-                                    value = entry.subtitle.takeIf { it.isNotBlank() }
-                                ) {
-                                    currentSection = entry.section
-                                    searchOpen = false
-                                    searchQuery = ""
-                                }
-                            }),
-                            cardBg = cardBg
-                        )
-                    }
-                }
-            } else {
             // Animated Screen Content
             AnimatedContent(
                 targetState = currentSection,
@@ -1270,7 +1212,6 @@ fun SettingsDialog(
                         onNavigate = { currentSection = it }
                     )
                 }
-            }
             }
         }
         // search over the pages (they stay as they were underneath, so Back from a result finds them unchanged)
