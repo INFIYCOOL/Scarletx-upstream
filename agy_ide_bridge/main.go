@@ -593,6 +593,7 @@ func main() {
 	mux.HandleFunc("/api/conversations", h.ConversationsHandler)
 	mux.HandleFunc("/api/system-prompt", h.SystemPromptHandler)
 	mux.HandleFunc("/api/projects", h.ProjectsHandler)
+	mux.HandleFunc("/api/tools/environment", h.ToolEnvironmentHandler)
 	mux.HandleFunc("/api/projects/add", h.ProjectsAddHandler)
 	mux.HandleFunc("/api/projects/remove", h.ProjectsRemoveHandler)
 	mux.HandleFunc("/api/projects/create", h.CreateProjectHandler)

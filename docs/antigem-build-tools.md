@@ -2,7 +2,15 @@
 
 [Zurück zur Integrationsanalyse](antigem-integration.md) · Stand 13.12.2026 · AntiGem `standalone-dev` bei `464aa0b8`
 
-**Ziel für bestehende Apps** ist, deren Build-Vorgaben beizubehalten. AntiGem soll je Modul zeigen, welche Version es verlangt, was vor Ort installiert ist und was tatsächlich zum Einsatz kommt. Die Versionsliste mit Mehrfachauswahl ist ein Entwurf. Die Prüfungen im nächsten Abschnitt funktionieren bereits im untersuchten Ubuntu-Chroot.
+**Ziel für bestehende Apps** ist, deren Build-Vorgaben beizubehalten. AntiGem soll je Modul zeigen, welche Version es verlangt, was vor Ort installiert ist und was tatsächlich zum Einsatz kommt. Die folgenden Befunde dokumentieren den Ausgangszustand. Die neuen Bestandteile werden in `standalone-dev` und `android-tools-dev` umgesetzt.
+
+## Bereits implementierte Prüfungen
+
+- [Projektanalyse](../app/src/main/java/ai/antigem/data/androiddev/AndroidProjectInspector.kt) liest Gradle-Dateien, `projectDir`, Versionen, Wrapper und ausgewählte Properties. Sie startet kein Projekt. Noch unbekannte oder dynamische Angaben bleiben offen. Bei diesem Checkout ergeben sich drei Plattformen und zweimal NDK 27.1.12297006.
+- [Paketkatalog](../app/src/main/java/ai/antigem/data/androiddev/AndroidPackages.kt) liest auf Anforderung den [Google-Index](https://dl.google.com/android/repository/repository2-4.xml) und trennt Kanal, Vorschau, veraltete Pakete und Linux-Archivgröße. Die letzte gültige Fassung bleibt für den Offline-Betrieb im App-Cache.
+- [Shellprüfung](../app/src/main/assets/android-tools/inspect.sh) trennt fehlende, leere und vorhandene Entwicklungspfade. Sie erfasst die Reihenfolge der Befehle und meldet abweichende CMake-Versionen und unpassende Host-Programme. Die [Bridge](../agy_ide_bridge/pkg/handlers/tool_environment.go) liefert eine eigene Momentaufnahme. Andere exportierte Variablen erscheinen nur mit Namen. Die Abfragen schreiben die Ergebnisse in kein Protokoll.
+- [Bestandsvergleich](../app/src/main/java/ai/antigem/data/androiddev/ToolEnvironment.kt) unterscheidet Projektanforderungen, verfügbare und installierte Versionen. [Tests](../app/src/test/java/ai/antigem/data/androiddev) prüfen die Auswahl mit und ohne Katalog, bei Konflikten und nach einem Laufzeitwechsel. Die optionalen Testvariablen `ANTIGEM_TEST_PROJECT` und `ANTIGEM_TEST_REPOSITORY_XML` erlauben den Abgleich mit dem echten Checkout und einer lokalen Kopie des Google-Katalogs.
+- Plugin `android-tools-dev` ab `5cf33e1` unterstützt explizite Paketpläne. `ab3be01` hält die gemeinsame Installation der Platform-Tools auch bei anderen ausgewählten Vorschauen im stabilen Kanal. Die Testkopien von NDK r27b und r28c bauten je eine ARM64-Variante von `libtermux.so`. CMake 3.22.1 und 3.31.6 bauten getrennte Ninja-Testprojekte. Das SDK der laufenden App blieb dabei unverändert.
 
 ## Was sich heute prüfen lässt
 

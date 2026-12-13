@@ -193,6 +193,19 @@ object IdeApiClient {
         }
     }
 
+    /** A new bridge can describe its own process. An older one simply has no such endpoint. */
+    internal suspend fun toolEnvironment(): List<String>? {
+        if (AuthPreferences.currentRemoteMode && !AuthPreferences.remoteShell) return null
+        val request = Request.Builder().url("$baseUrl/api/tools/environment").get().build()
+        return try {
+            client.newCall(request).executeCancellable { response ->
+                val source = response.body?.source() ?: return@executeCancellable null
+                if (!response.isSuccessful || source.request(512L * 1024)) return@executeCancellable null
+                source.readUtf8().lines()
+            }
+        } catch (_: java.io.IOException) { null }
+    }
+
     suspend fun getProjects(): List<ProjectItem> = withContext(Dispatchers.IO) {
         try {
             val request = Request.Builder()
