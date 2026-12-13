@@ -1,6 +1,6 @@
 # Android-Werkzeuge prüfen und Versionen für ein Projekt auswählen
 
-[Zurück zur Integrationsanalyse](antigem-integration.md) · Stand 13.12.2026 · AntiGem `standalone-dev` bei `464aa0b8`
+[Zurück zur Integrationsanalyse](antigem-integration.md) · [Warum im Ubuntu-Chroot ein anderes aapt2 nötig ist](antigem-ubuntu-arm64-build-tools.md) · Stand 13.12.2026
 
 **Ziel für bestehende Apps** ist, deren Build-Vorgaben beizubehalten. AntiGem soll je Modul zeigen, welche Version es verlangt, was vor Ort installiert ist und was tatsächlich zum Einsatz kommt. Die folgenden Befunde dokumentieren den Ausgangszustand. Die neuen Bestandteile werden in `standalone-dev` und `android-tools-dev` umgesetzt.
 
