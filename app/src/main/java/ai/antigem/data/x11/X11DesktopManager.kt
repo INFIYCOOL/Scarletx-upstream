@@ -54,6 +54,7 @@ import ai.antigem.i18n.L
 object X11DesktopManager {
     private const val TAG = "X11Desktop"
     private const val PREFS = "x11_desktop"
+    private const val XKB_SOURCE = "xkb_source"
 
     /** AntiGem's Termux:X11: this app's package name + ".x11". */
     const val X11_PACKAGE = "${BuildConfig.APPLICATION_ID}.x11"
@@ -405,11 +406,11 @@ object X11DesktopManager {
     fun installDesktop() = runTask(Task.DESKTOP) {
         val desktop = _state.value.desktop
         chroot?.let { install ->
-            chrootTask(install, L.x11.desktopManager.installingLabelInTheUbuntuChroot(desktop.label),
+            val installed = chrootTask(install, L.x11.desktopManager.installingLabelInTheUbuntuChroot(desktop.label),
                 "export DEBIAN_FRONTEND=noninteractive; apt-get update && apt-get install -y --no-install-recommends $KEEP_CONFIGS ${ubuntuPackages(desktop)}",
                 asRoot = true, timeoutSeconds = 3600)
-            // the keyboard files may be new or updated: copied again at the next start
-            xkbDir.deleteRecursively()
+            // Refresh on next start without removing the previous copy while the server may be running.
+            if (installed) prefs.edit().remove(XKB_SOURCE).apply()
             return@runTask
         }
         shellTask(
@@ -598,40 +599,45 @@ object X11DesktopManager {
         return r.out.lastOrNull()?.trim() == "yes"
     }
 
-    /** The chroot's keyboard files (xkb-data) in the app's storage, where the X server reads them: copied once. */
+    /** Cache one validated tree for the selected Ubuntu installation. */
     private suspend fun ensureXkb(install: ChrootInstall): Boolean {
-        if (File(xkbDir, "rules").isDirectory && File(xkbDir, "keycodes").isDirectory) return true
+        val source = "${install.path}:${install.createdAt}"
+        if (prefs.getString(XKB_SOURCE, null) == source && XkbFiles.missingFile(xkbDir) == null) return true
         _state.update { it.copy(progress = L.x11.desktopManager.copyingTheKeyboardFilesFromThe) }
         val staging = File(x11Dir, "xkb.new")
-        staging.deleteRecursively()
-        staging.mkdirs()
-        val base = staging.canonicalPath + File.separator
-        val r = ChrootManager.streamAsRoot(appContext, install, "[ -d /usr/share/X11/xkb ] || exit 3; exec tar -C /usr/share/X11 -cf - xkb") { input ->
-            org.apache.commons.compress.archivers.tar.TarArchiveInputStream(input).use { tar ->
-                while (true) {
-                    val entry = tar.nextEntry ?: break
-                    val target = File(staging, entry.name)
-                    // only inside the staging folder
-                    if (!target.canonicalPath.startsWith(base) && target.canonicalPath != staging.canonicalPath) continue
-                    when {
-                        entry.isDirectory -> target.mkdirs()
-                        entry.isSymbolicLink -> { target.parentFile?.mkdirs(); runCatching { Os.symlink(entry.linkName, target.absolutePath) } }
-                        else -> { target.parentFile?.mkdirs(); target.outputStream().use { tar.copyTo(it) } }
-                    }
-                }
-            }
-        }
-        val copied = File(staging, "xkb")
-        if (!r.ok || !File(copied, "rules").isDirectory) {
-            staging.deleteRecursively()
-            report(L.x11.desktopManager.theUbuntuChrootHasNoKeyboard, isError = true)
+        if (!staging.deleteRecursively() || !staging.mkdirs()) {
+            report(L.x11.desktopManager.couldNotKeepTheKeyboardFiles, isError = true)
             return false
         }
-        xkbDir.deleteRecursively()
-        if (!copied.renameTo(xkbDir)) { report(L.x11.desktopManager.couldNotKeepTheKeyboardFiles, isError = true); return false }
-        staging.deleteRecursively()
-        appendLog(L.x11.desktopManager.keyboardFilesCopiedFromTheUbuntu)
-        return true
+        try {
+            val result = ChrootManager.streamAsRoot(appContext, install, XkbFiles.exportCommand) { input ->
+                XkbFiles.extract(input, staging)
+            }
+            if (!result.ok) {
+                appendLog("XKB: ${result.message()}")
+                report(when {
+                    result.exitCode == XkbFiles.MISSING -> L.x11.desktopManager.theUbuntuChrootHasNoKeyboard
+                    ranOutOfSpace() -> StorageSpace.outOfSpaceMessage()
+                    else -> L.x11.desktopManager.couldNotCopyKeyboardFiles
+                }, isError = true)
+                return false
+            }
+            val missing = XkbFiles.missingFile(staging)
+            if (missing != null) {
+                appendLog("XKB: $missing")
+                report(L.x11.desktopManager.couldNotCopyKeyboardFiles, isError = true)
+                return false
+            }
+            if (!xkbDir.deleteRecursively() || !staging.renameTo(xkbDir)) {
+                report(L.x11.desktopManager.couldNotKeepTheKeyboardFiles, isError = true)
+                return false
+            }
+            prefs.edit().putString(XKB_SOURCE, source).apply()
+            appendLog(L.x11.desktopManager.keyboardFilesCopiedFromTheUbuntu)
+            return true
+        } finally {
+            staging.deleteRecursively()
+        }
     }
 
     /** Start failed: the end of the X server's log goes into step 4's log, and the message says what happened. */
@@ -743,7 +749,7 @@ object X11DesktopManager {
     }
 
     /** [shellTask] in the Ubuntu chroot: [command] as root (apt) or as the chroot's user. */
-    private suspend fun chrootTask(install: ChrootInstall, progress: String, command: String, asRoot: Boolean, timeoutSeconds: Long) {
+    private suspend fun chrootTask(install: ChrootInstall, progress: String, command: String, asRoot: Boolean, timeoutSeconds: Long): Boolean {
         _state.update { it.copy(progress = progress) }
         appendLog("$ $command   (in the Ubuntu chroot${if (asRoot) ", as root" else ""})")
         val onLine: (String) -> Unit = { line -> if (line.isNotBlank()) appendLog(line) }
@@ -752,6 +758,7 @@ object X11DesktopManager {
         else ChrootSetup.asUser(appContext, install, wrapped, timeoutMs = timeoutSeconds * 1000, onLine = onLine)
         if (!r.ok) report(if (ranOutOfSpace()) StorageSpace.outOfSpaceMessage() else L.x11.desktopManager.failedExitExitcodeCheckTheLog2(r.exitCode), isError = true)
         else appendLog("✓ Done")
+        return r.ok
     }
 
     /** The step's output says the storage is full (apt checks free space itself before it downloads). */
