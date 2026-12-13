@@ -1,5 +1,6 @@
 package ai.antigem.data.agent.codex
 
+import ai.antigem.ui.chat.ChatPerf
 import ai.antigem.data.agent.opencode.bool
 import ai.antigem.data.agent.opencode.long
 import ai.antigem.data.agent.opencode.o
@@ -116,13 +117,22 @@ class CodexBridgeClient(private val bridge: AgyBridgeService = AgyBridgeService.
     // ---- Codex protocol (relayed)
 
     /** Calls one app-server method; its result (JsonNull when it has none). */
-    suspend fun rpc(method: String, params: JsonElement? = null, timeoutMs: Long? = null): Result<JsonElement> = runCatching {
+    suspend fun rpc(method: String, params: JsonElement? = null, timeoutMs: Long? = null): Result<JsonElement> =
+        rpcSized(method, params, timeoutMs).map { it.first }
+
+    /** [rpc], with the size of the answer in chars (a chat's history is read in pages up to a size). */
+    suspend fun rpcSized(method: String, params: JsonElement? = null, timeoutMs: Long? = null, preview: Boolean = false): Result<Pair<JsonElement, Int>> = runCatching {
         val body = buildJsonObject {
             put("method", method)
             put("params", params ?: JsonObject(emptyMap()))
             timeoutMs?.let { put("timeout_ms", it) }
         }
-        val o = CodexJson.parseToJsonElement(execute(post("/rpc", body))).obj() ?: error("bad answer from the server")
+        val perfStart = if (ChatPerf.on) System.nanoTime() else 0L
+        // preview: big tool outputs of a history page come cut (read whole when a card is opened)
+        val text = execute(post(if (preview) "/rpc?preview=1" else "/rpc", body))
+        val perfFetched = if (ChatPerf.on) System.nanoTime() else 0L
+        val o = CodexJson.parseToJsonElement(text).obj() ?: error("bad answer from the server")
+        if (ChatPerf.on) ChatPerf.net("codex $method", text.length.toLong(), (perfFetched - perfStart) / 1_000_000, (System.nanoTime() - perfFetched) / 1_000_000)
         if (o.bool("success") != true) {
             throw CodexRpcException(
                 o.str("error")?.take(400) ?: "Codex did not answer",
@@ -130,7 +140,7 @@ class CodexBridgeClient(private val bridge: AgyBridgeService = AgyBridgeService.
                 unavailable = o.bool("codex_unavailable") == true
             )
         }
-        o["result"] ?: JsonNull
+        (o["result"] ?: JsonNull) to text.length
     }
 
     /** Answers a waiting request (approval, question) with [result]. */
@@ -222,9 +232,22 @@ class CodexBridgeClient(private val bridge: AgyBridgeService = AgyBridgeService.
         if (!r.success) error(r.error ?: "Codex did not restart")
     }
 
-    /** Starts installing ("install") or updating ("update") Codex on the server. */
-    suspend fun startCliJob(action: String): Result<CodexCliJob> = runCatching {
-        val r = CodexJson.decodeFromString<CliJobResponse>(execute(post("/cli/$action", JsonObject(emptyMap()))))
+    /** Inspects what uninstalling Codex will remove (binary/package size/paths and optional ~/.codex data). */
+    suspend fun uninstallInfo(): Result<ai.antigem.ui.agents.AgentUninstallInfo> = runCatching {
+        val text = execute(Request.Builder().url(url("/cli/uninstall-info")).get().build())
+        val info = CodexJson.decodeFromString<ai.antigem.ui.agents.AgentUninstallInfo>(text)
+        if (info.success && !info.installed && info.reason.isBlank() && info.method.isBlank()) {
+            error("The bridge is older than the app (no Codex uninstall). Update the bridge.")
+        }
+        info
+    }
+
+    /** Starts installing ("install"), updating ("update"), or uninstalling ("uninstall") Codex on the server. */
+    suspend fun startCliJob(action: String, deleteData: Boolean = false): Result<CodexCliJob> = runCatching {
+        val body = if (action == "uninstall") {
+            kotlinx.serialization.json.buildJsonObject { put("delete_data", kotlinx.serialization.json.JsonPrimitive(deleteData)) }
+        } else JsonObject(emptyMap())
+        val r = CodexJson.decodeFromString<CliJobResponse>(execute(post("/cli/$action", body)))
         if (!r.success) error(r.error ?: "Could not start the $action")
         r.job ?: CodexCliJob(kind = action, running = true)
     }
@@ -238,6 +261,16 @@ class CodexBridgeClient(private val bridge: AgyBridgeService = AgyBridgeService.
     /** The custom providers; [detect] also reads config.toml's own providers (starts Codex if it is not running). */
     suspend fun providers(detect: Boolean = false): Result<CodexProvidersResponse> = runCatching {
         CodexJson.decodeFromString<CodexProvidersResponse>(execute(Request.Builder().url(url("/providers" + if (detect) "?detect=1" else "")).get().build()))
+    }
+
+    /** Saves the default stream idle timeout (seconds; 0 = Codex's default) for custom providers without their own. */
+    suspend fun saveDefaultIdleTimeout(seconds: Int): Result<Int> = runCatching {
+        val body = kotlinx.serialization.json.buildJsonObject {
+            put("default_idle_timeout_sec", kotlinx.serialization.json.JsonPrimitive(seconds.coerceAtLeast(0)))
+        }.toString().toRequestBody(jsonType)
+        val o = CodexJson.parseToJsonElement(execute(Request.Builder().url(url("/providers/_defaults")).put(body).build())).obj()
+        if (o.bool("success") != true) error(o.str("error") ?: "Could not save the timeout")
+        o.long("default_idle_timeout_sec")?.toInt() ?: seconds.coerceAtLeast(0)
     }
 
     /** Adds (blank id) or updates [provider]; a blank key keeps the saved one. */

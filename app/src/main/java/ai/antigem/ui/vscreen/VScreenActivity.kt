@@ -1,7 +1,7 @@
 package ai.antigem.ui.vscreen
 
 import android.os.Bundle
-import androidx.activity.ComponentActivity
+import ai.antigem.SafeComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.runtime.collectAsState
@@ -17,7 +17,7 @@ import ai.antigem.theme.isSystemInDarkThemeRobust
  * Android Automation, the notification's Watch and the Watch link on android tool cards. Its own activity, so the
  * chat screen gets no new state.
  */
-class VScreenActivity : ComponentActivity() {
+class VScreenActivity : SafeComponentActivity() {
 
     private val authPreferences: AuthPreferences by lazy { AuthPreferences(applicationContext) }
 

@@ -16,6 +16,8 @@ import (
 	"time"
 
 	"github.com/gorilla/websocket"
+
+	"gemini-server/pkg/cliutil"
 )
 
 var upgrader = websocket.Upgrader{
@@ -43,7 +45,9 @@ var upgrader = websocket.Upgrader{
 //	POST /api/dsh/kill-job {"session_id","job_id"}   stop one shell job
 //	POST /api/dsh/model {"session_id","provider","model","reasoning_effort"?}   switch one chat's model
 //	GET  /api/dsh/sessions                   chats on disk, newest first (works while dsh is stopped)
-//	GET  /api/dsh/transcript?session=ID[&tail=N[&before_seq=S]|&after_seq=S]   a chat's events, or a page of them
+//	GET  /api/dsh/transcript?session=ID[&tail=N[&max_bytes=B][&before_seq=S]|&after_seq=S]   a chat's events, or a
+//	                                         page of them (the last N turns, fewer when bigger than B bytes)
+//	GET  /api/dsh/event?session=ID&seq=S       one event of a chat's log, whole (an opened card whose page had a preview)
 //	GET  /api/dsh/attachment?sha256=HEX      a picture sent in a chat
 //	POST /api/dsh/sessions/{id}/rename {"title"} | /archive {"archived"?} | /delete
 //	/api/dsh/plugins[/…], GET /api/dsh/web[?session=ID]   plugins and browser access (plugins.go)
@@ -92,6 +96,8 @@ func (m *Manager) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		writeJSON(w, http.StatusOK, map[string]interface{}{"success": true, "sessions": list})
+	case path == "/event" && r.Method == http.MethodGet:
+		m.handleEvent(w, r)
 	case path == "/transcript" && r.Method == http.MethodGet:
 		m.handleTranscript(w, r)
 	case path == "/attachment" && r.Method == http.MethodGet:
@@ -282,9 +288,10 @@ func (m *Manager) handleConfig(w http.ResponseWriter, r *http.Request) {
 		Keys            map[string]string `json:"keys"`
 		CustomProviders *[]CustomProvider `json:"custom_providers"`
 		Mcp             *[]McpServer      `json:"mcp"`
-		ModelTitles     *bool             `json:"model_titles"`
-		IdleStopMinutes *int              `json:"idle_stop_minutes"`
-		Web             *bool             `json:"web"`
+		ModelTitles        *bool             `json:"model_titles"`
+		IdleStopMinutes    *int              `json:"idle_stop_minutes"`
+		ResponseTimeoutSec *int              `json:"response_timeout_sec"`
+		Web                *bool             `json:"web"`
 	}
 	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<20)).Decode(&body); err != nil {
 		badRequest(w, "invalid JSON")
@@ -316,6 +323,13 @@ func (m *Manager) handleConfig(w http.ResponseWriter, r *http.Request) {
 			v = 0
 		}
 		cfg.IdleStopMinutes = &v
+	}
+	if body.ResponseTimeoutSec != nil {
+		v := *body.ResponseTimeoutSec
+		if v < 0 {
+			v = 0
+		}
+		cfg.ResponseTimeoutSec = v
 	}
 	if body.Web != nil {
 		cfg.Web = *body.Web
@@ -488,17 +502,42 @@ func (m *Manager) handleTranscript(w http.ResponseWriter, r *http.Request) {
 	tail, ok1 := num("tail", 0)
 	before, ok2 := num("before_seq", -1)
 	after, ok3 := num("after_seq", -1)
+	maxBytes, ok4 := num("max_bytes", 0)
 	id := q.Get("session")
-	if !ok1 || !ok2 || !ok3 || !sessionIDRe.MatchString(id) {
-		badRequest(w, "expected ?session=ID[&tail=N[&before_seq=S]|&after_seq=S]")
+	if !ok1 || !ok2 || !ok3 || !ok4 || !sessionIDRe.MatchString(id) {
+		badRequest(w, "expected ?session=ID[&tail=N[&max_bytes=B][&before_seq=S]|&after_seq=S]")
 		return
 	}
-	t, err := m.ReadTranscript(r.Context(), id, int(tail), before, after)
+	t, err := m.ReadTranscript(r.Context(), id, int(tail), int(maxBytes), before, after)
 	if err != nil {
 		fail(w, err)
 		return
 	}
+	// preview=1: big tool results as previews (transcript_preview.go)
+	if q.Get("preview") == "1" {
+		previewTranscript(t)
+	}
 	writeJSON(w, http.StatusOK, map[string]interface{}{"success": true, "transcript": t})
+}
+
+// handleEvent answers one event of a chat's log, whole: {"success", "event"}.
+func (m *Manager) handleEvent(w http.ResponseWriter, r *http.Request) {
+	id := r.URL.Query().Get("session")
+	seq, err := strconv.ParseInt(r.URL.Query().Get("seq"), 10, 64)
+	if err != nil || seq < 0 || !sessionIDRe.MatchString(id) {
+		badRequest(w, "expected ?session=ID&seq=S")
+		return
+	}
+	ev, err := m.ReadEvent(r.Context(), id, seq)
+	if err != nil {
+		fail(w, err)
+		return
+	}
+	if ev == nil {
+		writeJSON(w, http.StatusNotFound, map[string]interface{}{"success": false, "error": "no such event"})
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]interface{}{"success": true, "event": ev})
 }
 
 // handleAttachment serves a picture sent in a chat (content-addressed, so it is cached for good).
@@ -575,6 +614,11 @@ func (m *Manager) handleSessionAction(w http.ResponseWriter, r *http.Request, re
 // --- install / update / remove jobs ------------------------------------------------------------
 
 func (m *Manager) handleInstall(w http.ResponseWriter, r *http.Request, action string) {
+	if r.Method == http.MethodGet && action == "uninstall-info" {
+		info, _, _ := m.uninstallTargets()
+		writeJSON(w, http.StatusOK, info)
+		return
+	}
 	m.jobMu.Lock()
 	job := m.job
 	m.jobMu.Unlock()
@@ -586,20 +630,30 @@ func (m *Manager) handleInstall(w http.ResponseWriter, r *http.Request, action s
 		writeJSON(w, http.StatusOK, map[string]interface{}{"success": true, "job": snap})
 		return
 	}
-	if r.Method != http.MethodPost || (action != "install" && action != "update" && action != "remove") {
+	isRemove := action == "remove" || action == "uninstall"
+	if r.Method != http.MethodPost || (action != "install" && action != "update" && !isRemove) {
 		writeJSON(w, http.StatusNotFound, map[string]interface{}{"success": false, "error": "unknown cli action"})
 		return
 	}
-	if m.BinPath != "" && action != "remove" {
+	if m.BinPath != "" && !isRemove {
 		writeJSON(w, http.StatusOK, map[string]interface{}{"success": false, "error": "the bridge uses the dsh given with --dsh-bin; update that installation yourself"})
 		return
 	}
-	var body struct {
-		DeleteSettings bool `json:"delete_settings"`
-	}
-	if action == "remove" {
-		if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<16)).Decode(&body); err != nil && err != io.EOF {
-			writeJSON(w, http.StatusBadRequest, map[string]interface{}{"success": false, "error": "expected {\"delete_settings\"?}"})
+	var req cliutil.UninstallRequest
+	if isRemove {
+		var err error
+		req, err = cliutil.DecodeUninstallRequest(r)
+		if err != nil {
+			writeJSON(w, http.StatusBadRequest, map[string]interface{}{"success": false, "error": `expected {"delete_data"?, "delete_settings"?}`})
+			return
+		}
+		info, _, _ := m.uninstallTargets()
+		if !info.Installed {
+			writeJSON(w, http.StatusOK, map[string]interface{}{"success": false, "error": "DeepSeek Harness is not installed"})
+			return
+		}
+		if !info.CanUninstall {
+			writeJSON(w, http.StatusOK, map[string]interface{}{"success": false, "error": info.Reason})
 			return
 		}
 	}
@@ -621,8 +675,8 @@ func (m *Manager) handleInstall(w http.ResponseWriter, r *http.Request, action s
 		ctx, cancel := context.WithTimeout(context.Background(), 45*time.Minute)
 		defer cancel()
 		var err error
-		if action == "remove" {
-			err = m.remove(nj, body.DeleteSettings)
+		if isRemove {
+			err = m.remove(nj, req.DeleteData, req.DeleteSettings)
 		} else {
 			err = m.install(ctx, nj)
 		}

@@ -141,16 +141,33 @@ func (m *Manager) dshCommand() (*exec.Cmd, error) {
 // provider" otherwise); deepseek-official is dsh's own adapter and needs no declaration.
 func piAiRoutes(cfg Config) map[string]interface{} {
 	out := map[string]interface{}{}
+	ms := cfg.ResponseTimeoutSec * 1000
 	for _, p := range Providers {
 		if p.ID == "deepseek-official" {
 			continue
 		}
 		if cfg.hasKey(p.ID) || p.ID == cfg.Provider {
-			out[p.ID] = map[string]string{"apiKeyEnv": p.Env}
+			route := map[string]interface{}{"apiKeyEnv": p.Env}
+			if ms > 0 {
+				route["streamIdleTimeoutMs"] = ms
+				if ms > 300_000 {
+					route["timeoutMs"] = ms
+				}
+			}
+			out[p.ID] = route
 		}
 	}
 	for _, p := range cfg.CustomProviders {
-		out[p.ID] = p.piAiRoute()
+		route := p.piAiRoute()
+		if ms > 0 {
+			if p.IdleTimeoutSec == 0 {
+				route["streamIdleTimeoutMs"] = ms
+			}
+			if p.TimeoutSec == 0 && ms > 300_000 {
+				route["timeoutMs"] = ms
+			}
+		}
+		out[p.ID] = route
 	}
 	return out
 }

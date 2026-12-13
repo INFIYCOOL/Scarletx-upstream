@@ -22,10 +22,6 @@
     @kotlinx.serialization.Serializable <fields>;
 }
 
-# TelemetryDeck Kotlin SDK (release minify)
--keep class com.telemetrydeck.sdk.** { *; }
--dontwarn com.telemetrydeck.sdk.**
-
 # OkHttp & Okio
 -dontwarn okhttp3.**
 -dontwarn okio.**
@@ -99,6 +95,9 @@
 # Keep CREATOR on every Parcelable, so view states saved by library or system views
 # (e.g. androidx ViewPager$SavedState) can be read back when the activity is recreated
 -keepclassmembers class * implements android.os.Parcelable {
+    public static final ** CREATOR;
+}
+-keep class androidx.viewpager.widget.ViewPager$SavedState {
     public static final ** CREATOR;
 }
 

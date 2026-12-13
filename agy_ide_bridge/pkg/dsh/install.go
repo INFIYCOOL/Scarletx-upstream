@@ -16,8 +16,9 @@ import (
 	"sort"
 	"strings"
 	"sync"
-	"syscall"
 	"time"
+
+	"gemini-server/pkg/cliutil"
 )
 
 const (
@@ -266,21 +267,6 @@ func (m *Manager) checkSpace() error {
 
 func gb(n uint64) float64 { return float64(n) / (1 << 30) }
 
-// freeBytes is the free space of the file system that holds path (or its nearest existing parent); 0 when unknown.
-func freeBytes(path string) uint64 {
-	for {
-		var st syscall.Statfs_t
-		if err := syscall.Statfs(path, &st); err == nil {
-			return uint64(st.Bavail) * uint64(st.Bsize)
-		}
-		parent := filepath.Dir(path)
-		if parent == path {
-			return 0
-		}
-		path = parent
-	}
-}
-
 // removePartials deletes what an interrupted install left behind.
 func (m *Manager) removePartials() {
 	entries, _ := os.ReadDir(m.l.versionsDir())
@@ -321,29 +307,120 @@ func (m *Manager) afterInstall(j *installJob, node string) {
 	}
 }
 
-// remove deletes what the installer put in place. dsh's chats (~/.dsh) always stay; the app's settings for dsh
-// (provider keys, chat titles) stay unless deleteSettings.
-func (m *Manager) remove(j *installJob, deleteSettings bool) error {
+func (m *Manager) dshHomeDir() string { return filepath.Join(m.HomeDir, ".dsh") }
+
+func (m *Manager) uninstallTargets() (info cliutil.UninstallInfo, binPaths []string, dataPaths []string) {
+	prefix := m.termuxPrefix()
+	installed := m.Installed()
+	rawData := []string{m.dshHomeDir(), m.l.configFile(), m.l.metaFile()}
+	dataPaths = cliutil.DedupExisting(rawData)
+
+	info = cliutil.UninstallInfo{
+		Success:   true,
+		Installed: installed,
+		Method:    "files",
+		DataBytes: cliutil.TotalSize(dataPaths),
+		DataPaths: cliutil.DisplayPaths(m.HomeDir, prefix, dataPaths),
+	}
+	if !installed {
+		info.CanUninstall = false
+		info.Reason = "DeepSeek Harness is not installed."
+		return info, nil, dataPaths
+	}
+	if m.BinPath != "" {
+		info.CanUninstall = false
+		info.Reason = fmt.Sprintf("DeepSeek Harness uses --dsh-bin (%s); remove that installation manually.", m.BinPath)
+		return info, nil, dataPaths
+	}
+
+	rawBins := []string{
+		m.l.versionsDir(),
+		m.l.current(),
+		m.l.current() + ".new",
+		m.l.rtDir(),
+		m.l.npmCache(),
+		m.l.pnpmStore(),
+		m.l.pnpmCache(),
+	}
+	if m.ownLauncher() && cliutil.Exists(m.launcherPath()) {
+		rawBins = append(rawBins, m.launcherPath())
+	}
+	binPaths = cliutil.DedupExisting(rawBins)
+	info.CanUninstall = true
+	info.BinaryBytes = cliutil.TotalSize(binPaths)
+	// Show the clean root folder (~/.local/share/dsh) + launcher in the UI summary instead of every internal cache dir.
+	var displayBins []string
+	if cliutil.Exists(m.l.root) {
+		displayBins = append(displayBins, m.l.root)
+	}
+	if m.ownLauncher() && cliutil.Exists(m.launcherPath()) {
+		displayBins = append(displayBins, m.launcherPath())
+	}
+	info.BinaryPaths = cliutil.DisplayPaths(m.HomeDir, prefix, displayBins)
+	return info, binPaths, dataPaths
+}
+
+// remove deletes what the installer put in place. dsh's chats (~/.dsh) and settings (provider keys, chat titles)
+// stay unless deleteData (deletes both ~/.dsh and settings) or deleteSettings (deletes settings only) is set.
+func (m *Manager) remove(j *installJob, deleteData, deleteSettings bool) error {
+	if m.BinPath != "" {
+		return fmt.Errorf("the bridge uses --dsh-bin (%s); remove that installation manually", m.BinPath)
+	}
+	prefix := m.termuxPrefix()
+	j.logf("Stopping DeepSeek Harness…")
 	m.Stop()
-	if m.ownLauncher() {
-		if err := os.Remove(m.launcherPath()); err != nil && !os.IsNotExist(err) {
+
+	var freed int64
+	if m.ownLauncher() && cliutil.Exists(m.launcherPath()) {
+		sz := cliutil.PathSize(m.launcherPath())
+		if err := cliutil.SafeRemoveFile(m.HomeDir, prefix, m.launcherPath()); err != nil {
 			return err
 		}
+		freed += sz
+		j.logf("Removed %s (%s)", cliutil.DisplayPath(m.HomeDir, prefix, m.launcherPath()), cliutil.FormatBytes(sz))
 	}
 	paths := []string{m.l.current(), m.l.current() + ".new", m.l.versionsDir(), m.l.npmCache(), m.l.pnpmStore(), m.l.pnpmCache(), m.l.rtDir()}
-	if deleteSettings {
-		paths = append(paths, m.l.configFile(), m.l.metaFile())
-	}
 	for _, p := range paths {
-		if err := os.RemoveAll(p); err != nil {
+		if !cliutil.Exists(p) {
+			continue
+		}
+		sz := cliutil.PathSize(p)
+		if err := cliutil.SafeRemoveAll(m.HomeDir, prefix, p); err != nil {
 			return err
+		}
+		freed += sz
+	}
+	if deleteData || deleteSettings {
+		for _, p := range []string{m.l.configFile(), m.l.metaFile()} {
+			if !cliutil.Exists(p) {
+				continue
+			}
+			sz := cliutil.PathSize(p)
+			if err := cliutil.SafeRemoveFile(m.HomeDir, prefix, p); err != nil {
+				return err
+			}
+			freed += sz
+			j.logf("Removed %s (%s)", cliutil.DisplayPath(m.HomeDir, prefix, p), cliutil.FormatBytes(sz))
 		}
 	}
 	_ = os.Remove(m.l.root) // only when nothing is left in it
-	j.logf("Removed DeepSeek Harness. Your dsh chats (~/.dsh) are kept.")
-	if !deleteSettings {
-		if _, err := os.Stat(m.l.configFile()); err == nil {
-			j.logf("Kept your DeepSeek Harness settings and API keys.")
+	if deleteData {
+		dshHome := m.dshHomeDir()
+		if cliutil.Exists(dshHome) {
+			sz := cliutil.PathSize(dshHome)
+			if err := cliutil.SafeRemoveAll(m.HomeDir, prefix, dshHome); err != nil {
+				return fmt.Errorf("could not remove %s: %w", cliutil.DisplayPath(m.HomeDir, prefix, dshHome), err)
+			}
+			freed += sz
+			j.logf("Removed %s (%s)", cliutil.DisplayPath(m.HomeDir, prefix, dshHome), cliutil.FormatBytes(sz))
+		}
+		j.logf("Uninstalled DeepSeek Harness and deleted its chats, settings, and keys (~%s freed).", cliutil.FormatBytes(freed))
+	} else {
+		j.logf("Removed DeepSeek Harness (~%s freed). Your dsh chats (~/.dsh) were kept.", cliutil.FormatBytes(freed))
+		if !deleteSettings {
+			if _, err := os.Stat(m.l.configFile()); err == nil {
+				j.logf("Kept your DeepSeek Harness settings and API keys.")
+			}
 		}
 	}
 	if m.android() {

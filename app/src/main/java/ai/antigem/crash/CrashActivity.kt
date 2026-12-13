@@ -4,7 +4,7 @@ import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
 import android.widget.Toast
-import androidx.activity.ComponentActivity
+import ai.antigem.SafeComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.animation.AnimatedVisibility
@@ -62,7 +62,7 @@ import ai.antigem.i18n.L
  * Shown (in the `:crash` process) after the app crashed: a dizzy little character, the error, and buttons to report
  * it as a GitHub issue, copy or share the report, or restart the app. The report comes from [CrashHandler].
  */
-class CrashActivity : ComponentActivity() {
+class CrashActivity : SafeComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge()
@@ -72,6 +72,7 @@ class CrashActivity : ComponentActivity() {
             ?.takeIf { it.isNotBlank() }?.let { CrashReportScrubber.scrub(this, it) } ?: L.crash.activity.noCrashReportWasSaved
         // The error line (like "java.lang.OutOfMemoryError: …") is the first line after the header block.
         val errorLine = report.substringAfter("\n\n", report).lineSequence().firstOrNull { it.isNotBlank() }.orEmpty()
+        val summary = ForegroundServiceCrash.summary(errorLine) ?: errorLine
         setContent {
             val dark = isSystemInDarkTheme()
             MaterialTheme(
@@ -80,9 +81,9 @@ class CrashActivity : ComponentActivity() {
             ) {
                 Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
                     CrashScreen(
-                        errorLine = errorLine,
+                        errorLine = summary,
                         report = report,
-                        onReport = { reportOnGitHub(report, errorLine) },
+                        onReport = { reportOnGitHub(report, summary.replace('\n', ' ')) },
                         onCopy = { if (copy(report)) toast(L.crash.activity.reportCopied) },
                         onShare = { share(report) },
                         onRestart = { restartApp() },

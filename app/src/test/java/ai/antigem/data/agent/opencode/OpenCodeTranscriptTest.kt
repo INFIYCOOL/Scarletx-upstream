@@ -42,6 +42,22 @@ class OpenCodeTranscriptTest {
     private fun JsonObject.type() = this["type"]!!.jsonPrimitive.content
 
     @Test
+    fun currentTurnModelDoesNotReuseThePreviousRepliesModel() {
+        val prompt = OpenCodeJson.parseToJsonElement(
+            """{"id":"msg_a3","type":"user","text":"next prompt","time":{"created":1003}}"""
+        ).jsonObject
+        val transcript = OpenCodeTranscript("ses_a")
+        transcript.loadHistory(miniHistory + prompt, active = true)
+        assertNull(transcript.currentTurnModel())
+
+        val reply = OpenCodeJson.parseToJsonElement(
+            """{"id":"msg_a4","type":"assistant","model":{"id":"new","providerID":"p"},"time":{"created":1004}}"""
+        ).jsonObject
+        transcript.loadHistory(miniHistory + prompt + reply, active = true)
+        assertEquals("p/new", transcript.currentTurnModel())
+    }
+
+    @Test
     fun liveEventsBuildTheTurn() {
         needsRecording()
         val t = OpenCodeTranscript(sessionId)
@@ -193,7 +209,7 @@ class OpenCodeTranscriptTest {
             "metadata":{"answers":[["Grid"],["Search","Filters"]]}}"""))
         val done = t.toChatMessages("ses_t").last().toolCalls.single()
         assertEquals("SUCCESS", done.status)
-        assertEquals("• Which layout should the page use?: Grid\n• Which extras?: Search, Filters", done.output)
+        assertEquals("\"Which layout should the page use?\"=\"Grid\", \"Which extras?\"=\"Search, Filters\"", done.output)
         assertEquals(2, done.questionnaire!!.questions.size)
     }
 
@@ -297,6 +313,20 @@ class OpenCodeTranscriptTest {
         assertFalse(t.isWaitingOnModel)
         t.apply("session.tool.success", obj("""{"sessionID":"ses_w","assistantMessageID":"msg_a","id":"t1","content":[{"type":"text","text":"ok"}]}"""))
         assertTrue(t.isWaitingOnModel)
+    }
+
+    @Test
+    fun streamingDeltaClearsWaitingNotice() {
+        val t = OpenCodeTranscript("ses_n")
+        t.apply("session.execution.started", obj("""{"sessionID":"ses_n"}"""))
+        t.apply("session.step.started", obj("""{"sessionID":"ses_n","assistantMessageID":"msg_a","model":{"id":"m","providerID":"p"}}"""))
+        t.setNotice("Waiting for the model to answer… 25 s")
+        assertNotNull(t.retryNotice)
+        t.apply("session.reasoning.delta", obj("""{"sessionID":"ses_n","assistantMessageID":"msg_a","ordinal":0,"delta":"thinking"}"""))
+        assertNull(t.retryNotice)
+        t.setNotice("Waiting for the model to answer… 25 s")
+        t.apply("session.text.delta", obj("""{"sessionID":"ses_n","assistantMessageID":"msg_a","ordinal":0,"delta":"hi"}"""))
+        assertNull(t.retryNotice)
     }
 
     @Test

@@ -333,7 +333,7 @@ func (m *Manager) settingsConflicts() []string {
 	}
 	env, _ := settings["env"].(map[string]interface{})
 	for k := range env {
-		if strings.HasPrefix(k, "ANTHROPIC_") || strings.HasPrefix(k, "CLAUDE_CODE_") || k == "API_TIMEOUT_MS" {
+		if strings.HasPrefix(k, "ANTHROPIC_") || strings.HasPrefix(k, "CLAUDE_CODE_") {
 			keys = append(keys, k)
 		}
 	}
@@ -749,6 +749,8 @@ func uniqueProviderID(existing []Provider, name string) string {
 // importSettingsEndpoint turns the endpoint in settings.json into a provider and removes it from settings.json, so the
 // CLI in a terminal (and official chats) use the Claude login again.
 func (m *Manager) importSettingsEndpoint(w http.ResponseWriter) {
+	settingsMu.Lock()
+	defer settingsMu.Unlock()
 	settings, env := m.settingsEndpoint()
 	if env == nil {
 		writeJSON(w, http.StatusBadRequest, map[string]interface{}{"success": false, "error": "settings.json has no custom endpoint"})

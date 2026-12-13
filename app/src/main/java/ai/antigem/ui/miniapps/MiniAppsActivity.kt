@@ -1,9 +1,11 @@
 package ai.antigem.ui.miniapps
 
 import android.os.Bundle
-import androidx.activity.ComponentActivity
+import ai.antigem.SafeComponentActivity
+import ai.antigem.ui.components.registerFilePickerLauncher
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
@@ -70,7 +72,7 @@ import kotlinx.coroutines.withContext
 import ai.antigem.i18n.L
 
 /** The Mini Apps drawer: every app in ~/mini-apps as an icon grid. Tap opens, long-press for App info. */
-class MiniAppsActivity : ComponentActivity() {
+class MiniAppsActivity : SafeComponentActivity() {
     companion object {
         const val EXTRA_KEY = "miniapps_key"
         /** Debug builds: open "Get apps" with another catalog URL (testing a catalog through adb reverse). */
@@ -84,7 +86,11 @@ class MiniAppsActivity : ComponentActivity() {
     /** The key dialog to open (from [keyIntent]). */
     internal var openKey by androidx.compose.runtime.mutableStateOf<String?>(null)
     private var pickCallback: ((android.net.Uri?) -> Unit)? = null
-    private val picker = registerForActivityResult(androidx.activity.result.contract.ActivityResultContracts.GetContent()) { uri -> pickCallback?.invoke(uri); pickCallback = null }
+    private val picker = registerFilePickerLauncher(ActivityResultContracts.GetContent()) { uri ->
+        val onPicked = pickCallback
+        pickCallback = null
+        onPicked?.invoke(uri)
+    }
     internal fun pickFile(onPicked: (android.net.Uri?) -> Unit) { pickCallback = onPicked; picker.launch("*/*") }
 
     override fun onNewIntent(intent: android.content.Intent) {

@@ -89,7 +89,9 @@ class DshChatBackend(
     /** Model and effort picked in this backend become the defaults for new chats (false for Jarvis' own chats). */
     private val rememberChoices: Boolean = true,
     /** dsh's questions are answered "cancelled" at once (a chat nobody looks at: Jarvis asks through jarvis_ask). */
-    private val skipQuestions: Boolean = false
+    private val skipQuestions: Boolean = false,
+    /** Big tool results of a loaded page come as previews, read whole when their card is opened (the chat screen's chats only). */
+    private val toolPreviews: Boolean = false
 ) : AgentChatBackend {
 
     override val kind = AgentKind.DSH
@@ -210,8 +212,9 @@ class DshChatBackend(
     private var lastServerList: List<Conversation> = emptyList()
     /** Chats renamed in the app: dsh's own title events no longer replace their title. */
     private val customTitles = HashSet<String>()
-    /** Model ("provider/model|effort") each chat was last set to from the app. */
-    private val appliedModel = HashMap<String, String>()
+    /** Each chat's model and effort from its session entry, transcript or last successful switch. */
+    private val sessionModels = HashMap<String, SessionModel>()
+    private data class SessionModel(val selection: DshTranscript.ModelSelection, val observedAt: Long)
     /** Messages waiting for a chat's reply to end, by chat. */
     private val queues = HashMap<String, MutableList<Queued>>()
     /** Last bridge event sequence number seen (-1: none yet). */
@@ -230,7 +233,7 @@ class DshChatBackend(
     private class Queued(val id: String, val text: String, val attachments: List<ChatAttachment>)
 
     /** Whether the chat [id] has older turns than the ones loaded. */
-    fun hasOlderHistory(id: String): Boolean = id in olderNotLoaded
+    override fun hasOlderHistory(id: String): Boolean = id in olderNotLoaded
 
     private val _hasOlder = MutableStateFlow(false)
     /** The chat on screen has older turns than the ones loaded ([loadOlderHistory] reads them). */
@@ -357,10 +360,12 @@ class DshChatBackend(
             }
     }
 
-    /** Installs ([action] "install"), updates ("update") or removes ("remove") dsh on the server and follows the log. */
-    fun startCliJob(action: String, deleteSettings: Boolean = false) {
+    suspend fun uninstallInfo(): Result<ai.antigem.ui.agents.AgentUninstallInfo> = client.uninstallInfo()
+
+    /** Installs ([action] "install"), updates ("update") or removes ("remove" / "uninstall") dsh on the server and follows the log. */
+    fun startCliJob(action: String, deleteData: Boolean = false) {
         backendScope.launch {
-            client.startCliJob(action, deleteSettings)
+            client.startCliJob(action, deleteData)
                 .onSuccess { job ->
                     _cliJob.value = job
                     while (isActive) {
@@ -369,14 +374,21 @@ class DshChatBackend(
                         _cliJob.value = j
                         if (!j.running) {
                             val ok = j.exit_code == 0
+                            val isRemove = action == "remove" || action == "uninstall"
                             _toasts.tryEmit(
                                 if (!ok) L.agent.dshChatBackend.jobFailed
-                                else when (action) { "install" -> L.agent.dshChatBackend.deepseekHarnessInstalled; "remove" -> L.agent.dshChatBackend.deepseekHarnessRemoved; else -> L.agent.dshChatBackend.deepseekHarnessIsUpToDate }
+                                else when {
+                                    action == "install" -> L.agent.dshChatBackend.deepseekHarnessInstalled
+                                    isRemove -> L.agent.dshChatBackend.deepseekHarnessRemoved
+                                    else -> L.agent.dshChatBackend.deepseekHarnessIsUpToDate
+                                }
                             )
                             refreshStatus()
-                            if (ok && action != "remove") {
-                                settings.load()
-                                refreshSessions()
+                            if (ok) {
+                                if (!isRemove || deleteData) {
+                                    settings.load()
+                                    refreshSessions()
+                                }
                             }
                             break
                         }
@@ -475,13 +487,16 @@ class DshChatBackend(
      */
     @Synchronized
     private fun publishModels() {
-        val raw = _models.value.ifEmpty { fallbackModels() }
+        val liveModels = _models.value
+        val raw = liveModels.ifEmpty { fallbackModels() }
         // providers as the settings name them ("OpenRouter", a custom provider's own name), else as dsh does
         val cfg = settings.config.value
         fun providerName(m: DshModel) = cfg?.providers?.find { it.id == m.provider }?.name
             ?: cfg?.custom_providers?.find { it.id == m.provider }?.name?.ifBlank { null }
             ?: m.providerName.ifBlank { m.provider }
-        modelEfforts = raw.associate { DshPreferences.join(it.provider, it.id) to it.efforts }
+        // The built-in default in fallbackModels has no capability data until dsh lists it.
+        val effortModels = liveModels.ifEmpty { raw.filter { m -> cfg?.custom_providers?.any { it.id == m.provider } == true } }
+        modelEfforts = effortModels.associate { DshPreferences.join(it.provider, it.id) to it.efforts }
         modelDefaultEffort = raw.associate { DshPreferences.join(it.provider, it.id) to it.defaultEffort }
         _availableModels.value = raw.map { m ->
             val id = DshPreferences.join(m.provider, m.id)
@@ -529,10 +544,13 @@ class DshChatBackend(
     /** The effort list of the selected model; an effort it does not support falls back to its default. */
     private fun syncEfforts() {
         val model = _selectedModelId.value
+        val knownModel = model in modelEfforts
         val list = modelEfforts[model].orEmpty()
         _efforts.value = list
-        if (list.isNotEmpty() && _effort.value.isNotBlank() && _effort.value !in list) {
-            _effort.value = prefs.effort.value.takeIf { it in list } ?: modelDefaultEffort[model]?.takeIf { it.isNotBlank() }.orEmpty()
+        when {
+            knownModel && list.isEmpty() -> _effort.value = ""
+            list.isNotEmpty() && _effort.value.isNotBlank() && _effort.value !in list ->
+                _effort.value = prefs.effort.value.takeIf { it in list } ?: modelDefaultEffort[model]?.takeIf { it.isNotBlank() }.orEmpty()
         }
     }
 
@@ -572,13 +590,17 @@ class DshChatBackend(
         val model = DshPreferences.modelOf(modelId)
         if (provider.isBlank() || model.isBlank()) return Result.failure(IllegalArgumentException("Pick a model as provider/model"))
         return client.setModel(sessionId, provider, model, effort).onSuccess {
-            withContext(worker) { appliedModel[sessionId] = "$modelId|${effort.orEmpty()}" }
+            val observedAt = System.nanoTime()
+            withContext(worker) {
+                rememberSessionModel(sessionId, DshTranscript.ModelSelection(modelId, effort.orEmpty()), observedAt)
+            }
         }
     }
 
     // ------------------------------------------------------------------ chats
 
     suspend fun refreshSessions() {
+        val requestedAt = System.nanoTime()
         val list = client.sessions().getOrElse { return }
         val convs = list.map { conversationOf(it) }
         backendScope.launch(worker) {
@@ -586,6 +608,7 @@ class DshChatBackend(
             for (s in list) {
                 if (s.custom_title) customTitles.add(s.id) else customTitles.remove(s.id)
                 if (s.running) running.add(s.id) else if (s.id != attachedId || !transcript.isTurnActive) running.remove(s.id)
+                s.modelSelection()?.let { rememberSessionModel(s.id, it, requestedAt) }
             }
             localConversations.keys.removeAll(list.map { it.id }.toSet())
             publishConversations(convs)
@@ -628,6 +651,17 @@ class DshChatBackend(
 
     private fun knownSnapshot(): Set<String> = synchronized(known) { known.toSet() }
 
+    private fun DshSession.modelSelection(): DshTranscript.ModelSelection? {
+        val modelId = DshPreferences.join(provider, model)
+        return modelId.takeIf { it.isNotBlank() }?.let { DshTranscript.ModelSelection(it, reasoning_effort) }
+    }
+
+    /** A read started before a model switch may complete after the switch has been confirmed. */
+    private fun rememberSessionModel(id: String, selection: DshTranscript.ModelSelection, observedAt: Long) {
+        val current = sessionModels[id]
+        if (current == null || current.observedAt <= observedAt) sessionModels[id] = SessionModel(selection, observedAt)
+    }
+
     override fun startNewChat() {
         val id = "session-" + UUID.randomUUID()
         _selectedModelId.value = defaultModelId()
@@ -664,7 +698,7 @@ class DshChatBackend(
         val conv = _conversations.value.find { it.id == id }
             ?: Conversation(id = id, title = L.agent.dshChatBackend.deepseekHarnessChat, sessionId = id, agent = AgentKind.DSH)
         store.currentConversation.value = conv
-        if (conv.modelId.isNotBlank()) { _selectedModelId.value = conv.modelId; syncEfforts() }
+        showModelSelection(DshTranscript.ModelSelection(conv.modelId))
         _planMode.value = false
         _todos.value = emptyList()
         _contextInfo.value = DshTranscript.ContextInfo()
@@ -678,6 +712,7 @@ class DshChatBackend(
         backendScope.launch(worker) {
             if (wantedId != id) return@launch
             switchTo(id)
+            sessionModels[id]?.selection?.let(::showModelSelection)
             if (synchronized(known) { id in known } || localConversations[id] == null) {
                 loadingHistory = true
                 try {
@@ -694,22 +729,78 @@ class DshChatBackend(
 
     /** Reads the newest turns of the chat on screen (on [worker]). */
     private suspend fun load(id: String) {
-        val page = client.transcript(id, tail = TAIL_TURNS).getOrElse { e ->
+        val requestedAt = System.nanoTime()
+        val page = client.transcript(id, tail = TAIL_TURNS, maxBytes = PAGE_BYTES, previews = toolPreviews).getOrElse { e ->
             // a chat that was never written in (opened from a link right after it was made) has no log yet
             if (attachedId == id && e.message?.contains("does not exist") != true) _conversationError.value = L.agent.dshChatBackend.couldNotLoadThisChatMessage(e.message)
             return
         }
         if (attachedId != id || wantedId != id) return
+        // A chat opened directly can reach its transcript before the sidebar has loaded its saved selection.
+        if (id !in sessionModels && lastServerList.none { it.id == id }) {
+            val saved = client.sessions().getOrNull()?.find { it.id == id }?.modelSelection()
+            if (attachedId != id || wantedId != id) return
+            if (saved != null) rememberSessionModel(id, saved, requestedAt)
+        }
         synchronized(known) { known.add(id) }
         transcript.loadHistory(page, active = id in running)
+        ai.antigem.ui.chat.ChatPerf.mark("history applied", "has_more=${page.has_more}", id)
         if (page.has_more) olderNotLoaded.add(id) else olderNotLoaded.remove(id)
         _hasOlder.value = page.has_more
-        // the picker shows what the chat last ran on
-        transcript.lastModel()?.let { _selectedModelId.value = it }
-        transcript.lastEffort()?.let { _effort.value = it }
-        syncEfforts()
+        val cached = sessionModels[id]
+        val selection = if (cached != null && cached.observedAt > requestedAt) cached.selection
+            else transcript.modelSelection(cached?.selection)
+        selection?.let {
+            rememberSessionModel(id, it, requestedAt)
+            showModelSelection(it)
+        }
         refreshFacts()
         emitNow()
+    }
+
+    private fun showModelSelection(selection: DshTranscript.ModelSelection) {
+        _selectedModelId.value = selection.modelId
+        _effort.value = selection.effort
+        syncEfforts()
+    }
+
+    override fun loadOlder() = loadOlderHistory()
+
+    /** Cards whose full result is being read (each once at a time). */
+    private val detailsLoading: MutableSet<String> = java.util.concurrent.ConcurrentHashMap.newKeySet()
+
+    override fun requestToolDetail(toolCall: ToolCall) {
+        if (!toolPreviews || !toolCall.detailPending) return
+        val id = attachedId ?: return
+        if (!detailsLoading.add(toolCall.id)) return
+        backendScope.launch(worker) {
+            try {
+                val seq = transcript.resultSeqOf(toolCall.id) ?: return@launch
+                val ev = client.event(id, seq).getOrNull() ?: return@launch
+                if (attachedId == id && transcript.replaceEvent(ev)) emitNow()
+            } finally {
+                detailsLoading.remove(toolCall.id)
+            }
+        }
+    }
+
+    override fun trimToNewest() {
+        val id = attachedId ?: return
+        if (_loadingOlder.value || transcript.isTurnActive || _messages.value.size <= TRIM_MESSAGES) return
+        _loadingOlder.value = true
+        backendScope.launch(worker) {
+            try {
+                val page = client.transcript(id, tail = TAIL_TURNS, maxBytes = PAGE_BYTES, previews = toolPreviews).getOrNull() ?: return@launch
+                if (attachedId != id || transcript.isTurnActive) return@launch
+                // a fresh transcript with the newest page only (made on this thread: no update sees it half made)
+                transcript = DshTranscript(id).also { it.loadHistory(page, active = id in running) }
+                if (page.has_more) olderNotLoaded.add(id) else olderNotLoaded.remove(id)
+                _hasOlder.value = page.has_more
+                emitNow()
+            } finally {
+                _loadingOlder.value = false
+            }
+        }
     }
 
     /** Older turns of the chat on screen (one page before the oldest loaded); false when there are none. */
@@ -723,7 +814,7 @@ class DshChatBackend(
                     withContext(Dispatchers.Main) { onDone(false) }
                     return@launch
                 }
-                val page = client.transcript(id, tail = TAIL_TURNS, beforeSeq = transcript.firstSeq).getOrNull()
+                val page = client.transcript(id, tail = TAIL_TURNS, beforeSeq = transcript.firstSeq, maxBytes = PAGE_BYTES, previews = toolPreviews).getOrNull()
                 if (page == null || attachedId != id) {
                     withContext(Dispatchers.Main) { onDone(false) }
                     return@launch
@@ -916,14 +1007,11 @@ class DshChatBackend(
     private suspend fun applyChatModel(id: String) {
         val model = _selectedModelId.value
         if (model.isBlank()) return
-        val effort = _effort.value
-        val want = "$model|$effort"
-        val current = appliedModel[id] ?: (if (attachedId == id) transcript.lastModel()?.let { "$it|${transcript.lastEffort().orEmpty()}" } else null)
-        if (current == want) return
-        // the chat ran on this model already and no effort was picked: nothing to switch
-        if (effort.isBlank() && current?.substringBefore('|') == model) return
+        val effort = if (model in modelEfforts && modelEfforts[model].isNullOrEmpty()) "" else _effort.value
+        val want = DshTranscript.ModelSelection(model, effort)
+        if (!shouldApplyChatModel(sessionModels[id]?.selection, want)) return
         client.setModel(id, DshPreferences.providerOf(model), DshPreferences.modelOf(model), effort.ifBlank { null })
-            .onSuccess { appliedModel[id] = want }
+            .onSuccess { rememberSessionModel(id, want, System.nanoTime()) }
             .onFailure { _toasts.tryEmit(L.agent.dshChatBackend.couldNotSwitchToModel(modelLabel(model), it.message)) }
     }
 
@@ -980,6 +1068,7 @@ class DshChatBackend(
                 localConversations.remove(id)
                 lastServerList = lastServerList.filter { it.id != id && it.parentConversationId != id }
                 synchronized(known) { known.remove(id) }
+                sessionModels.remove(id)
                 queues.remove(id)
                 publishConversations()
             }
@@ -1490,7 +1579,7 @@ class DshChatBackend(
         val question = mine.firstOrNull { it.isQuestion && !it.isPlanReview }?.let { q ->
             DshTranscript.Question(q.key, q.params.a("questions").orEmpty().mapNotNull { it.obj() })
         }
-        _messages.value = transcript.toChatMessages(id, awaiting, question)
+        _messages.value = ai.antigem.ui.chat.ChatPerf.emit { transcript.toChatMessages(id, awaiting, question) }
         _pendingApprovals.value = approvals
         _isStreaming.value = transcript.isTurnActive
         publishQueue()
@@ -1511,6 +1600,10 @@ class DshChatBackend(
         private const val START_LINE_LINGER_MS = 10_000L
         /** Turns read when a chat opens (older ones: [loadOlderHistory]). */
         private const val TAIL_TURNS = 40
+        /** ...or fewer, when those turns are bigger than this (tool output): a page stays quick to load and convert. */
+        private const val PAGE_BYTES = 400_000
+        /** Messages of the open chat above which [trimToNewest] goes back to its newest turns. */
+        private const val TRIM_MESSAGES = 80
 
         /** dsh's own commands (the SDK's only ones): sent as the message's only text. */
         // (no /permission: dsh mounts its permission presets only with a confining sandbox, which Android has not)
@@ -1525,6 +1618,9 @@ class DshChatBackend(
 
         /** The approval card's id when dsh named no tool call. */
         fun approvalToolId(key: String) = "dsha_" + DshTranscript.safeId(key)
+
+        /** Whether dsh needs to change the model or effort, including resetting the effort to its default. */
+        internal fun shouldApplyChatModel(current: DshTranscript.ModelSelection?, want: DshTranscript.ModelSelection): Boolean = current != want
 
         /** "1M" / "128K". */
         fun tokenLabel(n: Long): String = when {

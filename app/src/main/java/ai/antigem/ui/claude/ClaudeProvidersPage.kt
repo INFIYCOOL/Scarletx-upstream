@@ -105,6 +105,8 @@ import androidx.compose.ui.semantics.toggleableState
 import androidx.compose.ui.state.ToggleableState
 import ai.antigem.ui.settings.SettingsSection
 import ai.antigem.ui.settings.search.searchableSetting
+import ai.antigem.ui.components.LocalTalkBackOn
+import ai.antigem.ui.components.a11yMinTouchTarget
 
 private const val OPENROUTER_BASE_URL = "https://openrouter.ai/api"
 
@@ -154,6 +156,9 @@ fun ProvidersPage(deps: ClaudeSettingsDeps) {
     val backend = deps.backend
     val context = LocalContext.current
     val providers by backend.providers.collectAsState()
+    val claudeSettings by deps.config.settings.collectAsState()
+    val settingsError by deps.config.settingsError.collectAsState()
+    val savingTimeout by deps.config.savingTimeout.collectAsState()
     val settingsEndpoint by backend.settingsEndpoint.collectAsState()
     val conflicts by backend.settingsConflicts.collectAsState()
     var editing by remember { mutableStateOf<ClaudeProvider?>(null) }
@@ -163,13 +168,32 @@ fun ProvidersPage(deps: ClaudeSettingsDeps) {
     var restarting by remember { mutableStateOf(false) }
     val testing = remember { mutableStateMapOf<String, Boolean>() }
     val results = remember { mutableStateMapOf<String, ClaudeProviderTestResult>() }
-    LaunchedEffect(Unit) { backend.refreshProviders() }
+    LaunchedEffect(Unit) {
+        backend.refreshProviders()
+        deps.config.loadSettings()
+    }
     val muted = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.55f)
 
     Text(L.claude.providers.otherAnthropicCompatibleApis, fontWeight = FontWeight.Bold, fontSize = 14.sp)
     Text(
         L.claude.providers.openrouterKimiDeepseekZAiTheir,
         fontSize = 11.5.sp, color = muted
+    )
+    ai.antigem.ui.agents.AgentTimeoutCard(
+        seconds = deps.config.apiTimeoutSec(claudeSettings),
+        presets = listOf(0, 90, 180, 300, 900, 1800),
+        zeroLabel = L.agents.timeout.default10Min,
+        accent = ClaudeAccent,
+        subtitle = L.claude.providers.responseTimeoutHint,
+        saving = savingTimeout || (claudeSettings == null && settingsError == null),
+        onSelect = { deps.config.setApiTimeoutSec(it) },
+        modifier = Modifier.searchableSetting(
+            SettingsSection.CLAUDE_PAGE,
+            L.agents.timeout.responseTimeout,
+            hint = L.claude.providers.responseTimeoutHint,
+            keywords = "timeout api_timeout_ms wait seconds slow model",
+            page = "PROVIDERS"
+        )
     )
     // Claude Code speaks only Anthropic's API: other providers work better in OpenCode
     val oc = ai.antigem.ui.components.OpenCodeAccent
@@ -195,6 +219,7 @@ fun ProvidersPage(deps: ClaudeSettingsDeps) {
                     importing = true
                     backend.importSettingsProvider { err ->
                         importing = false
+                        if (err == null) deps.config.loadSettings()
                         Toast.makeText(context, err ?: L.claude.providers.movedIntoAProvider, Toast.LENGTH_SHORT).show()
                     }
                 }) { Text(if (importing) L.claude.providers.moving else L.claude.providers.moveIntoAProvider, color = ClaudeAccent) }
@@ -694,8 +719,8 @@ private fun ProviderEditor(
                                 TextButton(enabled = !testing, onClick = { runTest(m.id) }, contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 8.dp)) {
                                     Text(L.claude.providers.test, color = ClaudeAccent, fontSize = 12.sp)
                                 }
-                                IconButton(onClick = { editingModel = m }, modifier = Modifier.size(32.dp)) { Icon(Icons.Outlined.Edit, L.claude.providers.editModel, Modifier.size(16.dp)) }
-                                IconButton(onClick = { models = models - m }, modifier = Modifier.size(32.dp)) { Icon(Icons.Outlined.Close, L.claude.providers.removeModel, Modifier.size(16.dp)) }
+                                IconButton(onClick = { editingModel = m }, modifier = Modifier.a11yMinTouchTarget(LocalTalkBackOn.current).size(32.dp)) { Icon(Icons.Outlined.Edit, L.claude.providers.editModel, Modifier.size(16.dp)) }
+                                IconButton(onClick = { models = models - m }, modifier = Modifier.a11yMinTouchTarget(LocalTalkBackOn.current).size(32.dp)) { Icon(Icons.Outlined.Close, L.claude.providers.removeModel, Modifier.size(16.dp)) }
                             }
                         }
                         Row(verticalAlignment = Alignment.CenterVertically) {

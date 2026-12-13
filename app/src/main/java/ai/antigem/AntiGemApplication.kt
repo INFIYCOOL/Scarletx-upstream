@@ -2,13 +2,11 @@ package ai.antigem
 
 import android.app.Application
 import android.content.Context
-import android.content.pm.PackageManager
-import android.os.Build
+
 import ai.antigem.data.adb.AdbConnectManager
 import ai.antigem.data.updater.PluginUpdateCheckWorker
 import ai.antigem.data.updater.UpdateCheckWorker
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
-import ai.antigem.i18n.L
 
 class AntiGemApplication : Application(), coil.ImageLoaderFactory, androidx.work.Configuration.Provider {
     /**
@@ -71,7 +69,12 @@ class AntiGemApplication : Application(), coil.ImageLoaderFactory, androidx.work
             else -> return
         }
         ai.antigem.ui.chat.ChatFeedCache.trimToCurrent()
+        // the open chat's newest part goes to disk: it shows at once if the process is ended and the chat opened again
+        @Suppress("DEPRECATION")
+        if (level == android.content.ComponentCallbacks2.TRIM_MEMORY_UI_HIDDEN) ai.antigem.ui.chat.ChatTails.onAppHidden()
         if (keep < 1f) {
+            // other chats' newest parts kept in memory (their copies on disk stay)
+            ai.antigem.ui.chat.ChatTails.trimMemory()
             ai.antigem.ui.components.CodeBlockCache.trim(keep)
             ai.antigem.ui.components.MarkdownTextCache.trim(keep)
             // the theme cards' pictures: drawn again (off the main thread) when a theme picker is opened
@@ -116,8 +119,12 @@ class AntiGemApplication : Application(), coil.ImageLoaderFactory, androidx.work
         })
         // loads the saved server addresses, Remote mode and the SSH key into memory before anything connects
         ai.antigem.data.preferences.AuthPreferences(this)
+        // Load the shared Compose state for Developer options before any screen takes a snapshot.
+        ai.antigem.data.debug.DeveloperOptions.init(this)
         // whether replies show their cost (Settings → Appearance), from the prefs file just read
         ai.antigem.data.preferences.ReplyCostSetting.init(this)
+        // jump-to-bottom button position, opacity, idle fade and gap above the input box
+        ai.antigem.data.preferences.JumpButtonSetting.init(this)
         // how the app talks to the Antigravity hub: gRPC, or its WebSocket once gRPC is gone (saved mode, default AUTO)
         ai.antigem.data.remote.core.hubws.HubTransport.init(this)
         // where chat pictures that arrive as data are kept as files (its trim runs in the background)
@@ -126,6 +133,8 @@ class AntiGemApplication : Application(), coil.ImageLoaderFactory, androidx.work
         ai.antigem.theme.ThemeManager.init(this)
         // the chat wallpaper choice (the user's picture, if any, loads in the background)
         ai.antigem.theme.ChatWallpaper.init(this)
+        // the terminal: the app theme's colors or Termux's own black look (Settings → Terminal)
+        ai.antigem.theme.ThemeTerminal.init(this)
         // picture pets (pet packs): the list loads in the background; power state for their still frames
         ai.antigem.ui.components.pet.pack.PetPacks.init(this)
         ai.antigem.ui.components.pet.pack.PetStore.init(this)

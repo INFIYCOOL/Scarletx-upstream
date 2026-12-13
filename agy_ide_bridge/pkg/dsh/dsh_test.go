@@ -340,7 +340,7 @@ func TestRemoveKeepsChatsAndSettings(t *testing.T) {
 	chat := filepath.Join(home, ".dsh", "sessions", "x", "session.v4.jsonl.zstd")
 	writeFile(t, chat, "chat")
 
-	if err := m.remove(&installJob{}, false); err != nil {
+	if err := m.remove(&installJob{}, false, false); err != nil {
 		t.Fatal(err)
 	}
 	for _, gone := range []string{m.l.versionsDir(), m.l.rtDir(), m.launcherPath()} {
@@ -360,14 +360,21 @@ func TestRemoveKeepsChatsAndSettings(t *testing.T) {
 		t.Fatal("still installed")
 	}
 
-	if err := m.remove(&installJob{}, true); err != nil {
+	if err := m.remove(&installJob{}, false, true); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := os.Stat(m.l.root); !os.IsNotExist(err) {
 		t.Fatal("an empty ~/.local/share/dsh should be removed with the settings")
 	}
 	if _, err := os.Stat(chat); err != nil {
-		t.Fatal("chats must stay")
+		t.Fatal("chats must stay when deleteData is false")
+	}
+
+	if err := m.remove(&installJob{}, true, false); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(filepath.Join(home, ".dsh")); !os.IsNotExist(err) {
+		t.Fatal("~/.dsh should be removed when deleteData is true")
 	}
 }
 
@@ -642,7 +649,7 @@ func TestReadTranscriptPages(t *testing.T) {
 		return strings.Join(out, ",")
 	}
 
-	all, err := m.ReadTranscript(context.Background(), id, 0, -1, -1)
+	all, err := m.ReadTranscript(context.Background(), id, 0, 0, -1, -1)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -666,23 +673,33 @@ func TestReadTranscriptPages(t *testing.T) {
 		t.Fatal("request/context must stay (context meter)")
 	}
 
-	last, _ := m.ReadTranscript(context.Background(), id, 1, -1, -1)
+	last, _ := m.ReadTranscript(context.Background(), id, 1, 0, -1, -1)
 	if len(last.Events) != 5 || !last.HasMore || last.FirstSeq != 17 || types(last) != "turn/start,user/message,request/context,assistant/message,turn/end" {
 		t.Fatalf("tail 1: %s first %d more %v", types(last), last.FirstSeq, last.HasMore)
 	}
-	older, _ := m.ReadTranscript(context.Background(), id, 1, last.FirstSeq, -1)
+	older, _ := m.ReadTranscript(context.Background(), id, 1, 0, last.FirstSeq, -1)
 	if older.FirstSeq != 9 || older.LastSeq != 16 || !older.HasMore {
 		t.Fatalf("older page %d..%d more %v", older.FirstSeq, older.LastSeq, older.HasMore)
 	}
-	oldest, _ := m.ReadTranscript(context.Background(), id, 5, older.FirstSeq, -1)
+	oldest, _ := m.ReadTranscript(context.Background(), id, 5, 0, older.FirstSeq, -1)
 	if oldest.FirstSeq != 0 || oldest.HasMore {
 		t.Fatalf("oldest page starts at %d, more %v", oldest.FirstSeq, oldest.HasMore)
 	}
-	after, _ := m.ReadTranscript(context.Background(), id, 0, -1, 20)
+	// a byte budget smaller than one turn: the newest turn alone, older ones left for the next page
+	small, _ := m.ReadTranscript(context.Background(), id, 5, 1, -1, -1)
+	if small.FirstSeq != 17 || !small.HasMore || len(small.Events) != 5 {
+		t.Fatalf("max_bytes 1: first %d more %v events %d", small.FirstSeq, small.HasMore, len(small.Events))
+	}
+	// a budget bigger than the chat changes nothing
+	big, _ := m.ReadTranscript(context.Background(), id, 5, 1<<20, -1, -1)
+	if big.FirstSeq != 0 || big.HasMore || len(big.Events) != len(all.Events) {
+		t.Fatalf("max_bytes 1 MiB: first %d more %v events %d", big.FirstSeq, big.HasMore, len(big.Events))
+	}
+	after, _ := m.ReadTranscript(context.Background(), id, 0, 0, -1, 20)
 	if after.FirstSeq != 22 || after.LastSeq != 24 {
 		t.Fatalf("after_seq 20: %d..%d", after.FirstSeq, after.LastSeq)
 	}
-	if _, err := m.ReadTranscript(context.Background(), "session-nope", 0, -1, -1); err == nil {
+	if _, err := m.ReadTranscript(context.Background(), "session-nope", 0, 0, -1, -1); err == nil {
 		t.Fatal("unknown chat")
 	}
 }
@@ -827,6 +844,44 @@ func TestCustomProviderOptions(t *testing.T) {
 	g.ID, g.API, g.Compat = "gem", APIGemini, nil
 	if err := validateCustomProviders([]CustomProvider{a, g}); err != nil {
 		t.Fatalf("anthropic / gemini: %v", err)
+	}
+}
+
+func TestResponseTimeoutRoutes(t *testing.T) {
+	pDefault := sailProvider()
+	pOverride := sailProvider()
+	pOverride.ID = "sail2"
+	pOverride.IdleTimeoutSec, pOverride.TimeoutSec = 120, 400
+	// short default (90s): sets streamIdleTimeoutMs only, leaves timeoutMs untouched
+	cfg := Config{
+		Provider:           "openrouter",
+		Keys:               map[string]string{"OPENROUTER_API_KEY": "k"},
+		ResponseTimeoutSec: 90,
+		CustomProviders:    []CustomProvider{pDefault, pOverride},
+	}
+	routes := piAiRoutes(cfg)
+	or := routes["openrouter"].(map[string]interface{})
+	if or["streamIdleTimeoutMs"] != 90000 || or["timeoutMs"] != nil {
+		t.Fatalf("openrouter 90s: %v", or)
+	}
+	sd := routes["sail"].(map[string]interface{})
+	if sd["streamIdleTimeoutMs"] != 90000 || sd["timeoutMs"] != nil {
+		t.Fatalf("custom fallback 90s: %v", sd)
+	}
+	so := routes["sail2"].(map[string]interface{})
+	if so["streamIdleTimeoutMs"] != 120000 || so["timeoutMs"] != 400000 {
+		t.Fatalf("custom override 90s: %v", so)
+	}
+	// long default (600s > 5 min): raises both streamIdleTimeoutMs and timeoutMs where unset
+	cfg.ResponseTimeoutSec = 600
+	routes = piAiRoutes(cfg)
+	or = routes["openrouter"].(map[string]interface{})
+	if or["streamIdleTimeoutMs"] != 600000 || or["timeoutMs"] != 600000 {
+		t.Fatalf("openrouter 600s: %v", or)
+	}
+	so = routes["sail2"].(map[string]interface{})
+	if so["streamIdleTimeoutMs"] != 120000 || so["timeoutMs"] != 400000 {
+		t.Fatalf("custom override 600s: %v", so)
 	}
 }
 

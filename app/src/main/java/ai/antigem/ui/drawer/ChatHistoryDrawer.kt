@@ -2,7 +2,8 @@ package ai.antigem.ui.drawer
 
 import ai.antigem.theme.pageWallpaper
 import ai.antigem.data.clipboard.SafeClipboard
-import ai.antigem.ui.components.accent
+import ai.antigem.ui.components.AgentLogo
+import ai.antigem.ui.components.label
 import android.util.Log
 import kotlinx.coroutines.Dispatchers
 import androidx.compose.animation.AnimatedVisibility
@@ -99,6 +100,8 @@ import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.toggleableState
 import androidx.compose.ui.state.ToggleableState
+import ai.antigem.ui.components.LocalTalkBackOn
+import ai.antigem.ui.components.a11yMinTouchTarget
 
 /** Group key of the pinned chats when grouping by workspace (can't clash with a folder name). */
 private const val PINNED_GROUP = "\u0000pinned"
@@ -632,7 +635,7 @@ fun ChatHistoryDrawer(
                 // the same line as the chat's 52dp top bar title and icons
                 .padding(start = 16.dp, end = 16.dp, bottom = 16.dp, top = 6.dp)
         ) {
-            // ---------------- header: brand on the left; exit, new chat and the ⋮ menu on the right ----------------
+            // ---------------- header: title on the left; exit, new chat and the ⋮ menu on the right ----------------
             // (search, workspace grouping and the archive are in the ⋮ menu)
             Row(
                 modifier = Modifier
@@ -641,7 +644,7 @@ fun ChatHistoryDrawer(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Text(
-                    text = "AntiGem",
+                    text = L.drawer.chatHistoryDrawer.sessions,
                     fontSize = 19.sp,
                     fontWeight = FontWeight.Bold,
                     letterSpacing = (-0.3).sp,
@@ -653,6 +656,7 @@ fun ChatHistoryDrawer(
                 fun HeaderIcon(icon: androidx.compose.ui.graphics.vector.ImageVector, description: String, active: Boolean, onClick: () -> Unit) {
                     Box(
                         modifier = Modifier
+                            .a11yMinTouchTarget(LocalTalkBackOn.current)
                             .size(36.dp)
                             .clip(CircleShape)
                             .background(if (active) ClaudeTerracotta.copy(alpha = 0.14f) else Color.Transparent)
@@ -671,6 +675,7 @@ fun ChatHistoryDrawer(
                 // Exit app: quiet until pressed (it asks first)
                 Box(
                     modifier = Modifier
+                        .a11yMinTouchTarget(LocalTalkBackOn.current)
                         .size(36.dp)
                         .clip(CircleShape)
                         .clickable { showExitConfirmDialog = true },
@@ -797,7 +802,7 @@ fun ChatHistoryDrawer(
                         // Deep search (message contents, filters)
                         IconButton(
                             onClick = { showFullSearchDialog = true },
-                            modifier = Modifier.size(34.dp)
+                            modifier = Modifier.a11yMinTouchTarget(LocalTalkBackOn.current).size(34.dp)
                         ) {
                             Icon(
                                 imageVector = Icons.Default.Tune,
@@ -813,7 +818,7 @@ fun ChatHistoryDrawer(
                                 onSearchQueryChange("")
                                 isSearchActive = false
                             },
-                            modifier = Modifier.size(32.dp)
+                            modifier = Modifier.a11yMinTouchTarget(LocalTalkBackOn.current).size(32.dp)
                         ) {
                             Icon(
                                 imageVector = Icons.Default.Close,
@@ -861,64 +866,20 @@ fun ChatHistoryDrawer(
             Spacer(modifier = Modifier.height(10.dp))
 
             if (showFilterBar) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 12.dp, vertical = 2.dp)
-                        .horizontalScroll(rememberScrollState()),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    val allItems = buildList {
-                        add(null to L.drawer.chatHistoryDrawer.all)
-                        visibleAgents.forEach { agent ->
-                            val label = when (agent) {
-                                ai.antigem.domain.model.AgentKind.AGY -> L.common.antigravity
-                                ai.antigem.domain.model.AgentKind.CLAUDE -> L.common.claude
-                                ai.antigem.domain.model.AgentKind.OPENCODE -> L.drawer.chatHistoryDrawer.opencode
-                                ai.antigem.domain.model.AgentKind.CODEX -> L.common.codex
-                                ai.antigem.domain.model.AgentKind.LOCAL -> L.common.onDevice
-                                ai.antigem.domain.model.AgentKind.DSH -> L.common.deepseekHarness
-                            }
-                            add(agent to label)
-                        }
+                ChatHistoryFilters(
+                    agents = visibleAgents,
+                    selectedAgent = agentFilter,
+                    jarvisEnabled = jarvisEnabled,
+                    jarvisSelected = jarvisFilter,
+                    onSelectAgent = { agent ->
+                        jarvisFilter = false
+                        agentFilter = agent
+                    },
+                    onSelectJarvis = {
+                        agentFilter = null
+                        jarvisFilter = true
                     }
-                    allItems.forEach { (agent, label) ->
-                        val selected = !jarvisFilter && agentFilter == agent
-                        val accent = agent?.accent() ?: ClaudeTerracotta
-                        Text(
-                            text = label,
-                            fontSize = 11.5.sp,
-                            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
-                            color = if (selected) accent else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f),
-                            modifier = Modifier
-                                .clip(RoundedCornerShape(12.dp))
-                                .background(if (selected) accent.copy(alpha = 0.14f) else Color.Transparent)
-                                .selectable(selected = selected, role = Role.RadioButton) { jarvisFilter = false; agentFilter = agent }
-                                .padding(horizontal = 10.dp, vertical = 4.dp)
-                        )
-                    }
-                    if (jarvisEnabled) {
-                        val jarvisAccent = ai.antigem.ui.jarvis.Cyan
-                        Row(
-                            modifier = Modifier
-                                .clip(RoundedCornerShape(12.dp))
-                                .background(if (jarvisFilter) jarvisAccent.copy(alpha = 0.14f) else Color.Transparent)
-                                .selectable(selected = jarvisFilter, role = Role.RadioButton) { agentFilter = null; jarvisFilter = true }
-                                .padding(start = 7.dp, end = 10.dp, top = 3.dp, bottom = 3.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            ai.antigem.ui.jarvis.JarvisBotIcon(15.dp, if (jarvisFilter) jarvisAccent else jarvisAccent.copy(alpha = 0.7f))
-                            Spacer(modifier = Modifier.width(4.dp))
-                            Text(
-                                text = L.common.jarvis,
-                                fontSize = 11.5.sp,
-                                fontWeight = if (jarvisFilter) FontWeight.SemiBold else FontWeight.Normal,
-                                color = if (jarvisFilter) jarvisAccent else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f)
-                            )
-                        }
-                    }
-                }
+                )
             }
 
             // archive view: say so, or the list looks like chats went missing
@@ -1439,7 +1400,7 @@ fun ChatHistoryDrawer(
                                     containerColor = ClaudeTerracotta.copy(alpha = 0.15f),
                                     contentColor = ClaudeTerracotta
                                 ),
-                                modifier = Modifier.height(32.dp)
+                                modifier = Modifier.a11yMinTouchTarget(LocalTalkBackOn.current).height(32.dp)
                             ) {
                                 Icon(
                                     imageVector = Icons.AutoMirrored.Outlined.Login,
@@ -1644,7 +1605,7 @@ private fun buildVisibleChatTree(
 private fun ChatHistoryItemRow(
     conv: Conversation,
     isSelected: Boolean,
-    /** A Jarvis chat: marked with Jarvis' robot face instead of the chat bubble. */
+    /** A Jarvis chat uses Jarvis' robot face. */
     isJarvis: Boolean = false,
     activeInst: ai.antigem.data.remote.AgyActiveInstance?,
     isActivelyRunning: Boolean,
@@ -1742,33 +1703,22 @@ private fun ChatHistoryItemRow(
             Spacer(modifier = Modifier.width(8.dp))
         } else {
             Box(contentAlignment = Alignment.Center) {
-                // Claude chats are marked by an orange chat icon (instead of a "Claude" text badge)
-                val isClaudeChat = conv.agent == ai.antigem.domain.model.AgentKind.CLAUDE
-                val isOpenCodeChat = conv.agent == ai.antigem.domain.model.AgentKind.OPENCODE
-                val isCodexChat = conv.agent == ai.antigem.domain.model.AgentKind.CODEX
-                val isLocalChat = conv.agent == ai.antigem.domain.model.AgentKind.LOCAL
-                val isDshChat = conv.agent == ai.antigem.domain.model.AgentKind.DSH
-                if (member != null) {
-                    ai.antigem.ui.teams.MemberFace(member, 19.dp)
-                } else if (isJarvis) {
-                    ai.antigem.ui.jarvis.JarvisBotIcon(19.dp, ai.antigem.ui.jarvis.Cyan.copy(alpha = if (isSelected) 1f else 0.85f))
-                } else Icon(
-                    // an Antigravity cloud chat (Remote Agents) shows a cloud
-                    imageVector = if (conv.isCloud) Icons.Outlined.Cloud else Icons.Outlined.ChatBubbleOutline,
-                    contentDescription = if (conv.isCloud) L.drawer.chatHistoryDrawer.cloudChat else if (isClaudeChat) L.drawer.chatHistoryDrawer.claudeCodeChat else if (isOpenCodeChat) L.drawer.chatHistoryDrawer.opencodeChat else if (isCodexChat) L.drawer.chatHistoryDrawer.codexChat else null,
-                    tint = when {
-                        conv.isCloud -> ai.antigem.theme.GeminiBlue.copy(alpha = if (isSelected) 1f else 0.85f)
-                        isClaudeChat -> ai.antigem.ui.components.ClaudeAccent.copy(alpha = if (isSelected) 1f else 0.85f)
-                        isOpenCodeChat -> ai.antigem.ui.components.OpenCodeAccent.copy(alpha = if (isSelected) 1f else 0.85f)
-                        isCodexChat -> ai.antigem.ui.components.CodexAccent.copy(alpha = if (isSelected) 1f else 0.85f)
-                        isLocalChat -> ai.antigem.ui.components.LocalAccent.copy(alpha = if (isSelected) 1f else 0.85f)
-                        isDshChat -> ai.antigem.ui.components.DshAccent.copy(alpha = if (isSelected) 1f else 0.85f)
-                        // an Antigravity chat stays white when selected (the theme accent read as another agent's colour)
-                        isSelected -> MaterialTheme.colorScheme.onSurface
-                        else -> MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f)
-                    },
-                    modifier = Modifier.size(17.dp)
-                )
+                when {
+                    member != null -> ai.antigem.ui.teams.MemberFace(member, 19.dp)
+                    isJarvis -> ai.antigem.ui.jarvis.JarvisBotIcon(19.dp, ai.antigem.ui.jarvis.Cyan.copy(alpha = if (isSelected) 1f else 0.85f))
+                    conv.isCloud -> Icon(
+                        imageVector = Icons.Outlined.Cloud,
+                        contentDescription = L.drawer.chatHistoryDrawer.cloudChat,
+                        tint = GeminiBlue.copy(alpha = if (isSelected) 1f else 0.85f),
+                        modifier = Modifier.size(17.dp)
+                    )
+                    else -> AgentLogo(
+                        agent = conv.agent,
+                        modifier = Modifier.size(17.dp),
+                        background = if (isSelected) MaterialTheme.colorScheme.surfaceVariant else MaterialTheme.colorScheme.surface,
+                        contentDescription = conv.agent.label()
+                    )
+                }
                 if (statusDotColor != null) {
                     Box(
                         modifier = Modifier
@@ -2418,7 +2368,7 @@ fun SearchChatsDialog(
 
                     IconButton(
                         onClick = onDismiss,
-                        modifier = Modifier.size(32.dp)
+                        modifier = Modifier.a11yMinTouchTarget(LocalTalkBackOn.current).size(32.dp)
                     ) {
                         Icon(
                             imageVector = Icons.Default.Close,
@@ -2483,7 +2433,7 @@ fun SearchChatsDialog(
                         if (query.isNotEmpty()) {
                             IconButton(
                                 onClick = { query = "" },
-                                modifier = Modifier.size(24.dp)
+                                modifier = Modifier.a11yMinTouchTarget(LocalTalkBackOn.current).size(24.dp)
                             ) {
                                 Icon(
                                     imageVector = Icons.Default.Close,

@@ -1255,7 +1255,8 @@ object JarvisMcp {
         val id = resolveId(args) ?: return error("No chat on screen. Give an id.")
         val c = vm.allConversations.value.find { it.id == id } ?: vm.currentConversation.value?.takeIf { it.id == id }
             ?: return error("No chat with that id.")
-        val msgs = if (vm.currentConversation.value?.id == id) vm.messages.value else JarvisController.readChat(id)
+        // (the chat on screen only when all of it is loaded: a long chat opens on its newest part)
+        val msgs = if (vm.currentConversation.value?.id == id && !vm.hasOlderMessages(id)) vm.messages.value else JarvisController.readChat(id)
         val pending = JarvisController.allPending().filter { it.chatId == id }
         return json(convJson(c).apply {
             put("message_count", msgs.size)
@@ -1268,7 +1269,7 @@ object JarvisMcp {
 
     private suspend fun readChat(args: JSONObject): JSONObject {
         val id = resolveId(args) ?: return error("No chat on screen. Give an id.")
-        var msgs = if (vm.currentConversation.value?.id == id) vm.messages.value else JarvisController.readChat(id)
+        var msgs = if (vm.currentConversation.value?.id == id && !vm.hasOlderMessages(id)) vm.messages.value else JarvisController.readChat(id)
         val role = args.optString("role", "all")
         if (role != "all") msgs = msgs.filter { roleName(it) == role }
         msgs = msgs.filter { it.content.isNotBlank() || it.toolCalls.isNotEmpty() }
@@ -1450,21 +1451,24 @@ object JarvisMcp {
     }
 
     private fun bool(key: String, about: String, own: Boolean, get: () -> Boolean, set: (Boolean) -> Unit) =
-        Setting(key, about, "true|false", own, get = { get() }, set = { v -> parseBool(v)?.let { set(it); null } ?: "Use true or false." })
+        Setting(key, about, "true|false", own, get = { get() }, set = { v -> val b = parseBool(v); if (b == null) "Use true or false." else { set(b); null } })
 
     private fun choice(key: String, about: String, own: Boolean, choices: List<String>, get: () -> String, set: (String) -> Unit) =
         Setting(key, about, choices.joinToString("|"), own, get = { get() }, set = { v ->
-            choices.firstOrNull { it.equals(v.trim(), true) }?.let { set(it); null } ?: "Use one of ${choices.joinToString()}."
+            val c = choices.firstOrNull { it.equals(v.trim(), true) }
+            if (c == null) "Use one of ${choices.joinToString()}." else { set(c); null }
         })
 
     private fun num(key: String, about: String, own: Boolean, range: ClosedFloatingPointRange<Float>, get: () -> Float, set: (Float) -> Unit) =
         Setting(key, about, "${range.start}-${range.endInclusive}", own, get = { get() }, set = { v ->
-            v.trim().removeSuffix("x").toFloatOrNull()?.let { set(it.coerceIn(range)); null } ?: "Not a number."
+            val n = v.trim().removeSuffix("x").toFloatOrNull()
+            if (n == null) "Not a number." else { set(n.coerceIn(range)); null }
         })
 
     private fun int(key: String, about: String, own: Boolean, range: IntRange, get: () -> Int, set: (Int) -> Unit) =
         Setting(key, about, "${range.first}-${range.last}", own, get = { get() }, set = { v ->
-            v.trim().toFloatOrNull()?.let { set(it.toInt().coerceIn(range)); null } ?: "Not a number."
+            val n = v.trim().toFloatOrNull()
+            if (n == null) "Not a number." else { set(n.toInt().coerceIn(range)); null }
         })
 
     private fun textS(key: String, about: String, own: Boolean, get: () -> String, set: (String) -> Unit) =
@@ -1495,8 +1499,9 @@ object JarvisMcp {
                 ai.antigem.theme.BuiltInThemes.all.joinToString("|") { it.id } + "|or a custom theme's name", false,
                 get = { ai.antigem.theme.ThemeManager.current.let { "${it.id} (${it.name}, ${if (it.dark) "dark" else "light"})" } },
                 set = { v ->
-                    ai.antigem.theme.ThemeManager.find(v)?.let { ai.antigem.theme.ThemeManager.select(it); null }
-                        ?: "No theme \"$v\". Themes: ${ai.antigem.theme.ThemeManager.all().joinToString { "${it.name} (${it.id})" }}"
+                    val t = ai.antigem.theme.ThemeManager.find(v)
+                    if (t != null) { ai.antigem.theme.ThemeManager.select(t); null }
+                    else "No theme \"$v\". Themes: ${ai.antigem.theme.ThemeManager.all().joinToString { "${it.name} (${it.id})" }}"
                 }),
             Setting("app_language", "The app's language by id or name (en = English). Translating: the language_mcp tools.",
                 "en|or a language's id or name", false,
@@ -1507,11 +1512,12 @@ object JarvisMcp {
                     else "No language \"$v\". Languages: " + ai.antigem.i18n.LanguageManager.refreshList().joinToString { "${it.name} (${it.id})" }
                 }),
             Setting("chat_font_scale", "Chat text size", "0.8-1.6", false, get = { vm.chatFontScale.first() }, set = { v ->
-                v.trim().removeSuffix("x").toFloatOrNull()?.let { vm.setChatFontScale(it.coerceIn(0.8f, 1.6f)); null } ?: "Not a number."
+                val n = v.trim().removeSuffix("x").toFloatOrNull()
+                if (n == null) "Not a number." else { vm.setChatFontScale(n.coerceIn(0.8f, 1.6f)); null }
             }),
             bool("group_chats_by_workspace", "Group the chat list by project", false, { vm.groupChatsByWorkspace.value }, { vm.setGroupChatsByWorkspace(it) }),
             bool("group_agent_steps", "Fold runs of agent thinking and tool calls into one progress pill (off: every step is its own tile)", false, { vm.groupAgentSteps.value }, { vm.setGroupAgentSteps(it) }),
-            int("group_steps_min", "With group_agent_steps on: fold a run of agent thinking and tool calls once it has at least this many steps (1 = every run)", false, 1..10, { vm.groupStepsMin.value }, { vm.setGroupStepsMin(it) }),
+            int("group_steps_min", "With group_agent_steps on: fold a run of agent thinking and tool calls once it has at least this many steps (0 or 1 folds even a single step)", false, 0..10, { vm.groupStepsMin.value }, { vm.setGroupStepsMin(it) }),
             bool("show_message_stats", "Token, cache and time stats under each reply", false, { vm.showMessageStats.value }, { vm.setShowMessageStats(it) }),
             bool("floating_bubble", "Floating chat bubble over other apps", false, { vm.isFloatingBubbleEnabled.value }, { vm.setFloatingBubbleEnabled(it) }),
             bool("vibrate_when_chat_done", "A light buzz when a chat finishes", false, { ChatCompletionMonitor.vibrate.value }, { ChatCompletionMonitor.setVibrate(it) }),

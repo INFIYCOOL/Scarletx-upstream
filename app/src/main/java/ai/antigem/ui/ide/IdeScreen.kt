@@ -2028,7 +2028,7 @@ fun IdeScreen(
                         LocalTerminalContent(
                             customSession = session,
                             showFloatingPill = false,
-                            backgroundColor = ai.antigem.theme.AppColors.terminalBg,
+                            backgroundColor = ai.antigem.theme.ThemeTerminal.bg,
                             isMaximized = isRunnerMaximized,
                             // TalkBack: out of reach while the sidebar is drawn over it
                             coveredForA11y = sidebarOpen,

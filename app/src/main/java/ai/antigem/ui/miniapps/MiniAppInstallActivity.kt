@@ -3,7 +3,7 @@ package ai.antigem.ui.miniapps
 import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
-import androidx.activity.ComponentActivity
+import ai.antigem.SafeComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.getValue
@@ -17,7 +17,7 @@ import ai.antigem.theme.ThemeManager
  * WhatsApp, Telegram, Gmail, Files, a browser's downloads or AntiGem's own file explorer (or sharing one to
  * "Mini app") opens this over the app it came from: install / update screen, then Open / Done.
  */
-class MiniAppInstallActivity : ComponentActivity() {
+class MiniAppInstallActivity : SafeComponentActivity() {
     private var source by mutableStateOf<InstallSource?>(null)
 
     override fun onCreate(savedInstanceState: Bundle?) {

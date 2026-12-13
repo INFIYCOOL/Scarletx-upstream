@@ -123,6 +123,9 @@ class DshSettings(private val scope: CoroutineScope, val client: DshBridgeClient
     /** 0 = keep dsh running. */
     fun setIdleStopMinutes(minutes: Int, onDone: (String?) -> Unit = {}) = save(buildJsonObject { put("idle_stop_minutes", minutes) }, onDone)
 
+    /** 0 = dsh's default timeout per provider. */
+    fun setResponseTimeoutSec(seconds: Int, onDone: (String?) -> Unit = {}) = save(buildJsonObject { put("response_timeout_sec", seconds.coerceAtLeast(0)) }, onDone)
+
     /** Browser access on / off (dsh restarts with its web UI on its next idle use). */
     fun setWeb(on: Boolean, onDone: (String?) -> Unit = {}) = save(buildJsonObject { put("web", on) }, onDone)
 

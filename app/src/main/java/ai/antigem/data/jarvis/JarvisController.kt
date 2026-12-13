@@ -310,10 +310,15 @@ object JarvisController {
         JarvisPreferences.handsFree.set(target)
         if (target) {
             if (!hasMic()) { showNotice(L.jarvis.controller.allowTheMicrophoneFirst, "mic"); JarvisPreferences.handsFree.set(false); return }
-            JarvisService.start(app)
+            try {
+                JarvisService.start(app)
+            } catch (_: RuntimeException) {
+                JarvisPreferences.handsFree.set(false)
+                showProblem(L.jarvis.service.handsFreeCouldntStartAndroidDoesnt)
+            }
         } else {
             stopWake()
-            JarvisService.stop(app)
+            JarvisService.stop()
         }
     }
 
@@ -1986,7 +1991,8 @@ object JarvisController {
      * screen, a task's or a Jarvis chat's own connection) comes first, as it is the most current; otherwise it is loaded.
      */
     suspend fun readChat(id: String): List<ChatMessage> {
-        if (vm.currentConversation.value?.id == id) vm.messages.value.takeIf { it.isNotEmpty() }?.let { return it }
+        // the chat on screen, when all of it is loaded (a long chat opens on its newest part: then it is read whole)
+        if (vm.currentConversation.value?.id == id && !vm.hasOlderMessages(id)) vm.messages.value.takeIf { it.isNotEmpty() }?.let { return it }
         liveMessagesOf(id)?.let { return it }
         suspend fun load(agent: AgentKind): List<ChatMessage> = runCatching {
             when (agent) {

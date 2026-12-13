@@ -1,6 +1,6 @@
 package ai.antigem.ui.miniapps
 
-import android.app.Activity
+import ai.antigem.SafeActivity
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
@@ -14,7 +14,7 @@ import org.json.JSONObject
  * Invisible entry point for home-screen shortcuts and notification taps / buttons. It brings the mini app forward
  * the way Recents does (same page, pushed pages kept) or starts it, hands over the notification event, and goes.
  */
-class MiniAppLaunchActivity : Activity() {
+class MiniAppLaunchActivity : SafeActivity() {
     companion object {
         fun intent(context: Context, appId: String): Intent = Intent(context, MiniAppLaunchActivity::class.java)
             .setAction(Intent.ACTION_VIEW)

@@ -12,6 +12,7 @@
     <uses-permission android:name="android.permission.MANAGE_EXTERNAL_STORAGE" tools:ignore="ScopedStorage" />
     <uses-permission android:name="android.permission.QUERY_ALL_PACKAGES" tools:ignore="QueryAllPackagesPermission" />
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
+    <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />
     <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
     <uses-permission android:name="android.permission.WAKE_LOCK" />
     <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
@@ -67,11 +68,6 @@
         android:roundIcon="@mipmap/ic_launcher_round"
         android:supportsRtl="true"
         android:theme="@style/Theme.Gemini">
-        <!-- The SDK's auto-start provider has no namespace setting. The app starts TelemetryDeck itself. -->
-        <provider
-            android:name="com.telemetrydeck.sdk.TelemetryDeckInitProvider"
-            android:authorities="${applicationId}.TelemetryDeckInitProvider"
-            tools:node="remove" />
         <!-- WorkManager sets itself up on first use from AntiGemApplication.workManagerConfiguration, not from the
              startup provider: Android may create the app without running providers first (it crashed then). Only
              WorkManager's entry is removed; the provider's other startup entries stay. -->

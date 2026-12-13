@@ -94,6 +94,7 @@ class AuthPreferences(private val context: Context) {
         val TERMINAL_THEME = stringPreferencesKey("terminal_theme")
         val TERMINAL_SESSION_PILL_ENABLED = androidx.datastore.preferences.core.booleanPreferencesKey("terminal_session_pill_enabled")
         val TERMINAL_DRAWER_SWIPE_AREA = stringPreferencesKey("terminal_drawer_swipe_area")
+        val TERMINAL_DRAWER_SWIPE_HINT = androidx.datastore.preferences.core.booleanPreferencesKey("terminal_drawer_swipe_hint")
         val TERMINAL_EXTRA_KEYS = stringPreferencesKey("terminal_extra_keys")
         val TERMINAL_SESSION_SHORTCUTS = stringPreferencesKey("terminal_session_shortcuts")
         val TERMINAL_CHAR_BASED_INPUT = androidx.datastore.preferences.core.booleanPreferencesKey("terminal_char_based_input")
@@ -113,6 +114,12 @@ class AuthPreferences(private val context: Context) {
         val FLOATING_SWITCHER_HANDLE_ICON = stringPreferencesKey("floating_switcher_handle_icon")
         val FLOATING_SWITCHER_KEEP_ABOVE_INPUT = androidx.datastore.preferences.core.booleanPreferencesKey("floating_switcher_keep_above_input")
         val FLOATING_SWITCHER_LOCKED = androidx.datastore.preferences.core.booleanPreferencesKey("floating_switcher_locked")
+        val FLOATING_SWITCHER_STYLE = stringPreferencesKey("floating_switcher_style") // "PILL" (default) or "RIGHT_EDGE"
+        val FLOATING_SWITCHER_EDGE_HANDLE_SCALE = androidx.datastore.preferences.core.floatPreferencesKey("floating_switcher_edge_handle_scale")
+        val FLOATING_SWITCHER_SHOW_LOCK_BUTTON = androidx.datastore.preferences.core.booleanPreferencesKey("floating_switcher_show_lock_button")
+        val FLOATING_SWITCHER_LONG_PRESS_LOCK = androidx.datastore.preferences.core.booleanPreferencesKey("floating_switcher_long_press_lock")
+        val FLOATING_SWITCHER_LONG_PRESS_LOCK_MS = androidx.datastore.preferences.core.intPreferencesKey("floating_switcher_long_press_lock_ms")
+        val CHAT_LINK_OPEN_MODE = stringPreferencesKey("chat_link_open_mode") // "ASK" (default), "IN_APP", or "EXTERNAL"
         val CHAT_HEADER_ITEMS = stringPreferencesKey("chat_header_items")
         val FLOATING_SWITCHER_AUTO_COLLAPSE_SEC = androidx.datastore.preferences.core.intPreferencesKey("floating_switcher_auto_collapse_sec")
         val FLOATING_SWITCHER_POS_X = androidx.datastore.preferences.core.floatPreferencesKey("floating_switcher_pos_x")
@@ -611,6 +618,17 @@ class AuthPreferences(private val context: Context) {
         context.dataStore.edit { it[TERMINAL_DRAWER_SWIPE_AREA] = area }
     }
 
+    /** On (default): draw the faint vertical hint bar on the terminal's left edge where the drawer swipe works. */
+    val terminalDrawerSwipeHint: Flow<Boolean> = context.dataStore.data
+        .map { it[TERMINAL_DRAWER_SWIPE_HINT] ?: true }
+
+    fun getTerminalDrawerSwipeHintSync(): Boolean = syncPrefs.getBoolean("terminal_drawer_swipe_hint", true)
+
+    suspend fun saveTerminalDrawerSwipeHint(show: Boolean) {
+        syncPrefs.edit().putBoolean("terminal_drawer_swipe_hint", show).apply()
+        context.dataStore.edit { it[TERMINAL_DRAWER_SWIPE_HINT] = show }
+    }
+
     /**
      * The terminal's extra-keys bar in Termux's format (rows of keys, see TerminalExtraKeys); empty = the default two
      * rows. Changed in Settings → Terminal → Extra keys.
@@ -1084,13 +1102,13 @@ class AuthPreferences(private val context: Context) {
         context.dataStore.edit { it[GROUP_AGENT_STEPS] = enabled }
     }
 
-    /** Group Agent Steps → Fold after: a run folds with at least this many steps (1–10, default 2; 1 = every run). */
-    val groupStepsMin: Flow<Int> = context.dataStore.data.map { (it[GROUP_STEPS_MIN] ?: 2).coerceIn(1, 10) }
+    /** Group Agent Steps → Fold after: 0 and 1 fold even a single step. The default is 2. */
+    val groupStepsMin: Flow<Int> = context.dataStore.data.map { (it[GROUP_STEPS_MIN] ?: 2).coerceIn(0, 10) }
 
-    fun getGroupStepsMinSync(): Int = syncPrefs.getInt("group_steps_min", 2).coerceIn(1, 10)
+    fun getGroupStepsMinSync(): Int = syncPrefs.getInt("group_steps_min", 2).coerceIn(0, 10)
 
     suspend fun saveGroupStepsMin(steps: Int) {
-        val n = steps.coerceIn(1, 10)
+        val n = steps.coerceIn(0, 10)
         syncPrefs.edit().putInt("group_steps_min", n).apply()
         context.dataStore.edit { it[GROUP_STEPS_MIN] = n }
     }
@@ -1202,9 +1220,9 @@ class AuthPreferences(private val context: Context) {
 
     /** Icon of the collapsed floating switcher pill (an id from FloatingSwitcherHandleIcons). */
     val floatingSwitcherHandleIcon: Flow<String> = context.dataStore.data
-        .map { it[FLOATING_SWITCHER_HANDLE_ICON] ?: "grid" }
+        .map { it[FLOATING_SWITCHER_HANDLE_ICON] ?: "spark" }
 
-    fun getFloatingSwitcherHandleIconSync(): String = syncPrefs.getString("floating_switcher_handle_icon", "grid") ?: "grid"
+    fun getFloatingSwitcherHandleIconSync(): String = syncPrefs.getString("floating_switcher_handle_icon", "spark") ?: "spark"
 
     suspend fun saveFloatingSwitcherHandleIcon(icon: String) {
         syncPrefs.edit().putString("floating_switcher_handle_icon", icon).apply()
@@ -1234,6 +1252,77 @@ class AuthPreferences(private val context: Context) {
     suspend fun saveFloatingSwitcherLocked(locked: Boolean) {
         syncPrefs.edit().putBoolean("floating_switcher_locked", locked).apply()
         context.dataStore.edit { it[FLOATING_SWITCHER_LOCKED] = locked }
+    }
+
+    /** Collapsed switcher handle style: "PILL" (default floating rounded pill) or "RIGHT_EDGE" (slim right-edge tab). */
+    val floatingSwitcherStyle: Flow<String> = context.dataStore.data
+        .map { it[FLOATING_SWITCHER_STYLE] ?: "PILL" }
+
+    fun getFloatingSwitcherStyleSync(): String = syncPrefs.getString("floating_switcher_style", "PILL") ?: "PILL"
+
+    suspend fun saveFloatingSwitcherStyle(style: String) {
+        syncPrefs.edit().putString("floating_switcher_style", style).apply()
+        context.dataStore.edit { it[FLOATING_SWITCHER_STYLE] = style }
+    }
+
+    /** Size multiplier for the right-edge handle tab & arrow (0.7..2.0, default 1.0). */
+    val floatingSwitcherEdgeHandleScale: Flow<Float> = context.dataStore.data
+        .map { (it[FLOATING_SWITCHER_EDGE_HANDLE_SCALE] ?: 1f).coerceIn(0.7f, 2f) }
+
+    fun getFloatingSwitcherEdgeHandleScaleSync(): Float =
+        syncPrefs.getFloat("floating_switcher_edge_handle_scale", 1f).coerceIn(0.7f, 2f)
+
+    suspend fun saveFloatingSwitcherEdgeHandleScale(scale: Float) {
+        val clamped = scale.coerceIn(0.7f, 2f)
+        syncPrefs.edit().putFloat("floating_switcher_edge_handle_scale", clamped).apply()
+        context.dataStore.edit { it[FLOATING_SWITCHER_EDGE_HANDLE_SCALE] = clamped }
+    }
+
+    /** On (default): show the lock button inside the expanded switcher panel. */
+    val floatingSwitcherShowLockButton: Flow<Boolean> = context.dataStore.data
+        .map { it[FLOATING_SWITCHER_SHOW_LOCK_BUTTON] ?: true }
+
+    fun getFloatingSwitcherShowLockButtonSync(): Boolean =
+        syncPrefs.getBoolean("floating_switcher_show_lock_button", true)
+
+    suspend fun saveFloatingSwitcherShowLockButton(show: Boolean) {
+        syncPrefs.edit().putBoolean("floating_switcher_show_lock_button", show).apply()
+        context.dataStore.edit { it[FLOATING_SWITCHER_SHOW_LOCK_BUTTON] = show }
+    }
+
+    /** Off (default): lock button stays in the open switcher panel. On: long-pressing the collapsed pill locks/unlocks it. */
+    val floatingSwitcherLongPressLock: Flow<Boolean> = context.dataStore.data
+        .map { it[FLOATING_SWITCHER_LONG_PRESS_LOCK] ?: false }
+
+    fun getFloatingSwitcherLongPressLockSync(): Boolean = syncPrefs.getBoolean("floating_switcher_long_press_lock", false)
+
+    suspend fun saveFloatingSwitcherLongPressLock(enabled: Boolean) {
+        syncPrefs.edit().putBoolean("floating_switcher_long_press_lock", enabled).apply()
+        context.dataStore.edit { it[FLOATING_SWITCHER_LONG_PRESS_LOCK] = enabled }
+    }
+
+    /** Hold duration in milliseconds before long-pressing the collapsed pill toggles lock (500..3000ms, default 1200ms). */
+    val floatingSwitcherLongPressLockMs: Flow<Int> = context.dataStore.data
+        .map { (it[FLOATING_SWITCHER_LONG_PRESS_LOCK_MS] ?: 1200).coerceIn(500, 3000) }
+
+    fun getFloatingSwitcherLongPressLockMsSync(): Int =
+        syncPrefs.getInt("floating_switcher_long_press_lock_ms", 1200).coerceIn(500, 3000)
+
+    suspend fun saveFloatingSwitcherLongPressLockMs(ms: Int) {
+        val clamped = ms.coerceIn(500, 3000)
+        syncPrefs.edit().putInt("floating_switcher_long_press_lock_ms", clamped).apply()
+        context.dataStore.edit { it[FLOATING_SWITCHER_LONG_PRESS_LOCK_MS] = clamped }
+    }
+
+    /** How tapped web/localhost links in chat open: "ASK" (default), "IN_APP" (built-in browser), or "EXTERNAL". */
+    val chatLinkOpenMode: Flow<String> = context.dataStore.data
+        .map { it[CHAT_LINK_OPEN_MODE] ?: "ASK" }
+
+    fun getChatLinkOpenModeSync(): String = syncPrefs.getString("chat_link_open_mode", "ASK") ?: "ASK"
+
+    suspend fun saveChatLinkOpenMode(mode: String) {
+        syncPrefs.edit().putString("chat_link_open_mode", mode).apply()
+        context.dataStore.edit { it[CHAT_LINK_OPEN_MODE] = mode }
     }
 
     val floatingSwitcherItems: Flow<List<String>> = context.dataStore.data

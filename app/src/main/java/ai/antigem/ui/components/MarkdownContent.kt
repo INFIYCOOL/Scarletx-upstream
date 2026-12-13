@@ -1010,7 +1010,7 @@ fun MermaidDiagramView(
                             Toast.makeText(context, L.components.markdown.diagramCodeCopied, Toast.LENGTH_SHORT).show()
                         }
                     },
-                    modifier = Modifier.size(28.dp)
+                    modifier = Modifier.a11yMinTouchTarget(LocalTalkBackOn.current).size(28.dp)
                 ) {
                     if (isCopied) {
                         Icon(
@@ -1033,7 +1033,7 @@ fun MermaidDiagramView(
 
                 IconButton(
                     onClick = { isFullscreen = true },
-                    modifier = Modifier.size(28.dp)
+                    modifier = Modifier.a11yMinTouchTarget(LocalTalkBackOn.current).size(28.dp)
                 ) {
                     Icon(
                         imageVector = Icons.Outlined.OpenInFull,
@@ -1148,7 +1148,7 @@ fun MermaidFullscreenDialog(
                 ) {
                     IconButton(
                         onClick = onDismiss,
-                        modifier = Modifier.size(36.dp)
+                        modifier = Modifier.a11yMinTouchTarget(LocalTalkBackOn.current).size(36.dp)
                     ) {
                         Icon(
                             imageVector = Icons.Default.Close,
@@ -1213,7 +1213,7 @@ fun MermaidFullscreenDialog(
                     if (selectedTab == 0) {
                         IconButton(
                             onClick = { webViewRef?.zoomOut() },
-                            modifier = Modifier.size(32.dp)
+                            modifier = Modifier.a11yMinTouchTarget(LocalTalkBackOn.current).size(32.dp)
                         ) {
                             Icon(
                                 imageVector = Icons.Outlined.ZoomOut,
@@ -1225,7 +1225,7 @@ fun MermaidFullscreenDialog(
 
                         IconButton(
                             onClick = { webViewRef?.zoomIn() },
-                            modifier = Modifier.size(32.dp)
+                            modifier = Modifier.a11yMinTouchTarget(LocalTalkBackOn.current).size(32.dp)
                         ) {
                             Icon(
                                 imageVector = Icons.Outlined.ZoomIn,
@@ -1239,7 +1239,7 @@ fun MermaidFullscreenDialog(
                             onClick = {
                                 webViewRef?.loadDataWithBaseURL("https://cdn.jsdelivr.net", htmlContent, "text/html", "UTF-8", null)
                             },
-                            modifier = Modifier.size(32.dp)
+                            modifier = Modifier.a11yMinTouchTarget(LocalTalkBackOn.current).size(32.dp)
                         ) {
                             Icon(
                                 imageVector = Icons.Outlined.RestartAlt,
@@ -1260,7 +1260,7 @@ fun MermaidFullscreenDialog(
                                 Toast.makeText(context, L.components.markdown.diagramCodeCopied, Toast.LENGTH_SHORT).show()
                             }
                         },
-                        modifier = Modifier.size(36.dp)
+                        modifier = Modifier.a11yMinTouchTarget(LocalTalkBackOn.current).size(36.dp)
                     ) {
                         if (isCopied) {
                             Icon(
@@ -1662,7 +1662,7 @@ fun AgentErrorCard(
                         }.trim()
                         if (SafeClipboard.copy(context, "Error Details", copyText)) Toast.makeText(context, L.components.markdown.errorDetailsCopiedToClipboard, Toast.LENGTH_SHORT).show()
                     },
-                    modifier = Modifier.size(24.dp)
+                    modifier = Modifier.a11yMinTouchTarget(LocalTalkBackOn.current).size(24.dp)
                 ) {
                     Icon(
                         imageVector = Icons.Outlined.ContentCopy,
@@ -2075,7 +2075,7 @@ fun YouTubeVideoView(
                             onClick = {
                                 ai.antigem.data.media.YouTubeMediaSessionManager.release()
                             },
-                            modifier = Modifier.size(28.dp)
+                            modifier = Modifier.a11yMinTouchTarget(LocalTalkBackOn.current).size(28.dp)
                         ) {
                             Icon(
                                 imageVector = Icons.Filled.Close,
@@ -2094,7 +2094,7 @@ fun YouTubeVideoView(
                                 uriHandler.openUri(videoUrl)
                             } catch (_: Exception) {}
                         },
-                        modifier = Modifier.size(28.dp)
+                        modifier = Modifier.a11yMinTouchTarget(LocalTalkBackOn.current).size(28.dp)
                     ) {
                         Icon(
                             imageVector = Icons.Outlined.OpenInNew,
@@ -2512,6 +2512,7 @@ private val INLINE_MARKDOWN_PATTERN: Pattern = Pattern.compile(
     "(conversation://[a-zA-Z0-9_./\\-#]+)|" +                                         // 8: Bare conversation link
     "(`([^`\\n]+)`)|" +                                                               // 9: Inline code `code`
     "(<code>(.*?)</code>)|" +                                                         // 11: HTML code <code>code</code>
+    "(?:https?://[^\\s<>\"'`]+)|" +                                                   // Bare http(s) URL (non-capturing: keeps group indices intact)
     "((?:[$]{2}|[$](?!\\s))([^$\\n]+)(?:[$]{2}|(?<!\\s)[$](?!\\d)))|" +                                                 // 13: Inline Math $formula$
     "(\\\\\\((.*?)\\\\\\))|" +                                                        // 15: Inline Math \(formula\)
     "(\\*{3}(.+?)\\*{3})|" +                                                          // 17: Bold-Italic ***text***
@@ -2568,7 +2569,7 @@ object MarkdownTextCache {
         // Fast path for plain text without markdown tokens
         if (!text.contains('*') && !text.contains('_') && !text.contains('`') &&
             !text.contains('[') && !text.contains('<') && !text.contains('$') &&
-            !text.contains('\\') && !text.contains('~')
+            !text.contains('\\') && !text.contains('~') && !text.contains("://")
         ) {
             val clean = if (text.contains("<br", ignoreCase = true)) text.replace(BR_REGEX, "\n") else text
             val str = if (isStrikethrough) {
@@ -2637,7 +2638,7 @@ private fun appendFormattedContent(
 ) {
     if (depth >= 3 || (!content.contains('[') && !content.contains('<') && !content.contains('`') &&
         !content.contains('$') && !content.contains('*') && !content.contains('_') &&
-        !content.contains("conversation://", ignoreCase = true) && !content.contains("file://", ignoreCase = true))) {
+        !content.contains("://"))) {
         builder.append(content)
         return
     }
@@ -2925,9 +2926,41 @@ private fun buildRichAnnotatedString(
             builder.append(" $fileName ")
             builder.pop()
             builder.pop()
+        } else if (fullMatch.startsWith("http://", ignoreCase = true) || fullMatch.startsWith("https://", ignoreCase = true)) {
+            // Bare http(s) URL: trim trailing sentence punctuation and unmatched closing brackets without regex backtracking
+            var trimEnd = fullMatch.length
+            while (trimEnd > 0) {
+                val c = fullMatch[trimEnd - 1]
+                val drop = when (c) {
+                    '.', ',', ';', ':', '!', '?' -> true
+                    ')' -> fullMatch.substring(0, trimEnd).count { it == ')' } > fullMatch.substring(0, trimEnd).count { it == '(' }
+                    ']' -> fullMatch.substring(0, trimEnd).count { it == ']' } > fullMatch.substring(0, trimEnd).count { it == '[' }
+                    '}' -> fullMatch.substring(0, trimEnd).count { it == '}' } > fullMatch.substring(0, trimEnd).count { it == '{' }
+                    else -> false
+                }
+                if (drop) trimEnd-- else break
+            }
+            val cleanUrl = fullMatch.substring(0, trimEnd)
+            val tail = fullMatch.substring(trimEnd)
+            if (cleanUrl.substringAfter("://").isNotEmpty()) {
+                builder.pushLink(LinkAnnotation.Url(url = cleanUrl))
+                builder.pushStyle(
+                    SpanStyle(
+                        color = GeminiBlue,
+                        fontWeight = FontWeight.SemiBold,
+                        textDecoration = TextDecoration.Underline
+                    )
+                )
+                builder.append(cleanUrl)
+                builder.pop()
+                builder.pop()
+                if (tail.isNotEmpty()) builder.append(tail)
+            } else {
+                builder.append(fullMatch)
+            }
         } else if ((fullMatch.startsWith("`") && fullMatch.endsWith("`")) || fullMatch.startsWith("<code", ignoreCase = true)) {
             // Inline code `...` or <code>...</code> with Color Swatch preview support
-            val codeContent = if (fullMatch.startsWith("`")) fullMatch.removeSurrounding("`") else fullMatch.replace(Regex("<[^>]+>"), "")
+            val codeContent = if (fullMatch.startsWith("`")) fullMatch.removeSurrounding("`") else fullMatch.replace(INLINE_TAG_STRIP_REGEX, "")
             val parsedColor = parseHexOrRgbColor(codeContent)
             if (parsedColor != null) {
                 val swatchId = "color_swatch_${inlineContentMap.size}"
@@ -3092,7 +3125,7 @@ private fun buildRichAnnotatedString(
             builder.pop()
         } else if (fullMatch.startsWith("<b", ignoreCase = true) || fullMatch.startsWith("<strong", ignoreCase = true)) {
             // HTML Bold <b>...</b> or <strong>...</strong>
-            val content = fullMatch.replace(Regex("<[^>]+>"), "")
+            val content = fullMatch.replace(INLINE_TAG_STRIP_REGEX, "")
             builder.pushStyle(SpanStyle(fontWeight = FontWeight.Bold))
             appendFormattedContent(builder, content, isDark, density, fileLinkHandler, inlineContentMap, depth)
             builder.pop()
@@ -3104,7 +3137,7 @@ private fun buildRichAnnotatedString(
             builder.pop()
         } else if (fullMatch.startsWith("<u", ignoreCase = true)) {
             // HTML Underline <u>...</u>
-            val content = fullMatch.replace(Regex("<[^>]+>"), "")
+            val content = fullMatch.replace(INLINE_TAG_STRIP_REGEX, "")
             builder.pushStyle(SpanStyle(textDecoration = TextDecoration.Underline))
             appendFormattedContent(builder, content, isDark, density, fileLinkHandler, inlineContentMap, depth)
             builder.pop()
@@ -3122,19 +3155,19 @@ private fun buildRichAnnotatedString(
             builder.pop()
         } else if (fullMatch.startsWith("<i", ignoreCase = true) || fullMatch.startsWith("<em", ignoreCase = true)) {
             // HTML Italic <i>...</i> or <em>...</em>
-            val content = fullMatch.replace(Regex("<[^>]+>"), "")
+            val content = fullMatch.replace(INLINE_TAG_STRIP_REGEX, "")
             builder.pushStyle(SpanStyle(fontStyle = FontStyle.Italic))
             appendFormattedContent(builder, content, isDark, density, fileLinkHandler, inlineContentMap, depth)
             builder.pop()
         } else if (fullMatch.startsWith("<s", ignoreCase = true) || fullMatch.startsWith("<del", ignoreCase = true) || fullMatch.startsWith("<strike", ignoreCase = true)) {
             // HTML Strikethrough <s>, <del>, <strike>
-            val content = fullMatch.replace(Regex("<[^>]+>"), "")
+            val content = fullMatch.replace(INLINE_TAG_STRIP_REGEX, "")
             builder.pushStyle(SpanStyle(textDecoration = TextDecoration.LineThrough, color = Color.Gray))
             appendFormattedContent(builder, content, isDark, density, fileLinkHandler, inlineContentMap, depth)
             builder.pop()
         } else if (fullMatch.startsWith("<kbd", ignoreCase = true)) {
             // HTML Keyboard Key <kbd>key</kbd>
-            val content = fullMatch.replace(Regex("<[^>]+>"), "").trim()
+            val content = fullMatch.replace(INLINE_TAG_STRIP_REGEX, "").trim()
             builder.pushStyle(
                 SpanStyle(
                     fontFamily = FontFamily.Monospace,
@@ -3183,8 +3216,6 @@ private val VIDEO_OPEN_TAG_REGEX = Regex("<video\\b[^>]*>", RegexOption.IGNORE_C
 private val SOURCE_TAG_REGEX = Regex("<source\\b[^>]*>", RegexOption.IGNORE_CASE)
 private val HTML_SRC_ATTR_REGEX = Regex("""\bsrc\s*=\s*["']([^"']+)["']""", RegexOption.IGNORE_CASE)
 private val HTML_TITLE_ATTR_REGEX = Regex("""\b(title|aria-label)\s*=\s*["']([^"']*)["']""", RegexOption.IGNORE_CASE)
-private val CHAT_TITLE_REGEX = Regex("<chat_title>[\\s\\S]*?</chat_title>\\s*", RegexOption.IGNORE_CASE)
-private val INFLIGHT_CHAT_TITLE_REGEX = Regex("<\\s*chat_title[\\s\\S]*", RegexOption.IGNORE_CASE)
 
 private fun parseErrorPayloadToBlock(raw: String): MarkdownBlock.AgentError {
     try {
@@ -3365,20 +3396,37 @@ internal fun parseDetailsAt(lines: List<String>, start: Int): DetailsParse {
     return DetailsParse(MarkdownBlock.Details(summary = summary, body = body.trim(), defaultOpen = defaultOpen), i, trailing)
 }
 
+/** An inline HTML tag, stripped from styled inline text (compiled once, not per match). */
+private val INLINE_TAG_STRIP_REGEX = Regex("<[^>]+>")
+/** One cell of a table's separator row (":---:"). */
+private val TABLE_SEP_CELL_REGEX = Regex("^:?-+:?$")
+
+// Line patterns of [parseMarkdownBlocks], compiled once (it used to build each of them again for every line it read).
+private val THOUGHT_DURATION_REGEX = Regex("""(?:duration=|:)([0-9]+)""", RegexOption.IGNORE_CASE)
+private val LINKED_IMAGE_LINE_REGEX = Regex("""^\s*\[!\[(.*?)\]\((.*?)\)\]\((.*?)\)\s*$""", RegexOption.IGNORE_CASE)
+private val VIDEO_LINE_REGEX = Regex("^\\s*!\\[(.*?)\\]\\(([^\\s)]+\\.(?:mp4|webm|mov|m4v|3gp|m3u8)(?:\\?[^\\s)]*)?)\\)\\s*$", RegexOption.IGNORE_CASE)
+private val IMAGE_URL_LINE_REGEX = Regex("""^\s*!\[(.*?)\]\(((?:https?://|file://|content://|data:image/)[^\s)]+)\)\s*$""", RegexOption.IGNORE_CASE)
+private val IMAGE_PATH_LINE_REGEX = Regex("^\\s*!\\[(.*?)\\]\\(([^\\s)]+\\.(?:png|jpe?g|webp|gif|svg)(?:\\?[^\\s)]*)?)\\)\\s*$", RegexOption.IGNORE_CASE)
+private val HEADER_LINE_REGEX = Regex("^(#{1,6})\\s+(.*)")
+private val TASK_LINE_REGEX = Regex("^[-*]\\s+\\[([ xX])\\]\\s+.*")
+private val TASK_PARTS_REGEX = Regex("^[-*]\\s+\\[([ xX])\\]\\s+(.*)")
+private val ALERT_TAG_REGEX = Regex("^\\[!(NOTE|TIP|IMPORTANT|WARNING|CAUTION|INFO)\\](.*)", RegexOption.IGNORE_CASE)
+private val ALERT_LINE_REGEX = Regex("^\\[!(NOTE|TIP|IMPORTANT|WARNING|CAUTION|INFO)\\](\\s+.*)?", RegexOption.IGNORE_CASE)
+private val LIST_ITEM_LINE_REGEX = Regex("^[-*]\\s+.*")
+private val NUMBERED_LINE_REGEX = Regex("^\\d+\\.\\s+.*")
+private val NUMBERED_PARTS_REGEX = Regex("^(\\d+\\.)\\s+(.*)")
+
 fun parseMarkdownBlocks(
     rawText: String,
     toolCalls: List<ai.antigem.domain.model.ToolCall> = emptyList()
 ): List<MarkdownBlock> {
     val result = mutableListOf<MarkdownBlock>()
 
-    // Filter out <chat_title> so it never appears in UI
-    val cleanedText = if (rawText.contains('<')) {
-        rawText.replace(CHAT_TITLE_REGEX, "").replace(INFLIGHT_CHAT_TITLE_REGEX, "")
-    } else rawText
-
     // footnotes: [^1] references become superscript numbers, their definitions a numbered list at the end
-    val lines = resolveFootnotes(cleanedText).lines()
+    val lines = resolveFootnotes(rawText).lines()
     var i = 0
+    val handledIds = HashSet<String>()
+    var handledScan = 0
 
     while (i < lines.size) {
         val line = lines[i]
@@ -3425,7 +3473,7 @@ fun parseMarkdownBlocks(
             val thoughtStartMatch = THOUGHT_START_REGEX.find(line)
             if (thoughtStartMatch != null) {
                 val isExplicitStreaming = line.contains(":streaming", ignoreCase = true) || line.contains(" streaming", ignoreCase = true)
-                val durationMs = Regex("""(?:duration=|:)([0-9]+)""", RegexOption.IGNORE_CASE).find(line)?.groupValues?.getOrNull(1)?.toLongOrNull()
+                val durationMs = THOUGHT_DURATION_REGEX.find(line)?.groupValues?.getOrNull(1)?.toLongOrNull()
                     ?: thoughtStartMatch.groupValues.getOrNull(2)?.toLongOrNull()
                 val thoughtLines = mutableListOf<String>()
 
@@ -3470,7 +3518,11 @@ fun parseMarkdownBlocks(
             val toolMarkerMatch = TOOL_MARKER_REGEX.find(line)
             if (toolMarkerMatch != null) {
                 val toolId = toolMarkerMatch.groupValues[1]
-                val handledIds = result.filterIsInstance<MarkdownBlock.AgentTool>().map { it.toolCall.id }.toSet()
+                // the ids of the cards placed so far (only new blocks are looked at: the list only grows here)
+                while (handledScan < result.size) {
+                    (result[handledScan] as? MarkdownBlock.AgentTool)?.let { handledIds.add(it.toolCall.id) }
+                    handledScan++
+                }
                 val targetStep = toolId.substringAfterLast("_")
                 val matchedTool = toolCalls.find { it.id == toolId }
                     ?: toolCalls.find { tc ->
@@ -3673,7 +3725,7 @@ fun parseMarkdownBlocks(
         }
 
         // 5a. Linked Markdown Images: [![alt](imgUrl)](linkUrl)
-        val linkedImageMatch = Regex("""^\s*\[!\[(.*?)\]\((.*?)\)\]\((.*?)\)\s*$""", RegexOption.IGNORE_CASE).find(line)
+        val linkedImageMatch = LINKED_IMAGE_LINE_REGEX.find(line)
         if (linkedImageMatch != null) {
             val alt = linkedImageMatch.groupValues[1]
             val imgUrl = linkedImageMatch.groupValues[2]
@@ -3697,7 +3749,7 @@ fun parseMarkdownBlocks(
 
         // 5a-2. Video files: ![alt](path.mp4) plays; a link [alt](path.mp4) stays a link (models often write both).
         // .m3u8 = an HLS stream (e.g. a ClipPolish preview that plays while it renders); Android's player streams it.
-        val videoMatch = Regex("^\\s*!\\[(.*?)\\]\\(([^\\s)]+\\.(?:mp4|webm|mov|m4v|3gp|m3u8)(?:\\?[^\\s)]*)?)\\)\\s*$", RegexOption.IGNORE_CASE).find(line)
+        val videoMatch = VIDEO_LINE_REGEX.find(line)
         if (videoMatch != null) {
             result.add(MarkdownBlock.Video(alt = videoMatch.groupValues[1], url = videoMatch.groupValues[2]))
             i++
@@ -3705,7 +3757,7 @@ fun parseMarkdownBlocks(
         }
 
         // 5b. Standalone Markdown Images: ![alt](url)
-        val imageMatch = Regex("""^\s*!\[(.*?)\]\(((?:https?://|file://|content://|data:image/)[^\s)]+)\)\s*$""", RegexOption.IGNORE_CASE).find(line)
+        val imageMatch = IMAGE_URL_LINE_REGEX.find(line)
         if (imageMatch != null) {
             val alt = imageMatch.groupValues[1]
             val url = imageMatch.groupValues[2]
@@ -3728,7 +3780,7 @@ fun parseMarkdownBlocks(
 
         // 5b. Standalone image markdown with a plain path: ![alt](path.jpg). A link [alt](path.jpg) stays a link: models
         // often write the image and a link to the same file, which would show the picture twice
-        val linkImgMatch = Regex("^\\s*!\\[(.*?)\\]\\(([^\\s)]+\\.(?:png|jpe?g|webp|gif|svg)(?:\\?[^\\s)]*)?)\\)\\s*$", RegexOption.IGNORE_CASE).find(line)
+        val linkImgMatch = IMAGE_PATH_LINE_REGEX.find(line)
         if (linkImgMatch != null) {
             val alt = linkImgMatch.groupValues[1]
             val url = linkImgMatch.groupValues[2]
@@ -3748,15 +3800,15 @@ fun parseMarkdownBlocks(
         }
 
         // 7. Headers: # to ######
-        val headerMatch = Regex("^(#{1,6})\\s+(.*)").find(line.trimStart())
+        val headerMatch = HEADER_LINE_REGEX.find(line.trimStart())
         if (headerMatch != null) {
             val level = headerMatch.groupValues[1].length
             val title = headerMatch.groupValues[2].trim()
             result.add(MarkdownBlock.Header(level, title))
         }
         // 8. Task List: - [ ] or - [x]
-        else if (line.trimStart().matches(Regex("^[-*]\\s+\\[([ xX])\\]\\s+.*"))) {
-            val taskMatch = Regex("^[-*]\\s+\\[([ xX])\\]\\s+(.*)").find(line.trimStart())
+        else if (line.trimStart().matches(TASK_LINE_REGEX)) {
+            val taskMatch = TASK_PARTS_REGEX.find(line.trimStart())
             if (taskMatch != null) {
                 val isChecked = taskMatch.groupValues[1].trim().lowercase() == "x"
                 val taskText = taskMatch.groupValues[2].trim()
@@ -3778,7 +3830,7 @@ fun parseMarkdownBlocks(
 
             // Check if first line starts with [!NOTE], [!TIP], [!IMPORTANT], [!WARNING], [!CAUTION], [!INFO]
             val firstLine = quoteLines.firstOrNull() ?: ""
-            val alertMatch = Regex("^\\[!(NOTE|TIP|IMPORTANT|WARNING|CAUTION|INFO)\\](.*)", RegexOption.IGNORE_CASE).find(firstLine)
+            val alertMatch = ALERT_TAG_REGEX.find(firstLine)
             if (alertMatch != null) {
                 val tag = alertMatch.groupValues[1].uppercase()
                 val customTitleOrInline = alertMatch.groupValues[2].trim()
@@ -3804,8 +3856,8 @@ fun parseMarkdownBlocks(
             continue
         }
         // 9b. Standalone Alert Callout: [!NOTE], [!TIP], etc. without >
-        else if (line.trimStart().matches(Regex("^\\[!(NOTE|TIP|IMPORTANT|WARNING|CAUTION|INFO)\\](\\s+.*)?", RegexOption.IGNORE_CASE))) {
-            val alertMatch = Regex("^\\[!(NOTE|TIP|IMPORTANT|WARNING|CAUTION|INFO)\\](.*)", RegexOption.IGNORE_CASE).find(line.trimStart())
+        else if (line.trimStart().matches(ALERT_LINE_REGEX)) {
+            val alertMatch = ALERT_TAG_REGEX.find(line.trimStart())
             if (alertMatch != null) {
                 val tag = alertMatch.groupValues[1].uppercase()
                 val customTitleOrInline = alertMatch.groupValues[2].trim()
@@ -3821,7 +3873,7 @@ fun parseMarkdownBlocks(
                     bodyLines.add(customTitleOrInline)
                 }
                 i++
-                while (i < lines.size && lines[i].isNotBlank() && !lines[i].startsWith("#") && !lines[i].startsWith("```") && !lines[i].startsWith(">") && !lines[i].startsWith("<") && !lines[i].matches(Regex("^[-*]\\s+.*")) && !lines[i].matches(Regex("^\\d+\\.\\s+.*"))) {
+                while (i < lines.size && lines[i].isNotBlank() && !lines[i].startsWith("#") && !lines[i].startsWith("```") && !lines[i].startsWith(">") && !lines[i].startsWith("<") && !lines[i].matches(LIST_ITEM_LINE_REGEX) && !lines[i].matches(NUMBERED_LINE_REGEX)) {
                     bodyLines.add(lines[i].trim())
                     i++
                 }
@@ -3834,8 +3886,8 @@ fun parseMarkdownBlocks(
             result.add(MarkdownBlock.HorizontalRule)
         }
         // 11. Numbered Lists: 1. , 2. 
-        else if (line.trimStart().matches(Regex("^\\d+\\.\\s+.*"))) {
-            val match = Regex("^(\\d+\\.)\\s+(.*)").find(line.trimStart())
+        else if (line.trimStart().matches(NUMBERED_LINE_REGEX)) {
+            val match = NUMBERED_PARTS_REGEX.find(line.trimStart())
             if (match != null) {
                 val num = match.groupValues[1]
                 val content = match.groupValues[2]
@@ -3946,7 +3998,7 @@ private fun parseTable(lines: List<String>, startIndex: Int): Pair<MarkdownBlock
     if (!headerLine.contains("|") || !sepLine.contains("|")) return null
 
     val sepCells = splitTableRow(sepLine)
-    if (sepCells.isEmpty() || !sepCells.all { it.replace(" ", "").matches(Regex("^:?-+:?$")) }) return null
+    if (sepCells.isEmpty() || !sepCells.all { it.replace(" ", "").matches(TABLE_SEP_CELL_REGEX) }) return null
 
     val rawHeaders = splitTableRow(headerLine)
     val alignments = sepCells.map { cell ->

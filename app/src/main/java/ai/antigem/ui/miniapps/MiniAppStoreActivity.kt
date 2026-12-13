@@ -4,7 +4,7 @@ import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
 import android.text.format.Formatter
-import androidx.activity.ComponentActivity
+import ai.antigem.SafeComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.background
@@ -86,7 +86,7 @@ import ai.antigem.i18n.L
  * catalog). Install, update or open each; installing goes through the normal install screen (signature, version,
  * permissions), after the download was checked against the catalog.
  */
-class MiniAppStoreActivity : ComponentActivity() {
+class MiniAppStoreActivity : SafeComponentActivity() {
     companion object {
         /** Debug builds: another catalog URL (e.g. http://127.0.0.1:8099/antigem-mini-apps.json through adb reverse). */
         const val EXTRA_CATALOG = "catalog"

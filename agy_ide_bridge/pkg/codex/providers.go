@@ -81,6 +81,8 @@ type Provider struct {
 
 type providersFile struct {
 	Providers []Provider `json:"providers"`
+	// DefaultIdleTimeout is the default stream idle timeout in seconds for custom providers that leave theirs unset (0 = Codex's default).
+	DefaultIdleTimeout int `json:"default_idle_timeout_sec,omitempty"`
 	// CatalogExtra: fields this Codex version requires in a model catalog entry that the bridge does not write by
 	// itself, learned from Codex's parse errors (the values come from Codex's own model cache).
 	CatalogExtra map[string]json.RawMessage `json:"catalog_extra,omitempty"`
@@ -162,6 +164,13 @@ func (m *Manager) providers() []Provider {
 	m.provMu.Lock()
 	defer m.provMu.Unlock()
 	return append([]Provider(nil), m.loadProvidersLocked().Providers...)
+}
+
+// defaultIdleTimeoutSec is the default stream idle timeout for custom providers without their own (0 = Codex's default).
+func (m *Manager) defaultIdleTimeoutSec() int {
+	m.provMu.Lock()
+	defer m.provMu.Unlock()
+	return max(m.loadProvidersLocked().DefaultIdleTimeout, 0)
 }
 
 func findProvider(list []Provider, id string) (Provider, bool) {
@@ -256,7 +265,7 @@ func providerHeaders(p Provider, userAgent string) map[string]string {
 }
 
 // providerDef is the provider as Codex's [model_providers.<id>] table (userAgent: see providerHeaders).
-func providerDef(p Provider, userAgent string) map[string]interface{} {
+func providerDef(p Provider, defaultIdleSec int, userAgent string) map[string]interface{} {
 	d := map[string]interface{}{"name": p.Name, "base_url": p.BaseURL, "wire_api": "responses"}
 	switch {
 	case p.APIKey != "":
@@ -276,8 +285,12 @@ func providerDef(p Provider, userAgent string) map[string]interface{} {
 	case p.MaxRetries > 0:
 		d["request_max_retries"], d["stream_max_retries"] = p.MaxRetries, p.MaxRetries
 	}
-	if p.IdleTimeoutSec > 0 {
-		d["stream_idle_timeout_ms"] = p.IdleTimeoutSec * 1000
+	idle := p.IdleTimeoutSec
+	if idle <= 0 {
+		idle = defaultIdleSec
+	}
+	if idle > 0 {
+		d["stream_idle_timeout_ms"] = idle * 1000
 	}
 	return d
 }
@@ -600,11 +613,12 @@ func (m *Manager) rewriteRequest(ctx context.Context, p *process, method string,
 		_ = json.Unmarshal(raw, &provs)
 	}
 	ua := ""
+	defIdle := m.defaultIdleTimeoutSec()
 	for _, pr := range list {
 		if pr.OfficialClient && ua == "" {
 			ua = m.officialUserAgent()
 		}
-		def := providerDef(pr, ua)
+		def := providerDef(pr, defIdle, ua)
 		provs[providerPrefix+pr.ID] = def
 		if pr.ConfigID != "" {
 			provs[pr.ConfigID] = def
@@ -789,7 +803,7 @@ func (m *Manager) handleProviders(w http.ResponseWriter, r *http.Request, rest s
 		for _, p := range list {
 			views = append(views, viewOf(p))
 		}
-		resp := map[string]interface{}{"success": true, "providers": views}
+		resp := map[string]interface{}{"success": true, "providers": views, "default_idle_timeout_sec": m.defaultIdleTimeoutSec()}
 		if r.URL.Query().Get("detect") == "1" {
 			ctx, cancel := context.WithTimeout(r.Context(), 30*time.Second)
 			found, def, err := m.configProviders(ctx, list)
@@ -802,6 +816,26 @@ func (m *Manager) handleProviders(w http.ResponseWriter, r *http.Request, rest s
 			}
 		}
 		writeJSON(w, http.StatusOK, resp)
+	case id == "_defaults" && (r.Method == http.MethodPut || r.Method == http.MethodPost):
+		var body struct {
+			DefaultIdleTimeoutSec int `json:"default_idle_timeout_sec"`
+		}
+		if err := json.NewDecoder(io.LimitReader(r.Body, 1<<16)).Decode(&body); err != nil {
+			writeJSON(w, http.StatusBadRequest, map[string]interface{}{"success": false, "error": "invalid JSON"})
+			return
+		}
+		sec := max(body.DefaultIdleTimeoutSec, 0)
+		m.provMu.Lock()
+		cur := m.loadProvidersLocked()
+		next := *cur
+		next.DefaultIdleTimeout = sec
+		err := m.saveProvidersLocked(&next)
+		m.provMu.Unlock()
+		if err != nil {
+			writeJSON(w, http.StatusInternalServerError, map[string]interface{}{"success": false, "error": err.Error()})
+			return
+		}
+		writeJSON(w, http.StatusOK, map[string]interface{}{"success": true, "default_idle_timeout_sec": sec})
 	case id == "" && r.Method == http.MethodPost:
 		var p Provider
 		if err := json.NewDecoder(io.LimitReader(r.Body, 8<<20)).Decode(&p); err != nil {

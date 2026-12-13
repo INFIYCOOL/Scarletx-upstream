@@ -66,8 +66,7 @@ fun TeamsSettings(vm: ChatViewModel, onBack: () -> Unit) {
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun TeamsSettingsContent(vm: ChatViewModel, modifier: Modifier = Modifier, onOpenTeams: (() -> Unit)? = null) {
-    // Teams starts with the app's screen; until then there is nothing to set
-    if (!TeamCore.attached) return
+    val startupState by TeamCore.startupState.collectAsState()
     val company by TeamCore.company.collectAsState()
     val enabled by vm.enabledAgents.collectAsState()
     val agents = AgentKind.entries.filter { it != AgentKind.LOCAL && it in enabled }
@@ -94,6 +93,7 @@ fun TeamsSettingsContent(vm: ChatViewModel, modifier: Modifier = Modifier, onOpe
                     }
                 }
             }
+            if (startupState != TeamCore.StartupState.READY) return@Column
             Row(Modifier.searchableSetting(
                 SettingsSection.TEAMS, L.teams.settings.showTeamChatsInTheChat, hint = L.teams.settings.chatsMembersMakeThemselvesGroupsTasks,
                 keywords = "list hide show"
@@ -222,8 +222,9 @@ private fun summaryOf(c: FreshCard): String = when (c.mode) {
 
 @Composable
 private fun Check(label: String, checked: Boolean, onChange: (Boolean) -> Unit) {
-    Row(Modifier.clickable { onChange(!checked) }.padding(end = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-        Checkbox(checked = checked, onCheckedChange = onChange)
+    // TalkBack: one item ("label, checked, checkbox"), the box itself isn't a second stop; touch is as before
+    Row(Modifier.toggleable(value = checked, role = Role.Checkbox, onValueChange = onChange).padding(end = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+        Checkbox(checked = checked, onCheckedChange = onChange, modifier = Modifier.mergedIntoRow())
         Text(label, style = MaterialTheme.typography.bodyMedium)
     }
 }

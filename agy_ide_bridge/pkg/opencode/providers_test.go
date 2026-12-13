@@ -38,12 +38,12 @@ func TestCustomProvidersRoundTrip(t *testing.T) {
 
 	// add: id from the name, key never returned
 	res = doJSON(t, m, http.MethodPost, "/api/opencode/custom-providers",
-		`{"name":"My Local Ollama","base_url":"http://localhost:11434/v1/","api_key":"sk-secret-1234","models":[{"id":"llama3.1","name":"Llama"},{"id":"llama3.1"},{"id":" "}]}`)
+		`{"name":"My Local Ollama","base_url":"http://localhost:11434/v1/","api_key":"sk-secret-1234","timeout_sec":600,"models":[{"id":"llama3.1","name":"Llama"},{"id":"llama3.1"},{"id":" "}]}`)
 	if res["success"] != true {
 		t.Fatalf("add failed: %v", res)
 	}
 	p := res["provider"].(map[string]interface{})
-	if p["id"] != "my-local-ollama" || p["api_key"] != nil || p["has_api_key"] != true || p["api_key_hint"] != "…1234" {
+	if p["id"] != "my-local-ollama" || p["api_key"] != nil || p["has_api_key"] != true || p["api_key_hint"] != "…1234" || p["timeout_sec"] != float64(600) {
 		t.Fatalf("unexpected provider: %v", p)
 	}
 	if n := len(p["models"].([]interface{})); n != 1 {
@@ -64,7 +64,7 @@ func TestCustomProvidersRoundTrip(t *testing.T) {
 	var cfg struct {
 		Providers map[string]struct {
 			Package  string                            `json:"package"`
-			Settings map[string]string                 `json:"settings"`
+			Settings map[string]interface{}            `json:"settings"`
 			Models   map[string]map[string]interface{} `json:"models"`
 		} `json:"providers"`
 	}
@@ -72,7 +72,8 @@ func TestCustomProvidersRoundTrip(t *testing.T) {
 		t.Fatal(err)
 	}
 	o := cfg.Providers["my-local-ollama"]
-	if o.Package != "@opencode/ai/providers/openai-compatible" || o.Settings["baseURL"] != "http://localhost:11434/v1" || o.Settings["apiKey"] != "sk-secret-1234" {
+	if o.Package != "@opencode/ai/providers/openai-compatible" || o.Settings["baseURL"] != "http://localhost:11434/v1" || o.Settings["apiKey"] != "sk-secret-1234" ||
+		o.Settings["headerTimeout"] != float64(600000) || o.Settings["chunkTimeout"] != float64(600000) {
 		t.Fatalf("openai provider config: %+v", o)
 	}
 	if _, ok := o.Models["llama3.1"]; !ok {
@@ -348,5 +349,148 @@ func TestCrewAgentsAndServerGoIntoTheConfig(t *testing.T) {
 	data, _ = os.ReadFile(m.configPath())
 	if strings.Contains(string(data), "crew-s_ada") || strings.Contains(string(data), "antigem_team") || !strings.Contains(string(data), "notes_mcp") {
 		t.Fatalf("after removal: %s", data)
+	}
+}
+
+func TestCustomProviderVariantsAndEfforts(t *testing.T) {
+	home := t.TempDir()
+	m := NewManager(home, home, "")
+
+	// 1. OpenAI Chat Completions: normalizes "off" -> "none", deduplicates, orders canonically, marks reasoning=true
+	res := doJSON(t, m, http.MethodPost, "/api/opencode/custom-providers",
+		`{"name":"OA","kind":"openai","base_url":"https://oa.example/v1","models":[{"id":"r-chat","efforts":["high","off","low","bogus","high"]}]}`)
+	if res["success"] != true {
+		t.Fatalf("add oa: %v", res)
+	}
+	oaModel := res["provider"].(map[string]interface{})["models"].([]interface{})[0].(map[string]interface{})
+	if oaModel["reasoning"] != true {
+		t.Fatalf("efforts did not set reasoning=true: %v", oaModel)
+	}
+
+	// 2. OpenAI Responses: adds reasoningSummary="auto" for non-none levels
+	res = doJSON(t, m, http.MethodPost, "/api/opencode/custom-providers",
+		`{"name":"Resp","kind":"openai-responses","base_url":"https://r.example/v1","models":[{"id":"gpt-x","efforts":["none","medium","xhigh"]}]}`)
+	if res["success"] != true {
+		t.Fatalf("add responses: %v", res)
+	}
+
+	// 3. Anthropic: adaptive thinking+effort for Claude 4.6+/5.x, budgetTokens for older / non-Claude models
+	res = doJSON(t, m, http.MethodPost, "/api/opencode/custom-providers",
+		`{"name":"Anth","kind":"anthropic","base_url":"https://a.example/v1","models":[`+
+			`{"id":"anthropic/claude-opus-4-6","efforts":["none","low","high"]},`+
+			`{"id":"claude-3-5-sonnet","efforts":["none","low","high"]}]}`)
+	if res["success"] != true {
+		t.Fatalf("add anthropic: %v", res)
+	}
+
+	data, err := os.ReadFile(m.configPath())
+	if err != nil {
+		t.Fatal(err)
+	}
+	var cfg struct {
+		Providers map[string]struct {
+			Models map[string]struct {
+				Compatibility map[string]interface{} `json:"compatibility"`
+				Variants      []struct {
+					ID       string                 `json:"id"`
+					Settings map[string]interface{} `json:"settings"`
+				} `json:"variants"`
+			} `json:"models"`
+		} `json:"providers"`
+	}
+	if err := json.Unmarshal(data, &cfg); err != nil {
+		t.Fatal(err)
+	}
+
+	// OA Chat Completions
+	oaM := cfg.Providers["oa"].Models["r-chat"]
+	if oaM.Compatibility["reasoningField"] != "reasoning_content" {
+		t.Fatalf("oa reasoningField: %+v", oaM.Compatibility)
+	}
+	if len(oaM.Variants) != 3 || oaM.Variants[0].ID != "none" || oaM.Variants[1].ID != "low" || oaM.Variants[2].ID != "high" {
+		t.Fatalf("oa variants order: %+v", oaM.Variants)
+	}
+	if oaM.Variants[2].Settings["reasoningEffort"] != "high" {
+		t.Fatalf("oa high variant: %+v", oaM.Variants[2])
+	}
+
+	// OpenAI Responses
+	respM := cfg.Providers["resp"].Models["gpt-x"]
+	if len(respM.Variants) != 3 || respM.Variants[0].Settings["reasoningEffort"] != "none" {
+		t.Fatalf("responses none variant: %+v", respM.Variants)
+	}
+	if _, hasSummary := respM.Variants[0].Settings["reasoningSummary"]; hasSummary {
+		t.Fatalf("responses none variant should not set reasoningSummary: %+v", respM.Variants[0])
+	}
+	if respM.Variants[1].Settings["reasoningEffort"] != "medium" || respM.Variants[1].Settings["reasoningSummary"] != "auto" {
+		t.Fatalf("responses medium variant: %+v", respM.Variants[1])
+	}
+
+	// Anthropic adaptive (claude-opus-4-6)
+	anthAdapt := cfg.Providers["anth"].Models["anthropic/claude-opus-4-6"]
+	if len(anthAdapt.Variants) != 3 {
+		t.Fatalf("anthropic adaptive variants: %+v", anthAdapt.Variants)
+	}
+	if anthAdapt.Variants[0].Settings["thinking"].(map[string]interface{})["type"] != "disabled" {
+		t.Fatalf("anthropic none variant: %+v", anthAdapt.Variants[0])
+	}
+	highAdapt := anthAdapt.Variants[2].Settings
+	if highAdapt["effort"] != "high" || highAdapt["thinking"].(map[string]interface{})["type"] != "adaptive" {
+		t.Fatalf("anthropic adaptive high variant: %+v", highAdapt)
+	}
+
+	// Anthropic budget-based (claude-3-5-sonnet — must NOT match adaptive regex despite "-5-")
+	anthBudget := cfg.Providers["anth"].Models["claude-3-5-sonnet"]
+	highBudget := anthBudget.Variants[2].Settings["thinking"].(map[string]interface{})
+	if highBudget["type"] != "enabled" || highBudget["budgetTokens"] != float64(16000) {
+		t.Fatalf("anthropic budget high variant: %+v", anthBudget.Variants[2])
+	}
+}
+
+func TestFetchModelsDetectsEfforts(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_, _ = w.Write([]byte(`{"data":[` +
+			`{"id":"custom-explicit","supported_reasoning_efforts":["off","low","xhigh","weird"]},` +
+			`{"id":"custom-none-only","supported_reasoning_efforts":["none"]},` +
+			`{"id":"custom-reasoning-off","supports_reasoning":true,"supported_reasoning_efforts":["off"]},` +
+			`{"id":"custom-reasoning","supports_reasoning":true},` +
+			`{"id":"custom-plain"}]}`))
+	}))
+	defer srv.Close()
+
+	home := t.TempDir()
+	t.Setenv("XDG_CACHE_HOME", t.TempDir())
+	m := NewManager(home, home, "")
+	res := doJSON(t, m, http.MethodPost, "/api/opencode/custom-providers/fetch-models", `{"kind":"openai-responses","base_url":"`+srv.URL+`"}`)
+	if res["success"] != true {
+		t.Fatalf("fetch failed: %v", res)
+	}
+	byID := map[string]map[string]interface{}{}
+	for _, raw := range res["models"].([]interface{}) {
+		item := raw.(map[string]interface{})
+		byID[item["id"].(string)] = item
+	}
+	join := func(v interface{}) string {
+		arr, _ := v.([]interface{})
+		out := make([]string, 0, len(arr))
+		for _, x := range arr {
+			out = append(out, x.(string))
+		}
+		return strings.Join(out, ",")
+	}
+	if byID["custom-explicit"]["reasoning"] != true || join(byID["custom-explicit"]["efforts"]) != "none,low,xhigh" {
+		t.Fatalf("explicit efforts: %v", byID["custom-explicit"])
+	}
+	if byID["custom-reasoning"]["reasoning"] != true || join(byID["custom-reasoning"]["efforts"]) != "low,medium,high" {
+		t.Fatalf("default reasoning efforts: %v", byID["custom-reasoning"])
+	}
+	if byID["custom-plain"]["efforts"] != nil {
+		t.Fatalf("plain model got efforts: %v", byID["custom-plain"])
+	}
+	if byID["custom-none-only"]["reasoning"] == true || byID["custom-none-only"]["efforts"] != nil {
+		t.Fatalf("none-only model should not be marked reasoning: %v", byID["custom-none-only"])
+	}
+	if byID["custom-reasoning-off"]["reasoning"] != true || join(byID["custom-reasoning-off"]["efforts"]) != "none" {
+		t.Fatalf("explicit off-only reasoning efforts: %v", byID["custom-reasoning-off"])
 	}
 }

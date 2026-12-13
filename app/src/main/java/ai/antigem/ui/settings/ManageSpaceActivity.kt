@@ -10,7 +10,7 @@ import android.os.Bundle
 import android.os.Process
 import android.os.storage.StorageManager
 import android.text.format.Formatter
-import androidx.activity.ComponentActivity
+import ai.antigem.SafeComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.BorderStroke
@@ -79,7 +79,7 @@ import kotlinx.coroutines.withContext
 import java.io.File
 import ai.antigem.i18n.L
 
-class ManageSpaceActivity : ComponentActivity() {
+class ManageSpaceActivity : SafeComponentActivity() {
 
     private val authPreferences: AuthPreferences by lazy { AuthPreferences(applicationContext) }
 

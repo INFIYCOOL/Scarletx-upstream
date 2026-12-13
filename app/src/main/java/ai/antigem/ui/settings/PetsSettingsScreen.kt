@@ -12,8 +12,10 @@ import ai.antigem.ui.components.pet.PetKind
 import ai.antigem.ui.components.pet.PetLook
 import ai.antigem.ui.components.pet.PetPower
 import ai.antigem.ui.components.pet.PetSettings
+import ai.antigem.ui.components.rememberFilePickerLauncher
 import ai.antigem.ui.components.rememberPetPreviewController
 import ai.antigem.ui.components.toggleRowSemantics
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -90,6 +92,8 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
+import ai.antigem.ui.components.LocalTalkBackOn
+import ai.antigem.ui.components.a11yMinTouchTarget
 
 /** Reads and changes Settings → Pets (one JSON preference, edited atomically). */
 private class PetPrefsState(val prefs: AuthPreferences, val enabled: Boolean, val settings: PetSettings?)
@@ -485,7 +489,7 @@ private fun PetCard(
     ) {
         Box(Modifier.fillMaxWidth().height(110.dp)) {
             PetPreview(kind, look, zoom = 1.05f, modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 0.dp), live = visible, startDelayMs = startDelayMs)
-            IconButton(onClick = onEdit, modifier = Modifier.align(Alignment.TopEnd).size(36.dp)) {
+            IconButton(onClick = onEdit, modifier = Modifier.a11yMinTouchTarget(LocalTalkBackOn.current).align(Alignment.TopEnd).size(36.dp)) {
                 Icon(Icons.Outlined.Settings, contentDescription = L.pets.settings.customize, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(19.dp))
             }
             if (selected) {
@@ -504,7 +508,7 @@ private fun PetCard(
                 modifier = Modifier.height(32.dp).padding(top = 7.dp)
             )
         } else {
-            OutlinedButton(onClick = onUse, modifier = Modifier.height(32.dp), contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 18.dp)) {
+            OutlinedButton(onClick = onUse, modifier = Modifier.a11yMinTouchTarget(LocalTalkBackOn.current).height(32.dp), contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 18.dp)) {
                 Text(L.pets.settings.use, fontSize = 12.5.sp)
             }
         }
@@ -747,8 +751,8 @@ private fun PicturePetsSection(
     var result by remember { mutableStateOf<ai.antigem.ui.components.pet.pack.PetPacks.ImportResult?>(null) }
     var failure by remember { mutableStateOf<String?>(null) }
     var showAi by remember { mutableStateOf(false) }
-    val picker = androidx.activity.compose.rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.OpenDocument()) { uri ->
-        if (uri == null) return@rememberLauncherForActivityResult
+    val picker = rememberFilePickerLauncher(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri == null) return@rememberFilePickerLauncher
         busy = true
         scope.launch {
             try {
@@ -875,7 +879,7 @@ private fun PackCard(
     ) {
         Box(Modifier.fillMaxWidth().height(110.dp)) {
             PackThumb(info.thumb, info.pixelArt, Modifier.align(Alignment.Center).size(84.dp))
-            IconButton(onClick = onEdit, modifier = Modifier.align(Alignment.TopEnd).size(36.dp)) {
+            IconButton(onClick = onEdit, modifier = Modifier.a11yMinTouchTarget(LocalTalkBackOn.current).align(Alignment.TopEnd).size(36.dp)) {
                 Icon(Icons.Outlined.Settings, contentDescription = L.pets.settings.customize, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(19.dp))
             }
             if (selected) {
@@ -898,7 +902,7 @@ private fun PackCard(
                 modifier = Modifier.height(32.dp).padding(top = 7.dp)
             )
         } else {
-            OutlinedButton(onClick = onUse, modifier = Modifier.height(32.dp), contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 18.dp)) {
+            OutlinedButton(onClick = onUse, modifier = Modifier.a11yMinTouchTarget(LocalTalkBackOn.current).height(32.dp), contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 18.dp)) {
                 Text(L.pets.settings.use, fontSize = 12.5.sp)
             }
         }
@@ -1008,8 +1012,10 @@ private fun MakePetWithAiDialog(onDismiss: () -> Unit, onStarted: () -> Unit) {
         confirmButton = {
             Button(enabled = agent != null, onClick = {
                 val a = agent ?: return@Button
-                vm.setDraft("new", androidx.compose.ui.text.input.TextFieldValue(petPrompt(idea)))
                 vm.startNewChat(a)
+                vm.currentConversation.value?.id?.let { id ->
+                    vm.setDraft(id, androidx.compose.ui.text.input.TextFieldValue(petPrompt(idea)))
+                }
                 vm.requestViewMode("CHAT")
                 onStarted()
             }) { Text(L.pets.packs.aiStart) }
@@ -1050,8 +1056,8 @@ fun PackEditScreen(packId: String, onGone: () -> Unit = {}) {
     var confirmDelete by remember { mutableStateOf(false) }
     var exported by remember { mutableStateOf<String?>(null) }
     val setLook: (ai.antigem.ui.components.pet.pack.PackLook) -> Unit = { l -> update { it.withPackLook(packId, l) } }
-    val saver = androidx.activity.compose.rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.CreateDocument("application/zip")) { uri ->
-        if (uri == null) return@rememberLauncherForActivityResult
+    val saver = rememberFilePickerLauncher(ActivityResultContracts.CreateDocument("application/zip")) { uri ->
+        if (uri == null) return@rememberFilePickerLauncher
         scope.launch {
             exported = runCatching {
                 context.contentResolver.openOutputStream(uri)?.use { ai.antigem.ui.components.pet.pack.PetPacks.exportZip(packId, it) }

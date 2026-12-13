@@ -3,6 +3,8 @@ package codex
 import (
 	"context"
 	"encoding/json"
+	"net/http"
+	"net/http/httptest"
 	"strings"
 	"testing"
 )
@@ -151,7 +153,7 @@ func TestOfficialClientHeaders(t *testing.T) {
 		t.Fatalf("switch off adds headers: %v", h)
 	}
 	p.OfficialClient = true
-	h := providerDef(p, ua)["http_headers"].(map[string]string)
+	h := providerDef(p, 0, ua)["http_headers"].(map[string]string)
 	if h["originator"] != "codex_cli_rs" || h["User-Agent"] != ua || h["X-Title"] != "AntiGem" {
 		t.Fatalf("headers %v", h)
 	}
@@ -159,5 +161,27 @@ func TestOfficialClientHeaders(t *testing.T) {
 	h = providerHeaders(p, ua)
 	if len(h) != 2 || h["user-agent"] != "codex_vscode/0.173.0" || h["originator"] != "codex_cli_rs" {
 		t.Fatalf("hand-set header lost: %v", h)
+	}
+}
+
+func TestDefaultIdleTimeoutFallbackAndOverride(t *testing.T) {
+	m := testManager(t)
+	rec := httptest.NewRecorder()
+	m.ServeHTTP(rec, httptest.NewRequest(http.MethodPut, "/api/codex/providers/_defaults", strings.NewReader(`{"default_idle_timeout_sec":600}`)))
+	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), `"default_idle_timeout_sec":600`) {
+		t.Fatalf("put defaults: %d %s", rec.Code, rec.Body.String())
+	}
+	// GET /providers reports the saved default
+	rec = httptest.NewRecorder()
+	m.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/api/codex/providers", nil))
+	if !strings.Contains(rec.Body.String(), `"default_idle_timeout_sec":600`) {
+		t.Fatalf("get providers missing default: %s", rec.Body.String())
+	}
+	// provider without its own idle_timeout_sec inherits the default; one with its own overrides it
+	if got := providerDef(Provider{Name: "A", BaseURL: "https://a/v1"}, 600, "")["stream_idle_timeout_ms"]; got != 600000 {
+		t.Fatalf("expected fallback 600000, got %v", got)
+	}
+	if got := providerDef(Provider{Name: "B", BaseURL: "https://b/v1", IdleTimeoutSec: 120}, 600, "")["stream_idle_timeout_ms"]; got != 120000 {
+		t.Fatalf("expected override 120000, got %v", got)
 	}
 }

@@ -16,6 +16,7 @@ import androidx.compose.material.icons.outlined.SmartToy
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -26,8 +27,10 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import ai.antigem.domain.model.AgentKind
 import ai.antigem.theme.ClaudeTerracotta
 import ai.antigem.i18n.L
+import ai.antigem.ui.agents.AgentMark
 
 @Composable
 fun EngineWarmingUpView(
@@ -40,20 +43,7 @@ fun EngineWarmingUpView(
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center
     ) {
-        Box(
-            modifier = Modifier
-                .size(64.dp)
-                .clip(CircleShape)
-                .background(ClaudeTerracotta.copy(alpha = 0.12f)),
-            contentAlignment = Alignment.Center
-        ) {
-            Icon(
-                imageVector = Icons.Outlined.SmartToy,
-                contentDescription = null,
-                tint = ClaudeTerracotta,
-                modifier = Modifier.size(32.dp)
-            )
-        }
+        AgentMark(AgentKind.AGY, size = 64.dp)
 
         Spacer(modifier = Modifier.height(20.dp))
 
@@ -149,9 +139,30 @@ fun shimmerBrush(): Brush {
     )
 }
 
+/**
+ * The placeholder of a chat that is opening. With [appearAfterMs], nothing is drawn for that long first: a chat whose
+ * rows are ready within it (most opens) never flashes the skeleton; a slower one shows it after that moment.
+ */
 @Composable
 fun ConversationLoadingSkeleton(
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    appearAfterMs: Long = 0
+) {
+    var shown by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(appearAfterMs <= 0) }
+    if (shown) {
+        ConversationLoadingSkeletonBody(modifier)
+    } else {
+        androidx.compose.runtime.LaunchedEffect(Unit) {
+            kotlinx.coroutines.delay(appearAfterMs)
+            shown = true
+        }
+        Box(modifier.fillMaxSize())
+    }
+}
+
+@Composable
+private fun ConversationLoadingSkeletonBody(
+    modifier: Modifier
 ) {
     val brush = shimmerBrush()
 
@@ -492,20 +503,7 @@ fun NewChatCheckingAuthPromptCard(
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center
     ) {
-        Box(
-            modifier = Modifier
-                .size(60.dp)
-                .clip(CircleShape)
-                .background(ClaudeTerracotta.copy(alpha = 0.12f)),
-            contentAlignment = Alignment.Center
-        ) {
-            Icon(
-                imageVector = Icons.Outlined.SmartToy,
-                contentDescription = null,
-                tint = ClaudeTerracotta,
-                modifier = Modifier.size(30.dp)
-            )
-        }
+        AgentMark(AgentKind.AGY, size = 60.dp)
 
         Spacer(modifier = Modifier.height(16.dp))
 

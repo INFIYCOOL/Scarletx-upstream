@@ -13,7 +13,7 @@
 [![License](https://img.shields.io/badge/License-GPLv3-blue?style=flat-square)](LICENSE)
 [![Releases](https://img.shields.io/github/v/release/pranay-shah-live/antigem-fork?style=flat-square&label=Download)](https://github.com/pranay-shah-live/antigem-fork/releases)
 
-[Download](https://github.com/pranay-shah-live/antigem-fork/releases) · [Website](https://pranay-shah-live.github.io/antigem-fork/) · [Docs & guides](https://pranay-shah-live.github.io/antigem-fork/docs/) · [VS Code extension](https://github.com/pranay-shah-live/antigem_vscode_extension) · [Plugin SDK](extension_docs/README.md) · [User Guide](user_docs/README.md) · [Discord](https://discord.gg/your-invite-here) · [WhatsApp community](https://chat.whatsapp.com/your-invite-here)
+[Download](https://github.com/pranay-shah-live/antigem-fork/releases) · [Website](https://pranay-shah-live.github.io/antigem-fork/) · [Docs & guides](https://pranay-shah-live.github.io/antigem-fork/docs/) · [Changelog](CHANGELOG.md) · [AntiGem for PC](https://github.com/antigem/antigem_for_pc) · [VS Code extension](https://github.com/pranay-shah-live/antigem_vscode_extension) · [Plugin SDK](extension_docs/README.md) · [User Guide](user_docs/README.md) · [Discord](https://discord.gg/your-invite-here) · [WhatsApp community](https://chat.whatsapp.com/your-invite-here)
 
 <br>
 
@@ -258,6 +258,14 @@ Use the agents running on your PC from your phone. [AntiGem for VS Code](https:/
 - In-app update checks and APK updates.
 - Diagnostics: a network inspector, live stream counts and daemon logs.
 
+### Beyond the phone
+- [**Connect to PC**](https://antigem.github.io/docs/power-features/connect-to-pc/): use the agents on your PC from the phone, with [AntiGem for PC](https://github.com/antigem/antigem_for_pc) (a VS Code extension, or in your browser without VS Code). Same chats on both.
+- [**Server mode**](https://antigem.github.io/docs/power-features/server-mode/): run the agents on your own VPS, so they keep working while the phone sleeps. Full guide: [docs/remote-server.md](docs/remote-server.md).
+- **Cloud agents**: run [Antigravity](https://antigem.github.io/docs/agents/antigravity/) chats on a Google cloud machine.
+
+> [!CAUTION]
+> A server on the internet is a target. Before you put the bridge on one, read the security part of the [server guide](docs/remote-server.md) and test your protections yourself.
+
 ---
 
 ## Download
@@ -424,11 +432,12 @@ The Backups & Restore screen is for the phone's own data and is hidden in Server
 
 ## Building from source
 
-**Requirements:** JDK 17+, Android SDK (API 35, Build Tools 35+) and Go 1.23+ for the bridge.
+**Requirements:** JDK 21, the Android SDK (API 37), Android NDK 27.1.12297006 for the Termux terminal library and Go 1.26.5 or newer for the bridge.
 
 ```bash
 git clone https://github.com/pranay-shah-live/antigem-fork.git
 cd antigem
+git submodule update --init --depth 1 termux-am termux-terminal-emulator
 
 # Build the termux variant
 ./gradlew assembleTermuxDebug
@@ -460,8 +469,6 @@ antigem/
 └── version.json           # Version and changelog used by the in-app updater
 ```
 
-**Your own package name, app name or icon:** the package name must be exactly 10 characters, the length of `com.termux`, or the Linux terminal and the agents break. What to change and why: [docs/change-package-name-and-icon.md](docs/change-package-name-and-icon.md).
-
 ---
 
 ## Related projects
@@ -492,9 +499,20 @@ Issues, ideas and pull requests are welcome. **Translations** go to [AntiGem Lan
 
 **Docs and guides:** the user guide lives on the [website](https://pranay-shah-live.github.io/antigem-fork/docs/): how to install and set up AntiGem, every screen and setting, the agents, MCP, plugins, mini apps, how-to guides and troubleshooting. Its source is a separate repository, [pranay-shah-live/antigem_website](https://github.com/pranay-shah-live/antigem_website). The docs are new and need improvement: if you figured something out, found a page that's wrong or unclear, or want to add a guide or screenshots, please contribute there (every docs page has an **Edit this page on GitHub** link).
 
-## Analytics
+## Privacy
 
-AntiGem uses [TelemetryDeck](https://telemetrydeck.com) only to count how many people use the app. It records app opens, an anonymous install ID, session counts, and general device details (phone model, Android version, app version). It does **not** collect chats, prompts, code, files, terminal output, account emails or API keys. Debug builds are marked as test data.
+Versions before **2.0.8-beta.2** used [TelemetryDeck](https://telemetrydeck.com) to count installs and updates (never chats, prompts, code, files, account emails or API keys). From **2.0.8-beta.2** on it is removed: the app has no analytics or tracking at all and sends nothing about you or how you use it.
+
+Why? Honestly, you showed up too fast. So many of you installed AntiGem that the monthly limit of the analytics plan was used up within a few days, and the bigger plan costs more than the maintainer's monthly momo budget 🥟. So we stopped counting you and decided to just be happy you're here.
+
+## Support AntiGem
+
+AntiGem is free, open-source, has no ads and no tracking. It runs on tea, late nights, help from kind [contributors](https://github.com/antigem/antigem/graphs/contributors), and an alarming amount of electricity. Agents don't run on air — they run on electricity, and electricity (and momos) run on money.
+
+If AntiGem has saved you some time, rescued you from a laptop-less emergency, or just made coding on your phone feel unfairly cool, you can help restore the maintainer's momo budget:
+
+
+**Broke too?** Totally fair. Starring the repo, telling a friend about AntiGem, or reporting a bug helps just as much — no momos were harmed in this decision.
 
 ## Disclaimer
 

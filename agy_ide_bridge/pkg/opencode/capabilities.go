@@ -28,11 +28,12 @@ import (
 // caps is what one source knows about a model; nil / 0 means it does not say.
 type caps struct {
 	Images, Reasoning, Tools *bool
+	Efforts                  []string
 	Context, Output          int64
 }
 
 func (c caps) empty() bool {
-	return c.Images == nil && c.Reasoning == nil && c.Tools == nil && c.Context == 0 && c.Output == 0
+	return c.Images == nil && c.Reasoning == nil && c.Tools == nil && len(c.Efforts) == 0 && c.Context == 0 && c.Output == 0
 }
 
 // fill takes the fields c does not know yet from o; whether o added a capability (images, reasoning, tools), which is
@@ -44,6 +45,13 @@ func (c *caps) fill(o caps) bool {
 	}
 	if c.Reasoning == nil && o.Reasoning != nil {
 		c.Reasoning, added = o.Reasoning, true
+	}
+	if len(c.Efforts) == 0 && len(o.Efforts) > 0 {
+		c.Efforts = o.Efforts
+		if c.Reasoning == nil && hasThinkingEffort(o.Efforts) {
+			c.Reasoning = boolPtr(true)
+		}
+		added = true
 	}
 	if c.Tools == nil && o.Tools != nil {
 		c.Tools, added = o.Tools, true
@@ -59,7 +67,11 @@ func (c *caps) fill(o caps) bool {
 
 func (c caps) apply(md *CustomModel) {
 	md.Images = c.Images != nil && *c.Images
-	md.Reasoning = c.Reasoning != nil && *c.Reasoning
+	md.Efforts = normalizeEfforts(c.Efforts)
+	md.Reasoning = hasThinkingEffort(md.Efforts) || (c.Reasoning != nil && *c.Reasoning)
+	if !md.Reasoning {
+		md.Efforts = nil
+	}
 	md.NoTools = c.Tools != nil && !*c.Tools
 	if md.ContextLength == 0 {
 		md.ContextLength = c.Context
@@ -248,6 +260,12 @@ func endpointCaps(d map[string]interface{}) caps {
 	if c.Reasoning == nil {
 		c.Reasoning = firstBool(d, "supports_reasoning", "reasoning")
 	}
+	if efforts := endpointEfforts(d); len(efforts) > 0 {
+		c.Efforts = efforts
+		if c.Reasoning == nil && hasThinkingEffort(efforts) {
+			c.Reasoning = boolPtr(true)
+		}
+	}
 	if c.Tools == nil {
 		c.Tools = firstBool(d, "supports_tools", "supports_function_calling", "function_calling", "tool_call")
 	}
@@ -261,6 +279,40 @@ func endpointCaps(d map[string]interface{}) caps {
 		c.Output = firstInt(d, "max_output_tokens", "max_completion_tokens", "output_token_limit", "outputTokenLimit")
 	}
 	return c
+}
+
+// endpointEfforts reads reasoning levels reported by an endpoint's /models entry.
+func endpointEfforts(d map[string]interface{}) []string {
+	rs := jsonObj(d["reasoning"])
+	for _, v := range []interface{}{
+		rs["supported_efforts"], rs["efforts"],
+		d["supported_reasoning_efforts"], d["reasoning_efforts"],
+		d["supported_reasoning_levels"], d["supportedReasoningEfforts"],
+		jsonObj(d["capabilities"])["reasoning_efforts"],
+	} {
+		arr, ok := v.([]interface{})
+		if !ok || len(arr) == 0 {
+			continue
+		}
+		var raw []string
+		for _, x := range arr {
+			s := strings.TrimSpace(strOf(x))
+			if o := jsonObj(x); o != nil {
+				for _, k := range []string{"effort", "reasoningEffort", "id", "name"} {
+					if s = strings.TrimSpace(strOf(o[k])); s != "" {
+						break
+					}
+				}
+			}
+			if s != "" {
+				raw = append(raw, s)
+			}
+		}
+		if out := normalizeEfforts(raw); len(out) > 0 {
+			return out
+		}
+	}
+	return nil
 }
 
 func strOf(v interface{}) string {

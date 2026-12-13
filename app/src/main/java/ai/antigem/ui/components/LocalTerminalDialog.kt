@@ -118,7 +118,7 @@ fun LocalTerminalContent(
     onClose: () -> Unit,
     customSession: LocalPtySession? = null,
     showFloatingPill: Boolean = true,
-    backgroundColor: Color = ai.antigem.theme.AppColors.terminalBg,
+    backgroundColor: Color = ai.antigem.theme.ThemeTerminal.bg,
     isMaximized: Boolean = true,
     onToggleMaximize: (() -> Unit)? = null,
     onDragDelta: ((Float) -> Unit)? = null,
@@ -211,7 +211,7 @@ fun LocalTerminalContent(
                 )
                 Text(
                     text = L.components.localTerminal.restoringActiveTerminalSessions,
-                    color = ai.antigem.theme.AppColors.onTerminal(Color.LightGray, 0.7f),
+                    color = ai.antigem.theme.ThemeTerminal.on(Color.LightGray, 0.7f),
                     fontSize = 13.sp
                 )
             }
@@ -223,7 +223,7 @@ fun LocalTerminalContent(
 
     val isDialog = (view.parent as? androidx.compose.ui.window.DialogWindowProvider) != null
     // the bars' icons: white on a dark terminal, dark on a light one
-    val terminalIsLight = ai.antigem.theme.AppColors.terminalIsLight
+    val terminalIsLight = ai.antigem.theme.ThemeTerminal.isLight
     DisposableEffect(terminalIsLight) {
         val window = (view.parent as? androidx.compose.ui.window.DialogWindowProvider)?.window
             ?: (view.context as? android.app.Activity)?.window
@@ -312,6 +312,8 @@ fun LocalTerminalContent(
         .collectAsState(initial = authPreferences.getTerminalSessionPillEnabledSync())
     val drawerSwipeArea by authPreferences.terminalDrawerSwipeArea
         .collectAsState(initial = authPreferences.getTerminalDrawerSwipeAreaSync())
+    val drawerSwipeHint by authPreferences.terminalDrawerSwipeHint
+        .collectAsState(initial = authPreferences.getTerminalDrawerSwipeHintSync())
     // Settings → Terminal → Extra keys (Termux's format; empty = the default two rows)
     val extraKeysJson by authPreferences.terminalExtraKeys
         .collectAsState(initial = authPreferences.getTerminalExtraKeysSync())
@@ -567,7 +569,7 @@ fun LocalTerminalContent(
                                         .width(36.dp)
                                         .height(4.dp)
                                         .clip(RoundedCornerShape(2.dp))
-                                        .background(ai.antigem.theme.AppColors.onTerminal(Color.White.copy(alpha = 0.35f)))
+                                        .background(ai.antigem.theme.ThemeTerminal.on(Color.White.copy(alpha = 0.35f)))
                                 )
                             }
                         }
@@ -590,7 +592,7 @@ fun LocalTerminalContent(
                                 text = activeTitle,
                                 style = MaterialTheme.typography.titleSmall,
                                 fontWeight = FontWeight.Bold,
-                                color = ai.antigem.theme.AppColors.onTerminal(Color.White),
+                                color = ai.antigem.theme.ThemeTerminal.on(Color.White),
                                 maxLines = 1,
                                 modifier = Modifier.weight(1f)
                             )
@@ -598,12 +600,12 @@ fun LocalTerminalContent(
                             if (onToggleMaximize != null) {
                                 IconButton(
                                     onClick = onToggleMaximize,
-                                    modifier = Modifier.size(30.dp)
+                                    modifier = Modifier.a11yMinTouchTarget(LocalTalkBackOn.current).size(30.dp)
                                 ) {
                                     Icon(
                                         imageVector = if (isMaximized) Icons.Default.FullscreenExit else Icons.Default.Fullscreen,
                                         contentDescription = if (isMaximized) L.components.localTerminal.minimizeRestore else L.components.localTerminal.maximize,
-                                        tint = ai.antigem.theme.AppColors.onTerminal(Color.LightGray, 0.7f),
+                                        tint = ai.antigem.theme.ThemeTerminal.on(Color.LightGray, 0.7f),
                                         modifier = Modifier.size(20.dp)
                                     )
                                 }
@@ -613,7 +615,7 @@ fun LocalTerminalContent(
                             if (onRetry != null) {
                                 IconButton(
                                     onClick = onRetry,
-                                    modifier = Modifier.size(30.dp)
+                                    modifier = Modifier.a11yMinTouchTarget(LocalTalkBackOn.current).size(30.dp)
                                 ) {
                                     Icon(
                                         imageVector = Icons.Default.Refresh,
@@ -627,19 +629,19 @@ fun LocalTerminalContent(
 
                             IconButton(
                                 onClick = onClose,
-                                modifier = Modifier.size(30.dp)
+                                modifier = Modifier.a11yMinTouchTarget(LocalTalkBackOn.current).size(30.dp)
                             ) {
                                 Icon(
                                     imageVector = Icons.Default.Close,
                                     contentDescription = L.common.close,
-                                    tint = ai.antigem.theme.AppColors.onTerminal(Color.White),
+                                    tint = ai.antigem.theme.ThemeTerminal.on(Color.White),
                                     modifier = Modifier.size(18.dp)
                                 )
                             }
                         }
                     }
                 }
-                HorizontalDivider(color = ai.antigem.theme.AppColors.onTerminal(ai.antigem.theme.AppColors.editorText.copy(alpha = 0.1f)), thickness = 0.5.dp)
+                HorizontalDivider(color = if (ai.antigem.theme.ThemeTerminal.useAppTheme) ai.antigem.theme.ThemeTerminal.on(ai.antigem.theme.AppColors.editorText.copy(alpha = 0.1f)) else Color.White.copy(alpha = 0.1f), thickness = 0.5.dp)
             }
 
             // NATIVE TERMUX TERMINAL VIEW (Full Screen, spans from the very top pixel)
@@ -650,13 +652,13 @@ fun LocalTerminalContent(
                     // swipe right from the left edge: the sessions drawer (before the padding: the real screen edge)
                     .then(
                         if (hasSessionsDrawer) {
-                            Modifier.terminalDrawerEdgeSwipe(drawerState, drawerSwipeArea, statusBarHeightPx.toFloat())
+                            Modifier.terminalDrawerEdgeSwipe(drawerState, drawerSwipeArea, statusBarHeightPx.toFloat(), showMarker = drawerSwipeHint)
                         } else Modifier
                     )
                     .clipToBounds()
                     // the theme's wallpaper (or the user's picture) behind the terminal's text, more faded than in the
                     // chat; plain for a run's terminal and when Settings → Terminal turns it off (TEST, see ThemeExtras)
-                    .then(if (customSession == null) Modifier.terminalWallpaper(backgroundColor) else Modifier.background(backgroundColor))
+                    .then(if (customSession == null && ai.antigem.theme.ThemeTerminal.useAppTheme) Modifier.terminalWallpaper(backgroundColor) else Modifier.background(backgroundColor))
                     .padding(horizontal = 4.dp)
             ) {
                 key(activeSession.id) {
@@ -965,9 +967,9 @@ fun LocalTerminalContent(
                     .align(Alignment.TopCenter)
                     .background(
                         Brush.verticalGradient(
-                            0.0f to ai.antigem.theme.AppColors.terminalBg.copy(alpha = 0.85f),
-                            0.7f to ai.antigem.theme.AppColors.terminalBg.copy(alpha = 0.53f),
-                            1.0f to ai.antigem.theme.AppColors.terminalBg.copy(alpha = 0f)
+                            0.0f to ai.antigem.theme.ThemeTerminal.bg.copy(alpha = 0.85f),
+                            0.7f to ai.antigem.theme.ThemeTerminal.bg.copy(alpha = 0.53f),
+                            1.0f to ai.antigem.theme.ThemeTerminal.bg.copy(alpha = 0f)
                         )
                     )
             )
@@ -1061,7 +1063,7 @@ fun LocalTerminalContent(
                                                 sessionToClose = sess
                                                 isTabsMenuExpanded = false
                                             },
-                                            modifier = Modifier.size(20.dp)
+                                            modifier = Modifier.a11yMinTouchTarget(LocalTalkBackOn.current).size(20.dp)
                                         ) {
                                             Icon(
                                                 imageVector = Icons.Default.Close,
@@ -1140,7 +1142,7 @@ fun LocalTerminalContent(
                 // Close / Hide Button
                 IconButton(
                     onClick = onClose,
-                    modifier = Modifier.size(24.dp)
+                    modifier = Modifier.a11yMinTouchTarget(LocalTalkBackOn.current).size(24.dp)
                 ) {
                     Icon(
                         imageVector = Icons.Default.Close,
@@ -1279,62 +1281,79 @@ private fun ExtraKey(
     var showingPopup by remember { mutableStateOf(false) }
     val hasPopup = onPopup != null
 
-    // One gesture for all keys: a tap; hold to repeat (arrows…: sent at once on touch, then every 55ms after 350ms);
-    // a long press (CTRL / ALT lock); a swipe up sends the popup key. A key with a popup sends on release, so the
-    // swipe can still change it. A sideways drag taken by the bar's pager (the text-box page) sends nothing.
+    // One gesture for all keys: a tap (sent on clean release so swiping sideways across PGUP/PGDN to the pager's
+    // text-box page never triggers a key); hold to repeat (arrows/PGUP/PGDN…: every 55ms after 350ms); a long press
+    // (CTRL / ALT lock); a swipe up sends the popup key. Moving sideways past touch slop or pager scroll cancels it.
     val keyModifier = modifier.pointerInput(enableRepeat, hasPopup) {
         val swipeUpPx = 16.dp.toPx()
+        val touchSlop = viewConfiguration.touchSlop
         awaitEachGesture {
             val down = awaitFirstDown(requireUnconsumed = false)
-            down.consume()
             isPressed = true
-            val sendOnDown = enableRepeat && !hasPopup
-            if (sendOnDown) currentOnClick()
             var popupMode = false
             var repeated = false
             var longPressed = false
-            val timer = scope.launch {
-                delay(if (enableRepeat) 350L else viewConfiguration.longPressTimeoutMillis)
-                if (enableRepeat) {
-                    repeated = true
-                    while (true) {
-                        currentOnClick()
-                        delay(55)
+            var cancelled = false
+            val timer = if (enableRepeat || currentOnLongClick != null) {
+                scope.launch {
+                    delay(if (enableRepeat) 350L else viewConfiguration.longPressTimeoutMillis)
+                    if (cancelled || popupMode) return@launch
+                    if (enableRepeat) {
+                        repeated = true
+                        while (true) {
+                            currentOnClick()
+                            delay(55)
+                        }
+                    } else if (currentOnLongClick != null) {
+                        longPressed = true
+                        currentOnLongClick?.invoke()
                     }
-                } else if (currentOnLongClick != null) {
-                    longPressed = true
-                    currentOnLongClick?.invoke()
                 }
-            }
+            } else null
             var released = false
             try {
                 while (true) {
                     val event = awaitPointerEvent()
                     val change = event.changes.firstOrNull { it.id == down.id } ?: break
                     if (!change.pressed) {
-                        released = true
-                        change.consume()
+                        if (!change.isConsumed) {
+                            released = true
+                            change.consume()
+                        }
                         break
                     }
-                    if (change.isConsumed) break
-                    if (hasPopup && !popupMode && !repeated && !longPressed && down.position.y - change.position.y > swipeUpPx) {
+                    if (change.isConsumed) {
+                        cancelled = true
+                        break
+                    }
+                    val dx = kotlin.math.abs(change.position.x - down.position.x)
+                    val dy = down.position.y - change.position.y
+                    if (hasPopup && !popupMode && !repeated && !longPressed && dy > swipeUpPx && dy > dx) {
                         popupMode = true
                         showingPopup = true
-                        timer.cancel()
+                        timer?.cancel()
+                    } else if (!popupMode && (dx > touchSlop || (!hasPopup && kotlin.math.abs(dy) > touchSlop) || (hasPopup && dy < -touchSlop))) {
+                        cancelled = true
+                        timer?.cancel()
+                        break
                     }
                     // the pager scrolled (it handles the event after the key)
                     val after = awaitPointerEvent(androidx.compose.ui.input.pointer.PointerEventPass.Final)
-                    if (after.changes.any { it.id == down.id && it.isConsumed && it.pressed }) break
+                    if (after.changes.any { it.id == down.id && it.isConsumed && it.pressed }) {
+                        cancelled = true
+                        break
+                    }
                 }
             } finally {
-                timer.cancel()
+                cancelled = true
+                timer?.cancel()
                 isPressed = false
                 showingPopup = false
             }
             if (released) {
                 when {
                     popupMode -> currentOnPopup?.invoke()
-                    !sendOnDown && !repeated && !longPressed -> currentOnClick()
+                    !repeated && !longPressed -> currentOnClick()
                 }
             }
         }
@@ -1353,7 +1372,7 @@ private fun ExtraKey(
         isLocked -> Color.White
         isActive -> ClaudeTerracotta
         // Termux: white keys on its black bar; a light terminal: the terminal's own (dark) text color
-        else -> ai.antigem.theme.AppColors.onTerminal(Color.White)
+        else -> ai.antigem.theme.ThemeTerminal.on(Color.White)
     }
 
     val border = when {
@@ -1466,7 +1485,7 @@ private fun TerminalTextInputBox(
                     .focusRequester(focusRequester)
             )
         }
-        IconButton(onClick = onSend, modifier = Modifier.size(40.dp)) {
+        IconButton(onClick = onSend, modifier = Modifier.a11yMinTouchTarget(LocalTalkBackOn.current).size(40.dp)) {
             Icon(
                 imageVector = Icons.AutoMirrored.Filled.KeyboardReturn,
                 contentDescription = L.components.localTerminal.putInTheTerminalEnter,

@@ -20,6 +20,10 @@ class AgentPreferences(context: Context) {
     /** The first-launch agent choice was made. */
     val hasChosen: StateFlow<Boolean> = _hasChosen.asStateFlow()
 
+    var blockAgyTelemetry: Boolean
+        get() = prefs.getBoolean(KEY_BLOCK_AGY_TELEMETRY, false)
+        set(block) { prefs.edit().putBoolean(KEY_BLOCK_AGY_TELEMETRY, block).apply() }
+
     /** Saves the agent selection (ignored when empty). */
     fun setEnabled(agents: Set<AgentKind>) {
         if (agents.isEmpty()) return
@@ -34,6 +38,7 @@ class AgentPreferences(context: Context) {
     companion object {
         private const val PREFS = "agent_prefs"
         private const val KEY_CHOSEN = "agents_chosen"
+        private const val KEY_BLOCK_AGY_TELEMETRY = "block_agy_telemetry"
 
         private fun key(agent: AgentKind) = "enabled_" + agent.name.lowercase()
 
@@ -50,11 +55,13 @@ class AgentPreferences(context: Context) {
         fun enabledSync(context: Context): Set<AgentKind> =
             read(context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE))
 
-        /** Bridge flags that keep a disabled agent from running at all. */
+        /** Agent launch flags shared by the phone and SSH-managed bridges. */
         fun bridgeFlags(context: Context): String {
-            val enabled = enabledSync(context)
+            val preferences = AgentPreferences(context)
+            val enabled = preferences.enabled.value
             return buildString {
                 if (AgentKind.AGY !in enabled) append(" --no-hub")
+                else if (preferences.blockAgyTelemetry) append(" --no-telemetry")
                 if (AgentKind.CLAUDE !in enabled) append(" --no-claude")
                 if (AgentKind.OPENCODE !in enabled) append(" --no-opencode")
                 if (AgentKind.CODEX !in enabled) append(" --no-codex")

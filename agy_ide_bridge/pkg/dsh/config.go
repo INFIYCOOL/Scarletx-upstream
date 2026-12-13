@@ -440,6 +440,9 @@ type Config struct {
 	ModelTitles *bool `json:"model_titles,omitempty"`
 	// IdleStopMinutes: stop dsh (~300 MB) after this long without a running chat; 0 = keep it running
 	IdleStopMinutes *int `json:"idle_stop_minutes,omitempty"`
+	// ResponseTimeoutSec is the default stream idle timeout (and request timeout when > 5 min) in seconds for
+	// built-in pi-ai providers and custom providers that leave theirs unset; 0 = dsh's default.
+	ResponseTimeoutSec int `json:"response_timeout_sec,omitempty"`
 	// Web: dsh also serves its browser UI (same process, same chats) on 127.0.0.1:WebPort, behind dsh's own login.
 	Web bool `json:"web,omitempty"`
 	// WebPort is picked once when browser access is first turned on and kept, so the browser's login cookie (bound
@@ -465,6 +468,9 @@ func (c *Config) normalize() {
 	}
 	if c.MaxTokens <= 0 {
 		c.MaxTokens = defaultMaxTokens
+	}
+	if c.ResponseTimeoutSec < 0 {
+		c.ResponseTimeoutSec = 0
 	}
 	if c.Keys == nil {
 		c.Keys = map[string]string{}
@@ -586,9 +592,10 @@ func publicConfig(c Config) map[string]interface{} {
 		"custom_providers":  custom,
 		"custom_key_envs":   keyEnvs,
 		"mcp":               mcp,
-		"model_titles":      c.modelTitles(),
-		"idle_stop_minutes": c.idleStopMinutes(),
-		"web":               c.Web,
+		"model_titles":         c.modelTitles(),
+		"idle_stop_minutes":    c.idleStopMinutes(),
+		"response_timeout_sec": c.ResponseTimeoutSec,
+		"web":                  c.Web,
 		"web_port":          c.WebPort,
 		"providers":         Providers,
 	}

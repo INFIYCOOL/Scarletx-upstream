@@ -5,7 +5,7 @@ import android.content.pm.ShortcutManager
 import android.os.Build
 import android.os.Bundle
 import android.widget.Toast
-import androidx.activity.ComponentActivity
+import ai.antigem.SafeComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.clickable
@@ -64,7 +64,7 @@ import ai.antigem.i18n.L
  * starts this screen (ACTION_CREATE_SHORTCUT) and gets the shortcut back as the result; it works on launchers that
  * can't take a shortcut the app asks for, Android 7 ones too.
  */
-class ScriptShortcutActivity : ComponentActivity() {
+class ScriptShortcutActivity : SafeComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)

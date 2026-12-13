@@ -66,6 +66,8 @@ data class CodexConfigProvider(
 data class CodexProvidersResponse(
     val success: Boolean = false,
     val providers: List<CodexProvider> = emptyList(),
+    /** Default stream idle timeout in seconds for custom providers that leave theirs unset (0 = Codex's default). */
+    val default_idle_timeout_sec: Int = 0,
     /** Only when asked for (the providers page): config.toml's own providers. */
     val config_providers: List<CodexConfigProvider>? = null,
     /** config.toml sends chats on Codex's own models to this provider instead of the ChatGPT login. */
