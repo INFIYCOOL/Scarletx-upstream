@@ -606,14 +606,6 @@ export class WebSyncBridge {
             items: categoryItems,
           },
           {
-            id: 'web-appearance',
-            title: 'Web UI',
-            items: [
-              { kind: 'page', id: 'local:themes', label: 'Themes', description: 'Color theme & palette', icon: 'palette' },
-              { kind: 'page', id: 'local:appearance', label: 'Display & Layout', description: 'Font scale, grouping, message stats', icon: 'tune' },
-            ],
-          },
-          {
             id: 'agents-jarvis',
             title: 'Agents & Jarvis',
             items: [

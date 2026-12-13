@@ -27,7 +27,7 @@ import { BottomSheet, Dialog, DropdownMenu, Icon, IconButton, nextFrame, type Ic
 import { AgentMark } from './AgentStatus';
 import { hasIcon } from '../ui/iconData';
 import { agentAccent, alpha, stateColor } from '../util/format';
-import { ThemesPage, themeName } from './Themes';
+import { ThemesPage } from './Themes';
 import { fontScale, groupAgentSteps, groupStepsMin, showMessageStats } from '../theme';
 import { GemmyPreview, gemmyEnabled, setGemmyEnabled } from './Gemmy';
 import { renderState } from '../state/render';
@@ -174,14 +174,14 @@ function HostPage(props: { id: string }) {
       <Show when={isRoot()}>
         <RowGroup
           rows={[
-            { icon: 'palette', tint: 'var(--accent-pink)', title: 'Themes', value: themeName(), onClick: () => pushPage({ id: LOCAL_THEMES, title: 'Themes', subtitle: 'Light and dark mode, and the theme gallery' }) },
+            { icon: 'palette', tint: 'var(--accent-pink)', title: 'Themes', onClick: () => pushPage({ id: 'THEMES', title: 'Themes', subtitle: 'Light and dark mode, and the theme gallery' }) },
             {
               icon: 'tune',
               tint: 'var(--accent-alt)',
               title: 'Appearance',
-              value: fontScale() !== 1 ? `${Math.round(fontScale() * 100)}%` : undefined,
-              onClick: () => pushPage({ id: LOCAL_APPEARANCE, title: 'Appearance', subtitle: 'Chat text size, agent steps, message stats and Gemmy' }),
+              onClick: () => pushPage({ id: 'APPEARANCE', title: 'Appearance', subtitle: 'Text sizes, agent steps, message stats and the jump button' }),
             },
+            { icon: 'folder', tint: 'var(--accent-teal)', title: 'Files in other apps', onClick: () => pushPage({ id: 'FILE_PICKER', title: 'Files in other apps', subtitle: 'What AntiGem shows in other apps’ file pickers' }) },
             // Settings → STEM & diagrams (host page 'stem', src/core/render), where the app puts it
             {
               icon: 'science',

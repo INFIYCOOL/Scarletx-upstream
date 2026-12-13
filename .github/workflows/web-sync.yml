@@ -70,8 +70,8 @@ jobs:
         uses: actions/checkout@v5
 
       # am.apk (termux-am) is a Gradle module (:termux-am) that :app compiles against.
-      - name: Fetch the termux-am submodule
-        run: git submodule update --init --depth 1 termux-am
+      - name: Fetch Termux build submodules
+        run: git submodule update --init --depth 1 termux-am termux-terminal-emulator
 
       - name: Set up Java 21
         uses: actions/setup-java@v5

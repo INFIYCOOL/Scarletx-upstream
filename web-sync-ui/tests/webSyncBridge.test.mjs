@@ -195,9 +195,9 @@ test('root settings page emits Tools, Device & Pets along with Phase 1-3 and cat
     ['UPDATES', 'DIAGNOSTICS', 'UTILITIES', 'TROUBLESHOOT', 'CHANGELOG', 'ABOUT'],
   );
 
-  // Category & Web UI sections preserved
+  // Category links preserved; Themes, Appearance and Files open from the row list, not the page body
   assert.deepEqual(sectionById['categories'].items.map((i) => i.id), ['cat:Commands & Permissions']);
-  assert.deepEqual(sectionById['web-appearance'].items.map((i) => i.id), ['local:themes', 'local:appearance']);
+  assert.equal(sectionById['web-appearance'], undefined);
 
   bridge.disconnect();
 });
