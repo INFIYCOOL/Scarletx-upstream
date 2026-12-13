@@ -7,6 +7,18 @@ edit it by hand.
 For what the app can do today, see the [README](README.md) and the [docs](https://antigem.github.io/docs/). The whole
 documentation as one text file, for AI tools: [llms-full.txt](https://antigem.github.io/llms-full.txt).
 
+## 2.0.9-beta.6 (beta) · 2026-12-13
+
+1. Redesigned group and team chats. They now appear alongside other conversations in the sidebar, and the sidebar and New Chat offer shortcuts to start a group, message a member, or open Teams Hub
+2. Changing a team member's model or provider now takes effect on their next reply in an existing chat. Teams overflow menus now open next to their buttons
+3. Added a draggable button that opens the live Virtual screen preview while the display is running. Minimize the preview to return to the button
+4. The floating pet now comes back after Android closes AntiGem or you swipe the app out of Recents. With Always enabled, it also returns after a reboot. Choosing Exit hides it until you reopen AntiGem
+5. Fixed a startup crash and an issue that prevented agents from starting when you opened AntiGem through a floating chat
+6. Codex and Claude Code now show when a custom API is configured. If your selected model requires sign-in, New Chat offers configured API models and keeps your draft. Codex also shows when you're using an OpenAI API key and offers Switch to ChatGPT in Account & CLI
+7. OpenCode now loads its models automatically, including when you use another agent by default. Model and provider switches take effect before the next message, including after a rate-limit error
+8. You can open the model picker and check usage during a reply, then switch models once the reply finishes or you stop it. Fixed idle chats showing a reply in progress after switching conversations in OpenCode, Codex, or DeepSeek Harness
+9. The token usage pill now has a borderless look and softer colors for input, output, cache hits, cost, and model name
+
 ## 2.0.9-beta.5 (beta) · 2026-12-13
 
 1. Fixed Android foreground service startup crashes affecting the terminal, ADB, Jarvis, Network Interceptor, and voice calls
