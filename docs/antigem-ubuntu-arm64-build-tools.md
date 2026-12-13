@@ -138,10 +138,14 @@ Aus dem AntiGem-Projektordner ausführen, sobald die benötigten Projektwerkzeug
     "-Pandroid.aapt2FromMavenOverride=${ARM_WORK:?}/out/bin/aapt2" \
     -Pandroid.builder.sdkDownload=false -Dorg.gradle.java.installations.auto-download=false \
     "-PandroidDevScriptsDir=$(realpath ../antigem_plugins/android-dev/skills/android-dev/scripts)" \
-    :app:testDebugUnitTest :app:assembleDebug
+    :app:testDebugUnitTest \
+    --tests 'ai.antigem.data.androiddev.*' \
+    --tests 'ai.antigem.data.ide.*' \
+    --tests 'ai.antigem.data.local.chroot.ChrootShareTest' \
+    :app:assembleDebug
 ```
 
-Die Option `androidDevScriptsDir` bindet die Skripte des benachbarten Plugin-Forks in die Debug-App ein. Den Ordner auf `android-tools-dev` prüfen. Wenn du das Test-APK ohne lokale Plugin-Skripte bauen möchtest, diese Zeile weglassen.
+Dieser Aufruf prüft die geänderten Bereiche und baut die Debug-APK. Die Option `androidDevScriptsDir` bindet die Skripte des benachbarten Plugin-Forks in die Debug-App ein. Den Ordner auf `android-tools-dev` prüfen. Wenn du die APK ohne lokale Plugin-Skripte bauen möchtest, diese Zeile weglassen. Für die vollständige Testsuite die drei Zeilen mit `--tests` weglassen und die Aufgabe `:app:assembleDebug` bei Bedarf separat ausführen. [Teststand und bekannte Einschränkungen](antigem-teststand.md).
 
 ### 5. APK prüfen und zurück zum bisherigen Zustand
 
@@ -149,6 +153,7 @@ Die Option `androidDevScriptsDir` bindet die Skripte des benachbarten Plugin-For
 for apk in app/build/outputs/apk/debug/*.apk; do
     [ -f "$apk" ] || continue
     "${ARM_WORK:?}/out/bin/zipalign" -c -P 16 4 "$apk"
+    "${ANDROID_HOME:?}/build-tools/36.0.0/apksigner" verify --verbose "$apk"
 done
 ```
 
