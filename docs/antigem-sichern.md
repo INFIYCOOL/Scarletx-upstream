@@ -36,6 +36,8 @@ Das Skript legt pro Aufruf ein neues privates Verzeichnis unter `$HOME/AntiGem-S
 
 **Nur Commits sind gesichert.** Bei Änderungen an bereits versionierten Dateien bricht die Sicherung vorher ab. Neue, unversionierte Dateien lösen einen Hinweis aus und bleiben draußen. Vorher mit `git status` prüfen, ob noch gewünschte Änderungen fehlen. Nur die beabsichtigten Quelltexte einzeln auswählen. Keinen pauschalen Import privater Screenshots, Schlüssel oder Zugangsdaten vornehmen. Bereits in Git gespeicherte Inhalte sind auch in der erreichbaren Historie enthalten. Das Archiv vertraulich aufbewahren.
 
+Der Ordner `Screenshots/` im AntiGem-Projektstamm ist in `.gitignore` eingetragen. Das gilt auch für Unterordner und alle Bildformate. Bilder direkt im Projektstamm sind davon ausgenommen. Die Sicherung bricht ab, wenn in der erreichbaren App-Historie Dateien aus `Screenshots/` auftauchen, auch wenn sie inzwischen wieder gelöscht wurden. Ein solcher Fall erfordert eine getrennte Prüfung der betroffenen Commits.
+
 Die Sicherung enthält weder die Chat-Historie noch ungespeicherte Editor-Tabs, das komplette Ubuntu, das lokale SDK, Gradle-Caches oder die erzeugten APKs. Das Skript nimmt keine Änderungen an den Arbeitskopien vor und lädt nichts hoch. Ein Abbruch kann einen unvollständigen neuen Ordner hinterlassen. Frühere Sicherungen bleiben erhalten. Nur Archive mit erfolgreicher Abschlussmeldung und passender Prüfsumme verwenden.
 
 ## Wenn der ursprüngliche Projektordner fehlt

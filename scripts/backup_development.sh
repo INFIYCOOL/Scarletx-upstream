@@ -20,8 +20,8 @@ check_repo() {
 check_repo "$app" standalone-dev
 check_repo "$plugins" android-tools-dev
 # Keep private reference images out of exports, including through older commits.
-sensitive=$(git -C "$app" log -1 --format=%H HEAD -- ':(icase)Screenshots/*.jpg')
-[ -z "$sensitive" ] || fail 'Private Referenzbilder in der Git-Historie gefunden. Sicherung abgebrochen.'
+sensitive=$(git -C "$app" log --full-history -1 --format=%H HEAD -- ':(top,icase)Screenshots/')
+[ -z "$sensitive" ] || fail 'Dateien aus Screenshots/ in der Git-Historie gefunden. Sicherung abgebrochen.'
 mkdir -p -- "$parent"
 out=$(mktemp -d "$(realpath "$parent")/$(date -u +%Y%m%d-%H%M%SZ)-XXXXXXXX")
 dest="$out/entwicklungsstand"
