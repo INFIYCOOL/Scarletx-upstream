@@ -49,6 +49,7 @@ internal object AndroidProjectInspector {
     private val toml = Regex("""(?m)^\s*([\w.-]+)\s*=\s*["']([\w.-]+)["']""")
     private val catalogReference = Regex("""libs\.versions\.([\w.]+?)\.get\(\)""")
     private val numeric = Regex("""[0-9]+(?:\.[0-9]+)*""")
+    private val appliedVersionFile = Regex("""(?m)^[ \t]*apply[ \t]+from:[ \t]*["']([^"'$\r\n]+)["'][ \t]*;?[ \t]*$""")
     private val sdkBlock = Regex("""(?:^|[\s;{])(?:android\.)?compileSdk\s*\{""")
     private val release = Regex("""\s*version\s*=\s*release\s*\(\s*([0-9]+|libs\.versions\.[\w.]+\.get\(\))\s*\)\s*(?:\{([^{}]{0,1024})\}\s*)?;?\s*\}""")
     private val level = Regex("""(minorApiLevel|sdkExtension)\s*=\s*(.+)""")
@@ -74,6 +75,26 @@ internal object AndroidProjectInspector {
         return quoted.matchEntire(literal)?.groupValues?.get(1)
             ?: numeric.matchEntire(literal)?.value
             ?: catalogReference.matchEntire(raw)?.groupValues?.get(1)?.let { versions[alias(it)] }
+    }
+
+    /** Termux:X11 shares a literal ext value between modules through version.gradle.
+     * Only inspect a single direct, project-local version file. Never evaluate Groovy or follow imports. */
+    private suspend fun appliedNdk(
+        code: String, name: String, base: String, module: String, read: suspend (String) -> String?
+    ): String? {
+        if (!name.matches(Regex("""[A-Za-z_]\w{0,99}"""))) return null
+        val path = appliedVersionFile.findAll(code).singleOrNull()?.groupValues?.get(1) ?: return null
+        if (path.length > 240 || path.substringAfterLast('/') !in setOf("version.gradle", "versions.gradle")) return null
+        val parts = module.split('/').filter { it.isNotEmpty() }.toMutableList()
+        for (part in path.split('/')) when (part) {
+            "." -> continue
+            ".." -> if (parts.isEmpty()) return null else parts.removeAt(parts.lastIndex)
+            else -> if (safePath(part)) parts.add(part) else return null
+        }
+        val versionFile = read("$base/${parts.joinToString("/")}") ?: return null
+        val declaration = Regex("""(?m)^[ \t]*ext\.$name[ \t]*=[ \t]*([^\r\n;]+)""")
+        val raw = declaration.findAll(stripComments(versionFile)).singleOrNull()?.groupValues?.get(1) ?: return null
+        return quoted.matchEntire(raw.trim())?.groupValues?.get(1)
     }
 
     /** A dynamic minor API or extension cannot be satisfied by silently selecting the base platform. */
@@ -207,7 +228,8 @@ internal object AndroidProjectInspector {
                 val literal = value(path, versions)
                 if (literal == null) pending += "$module · ndkPath" else detail["$module · ndkPath"] = literal.take(512)
             }
-            if (ndk != null) add("ndkVersion", ToolGroup.NDK, value(ndk, versions))
+            if (ndk != null) add("ndkVersion", ToolGroup.NDK,
+                value(ndk, versions) ?: appliedNdk(code, ndk, base, relative, read))
             else if (path == null && "externalNativeBuild" in code) pending += "$module · ndkVersion"
             val cmakeBlocks = Regex("""\bcmake\s*\{([^{}]*)}""").findAll(code).map { it.groupValues[1] }.toList()
             if (cmakeBlocks.isNotEmpty()) {

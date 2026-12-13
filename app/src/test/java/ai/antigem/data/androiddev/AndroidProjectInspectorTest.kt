@@ -123,6 +123,40 @@ class AndroidProjectInspectorTest {
         }
     }
 
+    @Test fun termuxModulesShareTheNdkDeclaredInVersionGradle() {
+        val snapshot = inspect(
+            "settings.gradle" to "include ':lorie'\ninclude ':lorie-app'",
+            "lorie/version.gradle" to "ext.termuxX11NdkVersion = \"29.0.14206865\" // shared",
+            "lorie/build.gradle" to "apply from: 'version.gradle'\nandroid { ndkVersion termuxX11NdkVersion }",
+            "lorie-app/build.gradle" to "apply from: '../lorie/version.gradle'\nandroid { ndkVersion termuxX11NdkVersion }"
+        )
+        val modules = snapshot.requested(emptySet()).getValue("ndk;29.0.14206865")
+        assertEquals(setOf(":lorie", ":lorie-app"), modules.map { it.module }.toSet())
+    }
+
+    @Test fun doesNotFollowOutsideImportsOrGuessComputedVersions() {
+        for (path in listOf("../../version.gradle", "/version.gradle", "https://example.org/version.gradle",
+            "../signing.gradle", "$" + "rootDir/version.gradle", "version.gradle")) {
+            val snapshot = inspect(
+                "settings.gradle" to "include ':app'",
+                "app/build.gradle" to "apply from: '$path'\nandroid { ndkVersion sharedNdk }",
+                "signing.gradle" to "ext.sharedNdk = '29.0.14206865'",
+                "app/version.gradle" to "ext.sharedNdk = getNdkVersion()"
+            )
+            assertTrue(path, snapshot.requirements.isEmpty())
+            assertTrue(path, ":app · ndkVersion" in snapshot.unresolved)
+        }
+    }
+
+    @Test fun termuxCheckoutWhenSupplied() = runBlocking {
+        val folder = System.getenv("ANTIGEM_TEST_X11_PROJECT") ?: return@runBlocking
+        val p = requireNotNull(AndroidProjectInspector.inspect(folder) { File(it).takeIf(File::isFile)?.readText() })
+        val requested = p.requested(emptySet())
+        assertTrue("platforms;android-34" in requested)
+        assertEquals(setOf(":lorie", ":lorie-app"), requested.getValue("ndk;29.0.14206865").map { it.module }.toSet())
+        assertEquals("9.3.1", p.settings["AGP"])
+    }
+
     @Test fun currentCheckoutWhenSupplied() = runBlocking {
         val folder = System.getenv("ANTIGEM_TEST_PROJECT") ?: return@runBlocking
         val p = requireNotNull(AndroidProjectInspector.inspect(folder) { File(it).takeIf(File::isFile)?.readText() })
