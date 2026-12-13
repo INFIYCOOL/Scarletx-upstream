@@ -131,7 +131,7 @@ Dieser kleine Test kompiliert einen Text und verknüpft das Manifest mit jeder *
 
 ### 4. Für einen einzelnen Build auswählen
 
-Aus dem AntiGem-Projektordner ausführen, sobald die benötigten Projektwerkzeuge eingerichtet sind. `ARM_WORK` muss auf den Ordner aus Schritt 1 zeigen. Hier wird der neue Pfad nur für diesen Aufruf gesetzt. Die globale Gradle-Konfiguration bleibt bestehen. Der Wrapper sowie Projektbibliotheken und Plugins können beim ersten Aufruf Netzwerkzugriff benötigen.
+Dieser Aufruf baut die **einzelne Dev-App** ohne gemeinsame X11-UID. Für XFCE oder LXQt direkt die [Anleitung für beide APKs](antigem-x11-tastatur.md#beide-apks-mit-einem-befehl-bauen) mit den soeben erzeugten Werkzeugen verwenden. Aus dem AntiGem-Projektordner ausführen, sobald die benötigten Projektwerkzeuge eingerichtet sind. `ARM_WORK` muss auf den Ordner aus Schritt 1 zeigen. Hier wird der neue Pfad nur für diesen Aufruf gesetzt. Die globale Gradle-Konfiguration bleibt bestehen. Der Wrapper sowie Projektbibliotheken und Plugins können beim ersten Aufruf Netzwerkzugriff benötigen.
 
 ```bash
 ./gradlew --no-daemon --max-workers=1 \
@@ -141,11 +141,12 @@ Aus dem AntiGem-Projektordner ausführen, sobald die benötigten Projektwerkzeug
     :app:testDebugUnitTest \
     --tests 'ai.antigem.data.androiddev.*' \
     --tests 'ai.antigem.data.ide.*' \
+    --tests 'ai.antigem.data.x11.*' \
     --tests 'ai.antigem.data.local.chroot.ChrootShareTest' \
     :app:assembleDebug
 ```
 
-Dieser Aufruf prüft die geänderten Bereiche und baut die Debug-APK. Die Option `androidDevScriptsDir` bindet die Skripte des benachbarten Plugin-Forks in die Debug-App ein. Den Ordner auf `android-tools-dev` prüfen. Wenn du die APK ohne lokale Plugin-Skripte bauen möchtest, diese Zeile weglassen. Für die vollständige Testsuite die drei Zeilen mit `--tests` weglassen und die Aufgabe `:app:assembleDebug` bei Bedarf separat ausführen. [Teststand und bekannte Einschränkungen](antigem-teststand.md).
+Dieser Aufruf prüft die geänderten Bereiche und baut die Debug-APK. Für die optionalen Tests an den echten Projektdateien vorher die [Testvariablen setzen](antigem-teststand.md#auf-einem-linux-laptop-nachbauen). Die Option `androidDevScriptsDir` bindet die Skripte des benachbarten Plugin-Forks in die Debug-App ein. Den Ordner auf `android-tools-dev` prüfen. Wenn du die APK ohne lokale Plugin-Skripte bauen möchtest, diese Zeile weglassen. Für die vollständige Testsuite die vier Zeilen mit `--tests` weglassen und die Aufgabe `:app:assembleDebug` bei Bedarf separat ausführen. [Teststand und bekannte Einschränkungen](antigem-teststand.md).
 
 ### 5. APK prüfen und zurück zum bisherigen Zustand
 

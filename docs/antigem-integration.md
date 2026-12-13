@@ -1,6 +1,6 @@
 # AntiGem und Termux IDE Wine – Stand für die weitere Entwicklung
 
-Stand 13.12.2026. **AntiGem hat bereits eine IDE.** Die Erweiterungen verwenden den vorhandenen Editor, den Projektbaum, Git, die Bridge und Run. Die Tabellen nennen die untersuchten Ausgangsversionen. Der Entwicklungsstand ist in Git auf `standalone-dev` und `android-tools-dev` dokumentiert. Die laufende Beta im Ubuntu-Chroot bleibt unverändert.
+Stand 13.12.2026. **AntiGem hat bereits eine IDE.** Die Erweiterungen verwenden den vorhandenen Editor, den Projektbaum, Git, die Bridge und Run. Die Tabellen nennen die untersuchten Ausgangsversionen. Der Entwicklungsstand ist in Git auf `standalone-dev`, `android-tools-dev` und `antigem-x11-dev` dokumentiert. Die laufende Beta im Ubuntu-Chroot bleibt unverändert.
 
 - [Arbeitsstand sichern](antigem-sichern.md) und die Entwicklung nach einer Unterbrechung fortsetzen.
 - [Debug-APK und Teststand](antigem-teststand.md) mit Anleitung für den Laptop, bekannten Testfehlern und Checkliste für das Telefon.
@@ -8,13 +8,14 @@ Stand 13.12.2026. **AntiGem hat bereits eine IDE.** Die Erweiterungen verwenden 
 - [Umgebungen und Android-Versionen](antigem-build-tools.md) mit PATH, Projektanforderungen, Mehrfachauswahl und Lizenzprüfung.
 - [Ubuntu ARM64 und aapt2](antigem-ubuntu-arm64-build-tools.md) mit den Gründen für das separate Werkzeug und einem reproduzierbaren Test.
 - [Freigaben und Mounts](antigem-chroot-mounts.md) mit der Korrektur für mksh sowie der Unterscheidung zwischen gesichertem Eintrag und aktivem Mount.
-- [X11-Tastatur und offener Termux:X11-Fork](antigem-x11-tastatur.md) für XFCE und LXQt. Der Nutzer meldet sich, sobald sein Fork bereitsteht.
+- [Tastaturkorrektur und Termux:X11 Dev](antigem-x11-tastatur.md) für XFCE und LXQt, gemeinsamer Build und Gerätetest.
 - [Befehlsvorlagen und SSH-Schlüssel](antigem-befehle-und-ssh.md) als spätere Erweiterungen. Wine ist zurückgestellt.
 
 | Arbeitskopie | Untersuchte Basis | Rolle |
 | --- | --- | --- |
 | `antigem` | `standalone-dev` bei `464aa0b8`, Basis `standalone`, 2.0.9-beta.4 | Zielprojekt |
 | `../antigem_plugins` | `android-tools-dev` ab `35ebc354` | Setup-Skripte, Befehle und Anleitungen für die Android-Entwicklung |
+| `../termux-x11` | `antigem-x11-dev` ab `3b7cc0a` | Separate X11-App für `ai.antidev`, nativer X-Server und optionaler Terminalbefehl |
 | `../termux-ide-wine` | `master-x11-submodule-tmp` bei `bb525314` | IDE, Wine, Desktop und Files als Referenz. Die lokalen Notizen stehen in `docs/antigem-portierung.md` dieses Nachbarprojekts. |
 
 ## Einstieg auf dem Telefon
@@ -125,14 +126,14 @@ Die folgenden drei Variablen lieferten in der untersuchten Codex-Shell und über
 
 ## Welche Repositories später relevant werden
 
-**Offen für den Gerätetest ist der Fork von [antigem/termux-x11](https://github.com/antigem/termux-x11).** Der Nutzer übernimmt das Forken und meldet sich anschließend. Die beiden Submodule sind über [.gitmodules](../.gitmodules) festgelegt. Eine eigene Kopie ist erst bei Änderungen an ihren Quellen sinnvoll.
+**Für das aktuelle APK-Paar sind alle drei Repositories vorhanden.** Die beiden AntiGem-Submodule sind über [.gitmodules](../.gitmodules) festgelegt. Eine eigene Kopie ist erst bei Änderungen an ihren Quellen sinnvoll.
 
 | Quelle | Wann sie gebraucht wird |
 | --- | --- |
 | [termux/TermuxAm](https://github.com/termux/TermuxAm) bei `fdc83ef1` und [termux/termux-app](https://github.com/termux/termux-app) bei `43317b78` | Für den vollständigen AntiGem-Build in `termux-am` und `termux-terminal-emulator`. Beide wurden für die Tests in den festgelegten Revisionen initialisiert. Der zweite Eintrag ist das festgelegte Upstream-Termux. |
 | [antigem/antigem_plugins](https://github.com/antigem/antigem_plugins) | Lokal bereits vorhanden. Die App lädt Setup-Dateien von der [konfigurierten Quelle](../app/src/main/java/ai/antigem/data/androiddev/AndroidDevManager.kt#L362). Eine Änderung im Nachbarordner allein hätte keine Auswirkung auf die installierte App. |
 | [kaspersigi/android-sdk-linux-aarch64](https://github.com/kaspersigi/android-sdk-linux-aarch64) | [Optionale Quelle für zwei Ubuntu-Hilfsprogramme](antigem-ubuntu-arm64-build-tools.md). Der Test beschränkte sich auf `aapt2` und `zipalign`. Die App und das Plugin laden diese Quelle nicht automatisch. |
-| [antigem/termux-x11](https://github.com/antigem/termux-x11) | Auf die Freigabe des Forks warten. Die [Aufgabenliste für die Dev-Begleit-App](antigem-x11-tastatur.md) beschreibt `ai.antidev.x11`, gemeinsamen Prozess, Signierung und Gerätetest. |
+| [antigem/termux-x11](https://github.com/antigem/termux-x11) | Der Nutzer hat den Fork unter `../termux-x11` bereitgestellt. [Dev-Begleit-App](antigem-x11-tastatur.md) für `ai.antidev.x11`, gemeinsamen Prozess und Signierung auf `antigem-x11-dev` pflegen. |
 | [jiaxinchen-max/termux-app-packages](https://github.com/jiaxinchen-max/termux-app-packages) | Relevant für eigenständig gehostete IDE- und Wine-Komponenten. `IdeToolingRuntime` prüft das URL-Präfix, Größe und SHA-256. Ein Fork allein stellt die referenzierten Release-Dateien nicht bereit. Quellen, Artefakte und Prüfsummen zusammen planen. |
 | [jiaxinchen-max/AndroidIDE](https://github.com/jiaxinchen-max/AndroidIDE) und Sora | Im ersten Projekt liegen bereits ausgewählte Quellen, Lizenzen und `upstream-lock.json` unter `third-party/`. Ein zusätzlicher Fork ist für den Vergleich der Schnittstellen entbehrlich. |
 
@@ -146,7 +147,7 @@ Die [Howtos zu Befehlsvorlagen mit Variablen und zur SSH-Schlüsselerstellung](a
 2. **Laufzeit und Projektpfade prüfen.** Ein Profil in Ubuntu, lokal und auf dem PC über Editor und Run-Seite öffnen, ändern, erneut öffnen und vergleichen. Offline- und Schreibfehler dürfen vorhandene Profile nicht löschen.
 3. **Werkzeuge im Entwicklungsbuild testen.** In einem isolierten Ubuntu die Mehrfachauswahl samt Abbruch, Neuversuch und Versionswechsel zweier Projekte ausprobieren. Keine automatische Änderung des bestehenden SDK.
 4. **IDE am Gerät prüfen.** Das Beispiel aus dem [IDE-Howto](antigem-ide.md) verwenden. Danach Sprachserver, Debugger und Layoutdesigner getrennt planen.
-5. **X11 für AntiGem Dev vorbereiten.** Sobald der Nutzer den Fork meldet, den [X11-Plan](antigem-x11-tastatur.md) in einem eigenen `-dev`-Branch umsetzen. XFCE, LXQt und die Wiederverbindung in einer getrennten Testumgebung prüfen.
+5. **X11 am Gerät prüfen.** Für den [Test der Dev-Apps](antigem-x11-tastatur.md) einen eigenen Ubuntu-Ordner wählen. XFCE, LXQt, die Tastatur und die Wiederverbindung prüfen.
 6. **Grafik und Wine erproben.** Weitere Desktops und eine isolierte Wine-Umgebung erst nach den bisherigen Gerätetests bewerten. Der Wechsel zwischen Editor, Chat und Anzeige darf laufende Agenten nicht beenden.
 
-Die App und das Plugin werden nur in den Entwicklungszweigen geändert. Laufende Installationen bleiben unangetastet. Laut Projektanweisung keinen Emulator ohne ausdrücklichen Auftrag starten.
+App, Plugin und X11 werden nur in den Entwicklungszweigen geändert. Laufende Installationen bleiben unangetastet. Laut Projektanweisung keinen Emulator ohne ausdrücklichen Auftrag starten.
