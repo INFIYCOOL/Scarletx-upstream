@@ -60,6 +60,27 @@ func (h *Handler) GitStatusHandler(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, status)
 }
 
+func (h *Handler) GitOverviewHandler(w http.ResponseWriter, r *http.Request) {
+	var req struct {
+		Project string `json:"project"`
+		Review  string `json:"review"`
+	}
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 16384)).Decode(&req); err != nil || strings.TrimSpace(req.Project) == "" {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "project required"})
+		return
+	}
+	report, err := git.GetOverview(r.Context(), h.resolvePostProjectDir(req.Project), req.Review)
+	if err == git.ErrOverviewChanged {
+		writeJSON(w, http.StatusConflict, map[string]string{"error": "targets changed"})
+		return
+	}
+	if err != nil {
+		writeJSON(w, http.StatusUnprocessableEntity, map[string]string{"error": "repository unavailable"})
+		return
+	}
+	writeJSON(w, http.StatusOK, report)
+}
+
 func (h *Handler) GitInitHandler(w http.ResponseWriter, r *http.Request) {
 	defer func() {
 		if rec := recover(); rec != nil {

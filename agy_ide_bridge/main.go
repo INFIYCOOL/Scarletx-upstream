@@ -635,6 +635,7 @@ func main() {
 
 	// Git Source Control Endpoints
 	mux.HandleFunc("/api/git/status", h.GitStatusHandler)
+	mux.HandleFunc("POST /api/git/overview", h.GitOverviewHandler)
 	mux.HandleFunc("/api/git/init", h.GitInitHandler)
 	mux.HandleFunc("/api/git/clone", h.GitCloneHandler)
 	mux.HandleFunc("/api/git/config", func(w http.ResponseWriter, r *http.Request) {

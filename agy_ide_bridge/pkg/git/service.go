@@ -106,6 +106,10 @@ func gitCommand(args ...string) *exec.Cmd {
 }
 
 func runGitCmd(dir string, args ...string) (string, error) {
+	return runGitWithSocket(dir, "", args...)
+}
+
+func runGitWithSocket(dir, socket string, args ...string) (string, error) {
 	resolvedDir, err := cleanDir(dir)
 	if err != nil {
 		return "", err
@@ -114,6 +118,9 @@ func runGitCmd(dir string, args ...string) (string, error) {
 	cmd := gitCommand(args...)
 	cmd.Dir = resolvedDir
 	cmd.Env = getEnv()
+	if socket != "" {
+		cmd.Env = append(cmd.Env, "SSH_AUTH_SOCK="+socket)
+	}
 
 	var out, errOut bytes.Buffer
 	cmd.Stdout = &out

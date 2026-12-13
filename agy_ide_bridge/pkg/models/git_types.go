@@ -59,10 +59,15 @@ type GitCommitDetails struct {
 // GitPushInfo is an offline preview for the IDE's confirmation sheet.
 type GitPushInfo struct {
 	Branch       string   `json:"branch"`
+	TargetBranch string   `json:"targetBranch"` // empty for ambiguous or custom push rules
 	Remote       string   `json:"remote"`
 	Destinations []string `json:"destinations"`
 	SSH          bool     `json:"ssh"`
 	AgentSocket  bool     `json:"agentSocket"`
+	AgentLink    string   `json:"agentLink,omitempty"`
+	LinkPresent  bool     `json:"linkPresent,omitempty"`
+	LinkActive   bool     `json:"linkActive,omitempty"`
+	LinkSocket   string   `json:"-"` // resolved per request, never supplied by a client
 	SSHConfig    bool     `json:"sshConfig"`
 	CustomSSH    bool     `json:"customSSH"`
 	Review       string   `json:"review"`
