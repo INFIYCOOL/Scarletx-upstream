@@ -26,11 +26,16 @@
   ],
   "is_critical": false,
   "beta": {
-    "version_code": 165,
-    "version_name": "2.0.9-beta.4",
+    "version_code": 166,
+    "version_name": "2.0.9-beta.5",
     "changelog": [
-      "Fixed model thinking and reasoning effort controls across Codex, Claude Code, DeepSeek Harness, and OpenCode, including custom provider reasoning effort levels in OpenCode",
-      "Added a configurable Response timeout setting under Providers for OpenCode, Claude Code, Codex, and DeepSeek Harness (with quick presets, custom duration, and per-provider overrides)"
+      "Fixed Android foreground service startup crashes affecting the terminal, ADB, Jarvis, Network Interceptor, and voice calls",
+      "Fixed a startup crash when the Teams database fails to open and added a Retry button on the Teams page",
+      "Added file picker fallbacks for chat attachments, browser uploads, and imports, with a message if no picker can open",
+      "Fixed crashes when installing or updating AntiGem plugins from ZIP files on devices without a file picker",
+      "Added 0+ option for tool call grouping(previously it was 1+)",
+      "Added refresh stale device ids warning and on edit to fix it",
+      "Fixed token usage styling to netural color and better icon"
     ]
   }
 }

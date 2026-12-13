@@ -7,6 +7,16 @@ edit it by hand.
 For what the app can do today, see the [README](README.md) and the [docs](https://antigem.github.io/docs/). The whole
 documentation as one text file, for AI tools: [llms-full.txt](https://antigem.github.io/llms-full.txt).
 
+## 2.0.9-beta.5 (beta) · 2026-12-13
+
+1. Fixed Android foreground service startup crashes affecting the terminal, ADB, Jarvis, Network Interceptor, and voice calls
+2. Fixed a startup crash when the Teams database fails to open and added a Retry button on the Teams page
+3. Added file picker fallbacks for chat attachments, browser uploads, and imports, with a message if no picker can open
+4. Fixed crashes when installing or updating AntiGem plugins from ZIP files on devices without a file picker
+5. Added 0+ option for tool call grouping(previously it was 1+)
+6. Added refresh stale device ids warning and on edit to fix it
+7. Fixed token usage styling to netural color and better icon
+
 ## 2.0.9-beta.4 (beta) · 2026-12-12
 
 1. Fixed model thinking and reasoning effort controls across Codex, Claude Code, DeepSeek Harness, and OpenCode, including custom provider reasoning effort levels in OpenCode
@@ -41,7 +51,7 @@ documentation as one text file, for AI tools: [llms-full.txt](https://antigem.gi
 1. Jump-to-bottom button (↓) in chats: now sits on the bottom-right by default with a translucent look, gently fades after 1s while you read, brightens again as soon as you scroll, and stays at full contrast with TalkBack on
 2. Customize the jump-to-bottom button in Settings → Appearance → Jump to Bottom Button: set Left, Center or Right, edge distance, height above the input box, background opacity, idle opacity and fade delay with a live preview
 
-## 2.0.8 · 2026-12-12
+## 2.0.8 · 2026-12-13
 
 1. New way of loading chats, made so long chats open fast and can't crash the app by running out of memory: a chat now opens on its newest messages and loads older ones as you scroll up, for every agent (Antigravity, Claude Code, Codex, OpenCode and DeepSeek Harness). Chats you opened recently show at once while they load, and once you are back at the end of a chat its older part is let go again
 2. Big tool outputs in a chat come in shortened, and the full text loads when you open the tool's card. Opening a chat no longer flashes or jumps up and down while it loads

@@ -5,6 +5,7 @@ import android.util.Log
 import ai.antigem.data.ide.RunCommand
 import ai.antigem.data.ide.RunConfigManager
 import ai.antigem.data.local.LocalPtySession
+import ai.antigem.data.local.chroot.ChrootManager
 import ai.antigem.data.preferences.AuthPreferences
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -18,6 +19,9 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
 
@@ -60,6 +64,7 @@ object RunManager {
 
     private val watchers = ConcurrentHashMap<String, Job>()
     private val stopRequested = ConcurrentHashMap.newKeySet<String>()
+    private val homeRuntimePreparation = Mutex()
 
     // A build keeps the CPU awake while it runs (the Run screen also keeps the screen on while it is in front)
     private var appContext: Context? = null
@@ -90,13 +95,30 @@ object RunManager {
     fun find(id: String): RunEntry? = _runs.value.find { it.id == id }
 
     fun start(context: Context, name: String, profile: RunCommand, origin: String = "panel") =
-        start(context, name, profile.command, profile.folder, origin, profile)
+        startPrepared(context, name, profile.command, profile.folder, origin, profile = profile)
 
-    fun start(context: Context, name: String, command: String, folder: String, origin: String = "panel", profile: RunCommand? = null): RunEntry {
+    fun start(context: Context, name: String, command: String, folder: String, origin: String = "panel") =
+        startPrepared(context, name, command, folder, origin)
+
+    internal suspend fun startHomeScript(context: Context, name: String, command: String, folder: String): RunEntry {
+        val chroot = homeRuntimePreparation.withLock {
+            withContext(Dispatchers.IO) {
+                val active = ChrootManager.isActive(context)
+                LocalPtySession.prepareRuntime(context, termux = !active)
+                active
+            }
+        }
+        return startPrepared(context, name, command, folder, origin = "home", preparedForChroot = chroot)
+    }
+
+    private fun startPrepared(
+        context: Context, name: String, command: String, folder: String, origin: String,
+        profile: RunCommand? = null, preparedForChroot: Boolean? = null
+    ): RunEntry {
         check(!AuthPreferences.currentRemoteMode || AuthPreferences.remoteShell)
         appContext = context.applicationContext
         val id = UUID.randomUUID().toString()
-        val (session, tmux) = createSession(context.applicationContext, id, name, command, folder, profile)
+        val (session, tmux) = createSession(context.applicationContext, id, name, command, folder, profile, preparedForChroot)
         val entry = RunEntry(id = id, name = name, command = command, folder = folder, session = session, origin = origin, tmuxName = tmux, profile = profile)
         _runs.update { it + entry }
         watch(entry)
@@ -250,7 +272,10 @@ object RunManager {
 
     private fun quote(s: String) = "'" + s.replace("'", "'\\''") + "'"
 
-    private fun createSession(context: Context, id: String, name: String, command: String, folder: String, profile: RunCommand?): Pair<LocalPtySession, String?> {
+    private fun createSession(
+        context: Context, id: String, name: String, command: String, folder: String,
+        profile: RunCommand?, preparedForChroot: Boolean? = null
+    ): Pair<LocalPtySession, String?> {
         val dir = folder.takeIf { it.isNotBlank() }
         val quotedDir = when {
             dir == null -> null
@@ -298,7 +323,8 @@ object RunManager {
             initialWorkingDir = dir?.takeIf { it.startsWith("/") },
             initialCommand = "$cd$header\n$script",
             execShellAfterCommand = false,
-            showExitNotice = false
+            showExitNotice = false,
+            preparedForChroot = preparedForChroot
         )
         return session to null
     }

@@ -62,6 +62,8 @@ import ai.antigem.data.teams.health.MemberHealth
 import ai.antigem.ui.chat.ChatViewModel
 import kotlinx.coroutines.launch
 import ai.antigem.i18n.L
+import ai.antigem.ui.components.rememberFilePickerLauncher
+import androidx.activity.result.contract.ActivityResultContracts
 
 /** Where the Teams page is (a small stack: back goes one step). */
 sealed interface TeamsRoute {
@@ -80,6 +82,27 @@ sealed interface TeamsRoute {
 /** The Teams page (docs/teams/08-ui.md): People and Chats; a member's page; the member editor; Settings → Teams. */
 @Composable
 fun TeamsScreen(vm: ChatViewModel, isVisible: Boolean, onClose: () -> Unit, onShowChat: () -> Unit) {
+    val startupState by TeamCore.startupState.collectAsState()
+    if (startupState != TeamCore.StartupState.READY) {
+        Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
+            Column(Modifier.statusBarsPadding()) {
+                TeamsTopBar(title = L.teams.screen.teams, onBack = onClose)
+                Column(
+                    Modifier.fillMaxSize().padding(24.dp),
+                    verticalArrangement = Arrangement.Center,
+                    horizontalAlignment = Alignment.CenterHorizontally
+                ) {
+                    if (startupState == TeamCore.StartupState.STORAGE_UNAVAILABLE) {
+                        Text(L.teams.screen.storageUnavailable)
+                        TextButton(onClick = TeamCore::retryStartup) { Text(L.common.retry) }
+                    } else {
+                        Text(L.common.loading)
+                    }
+                }
+            }
+        }
+        return
+    }
     val stack = remember { mutableStateListOf<TeamsRoute>(TeamsRoute.Home) }
     val route = stack.lastOrNull() ?: TeamsRoute.Home
     // a page leaves only itself, only while it is on top: a page that closes twice (Delete, then "my team is gone")
@@ -171,7 +194,7 @@ private fun TeamsHome(
     val context = androidx.compose.ui.platform.LocalContext.current
     var exportAll by remember { mutableStateOf(false) }
     // Import a team: the file is only read here; the review page makes nothing until Create
-    val importer = androidx.activity.compose.rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.OpenDocument()) { uri ->
+    val importer = rememberFilePickerLauncher(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) runCatching { context.contentResolver.openInputStream(uri)?.use { String(it.readBytes()) } ?: error("empty") }
             .mapCatching { ai.antigem.data.teams.share.TeamShare.parse(it).getOrThrow() }
             .fold({ onPlan(it) }, { ai.antigem.ui.components.AppToastHelper.showToast(L.teams.screen.couldntReadItError(it.message ?: ""), ai.antigem.ui.components.ChatToastType.ERROR) })
