@@ -48,10 +48,18 @@ internal data class ToolPackage(
         require(channel in 0..3 && (bytes == null || bytes >= 0))
     }
 
+    // Keep in sync with android_install_ndk. The installer also checks the actual AndroidVersion.txt.
+    private val armLlvm = when (version.substringBefore('.')) {
+        "27" -> 18
+        "28" -> 19
+        "29" -> 21
+        else -> null
+    }
+
     fun supported(arm64: Boolean): Boolean {
         if (!arm64) return true
         return when (group) {
-            ToolGroup.NDK -> version.substringBefore('.') in setOf("27", "28")
+            ToolGroup.NDK -> armLlvm != null
             ToolGroup.CMAKE -> Regex("""(?:3\.[23][0-9]|4\.[0-9]+)\.[0-9]+""").matches(version)
             else -> true
         }
@@ -60,10 +68,8 @@ internal data class ToolPackage(
     fun hostRequirements(arm64: Boolean): List<String> = when {
         group == ToolGroup.JDK -> listOf("openjdk-$version-jdk-headless")
         !arm64 -> emptyList()
-        group == ToolGroup.NDK -> {
-            val major = if (version.startsWith("27.")) "18" else "19"
-            listOf("clang-$major", "lld-$major", "llvm-$major", "make", "python3")
-        }
+        group == ToolGroup.NDK && armLlvm != null ->
+            listOf("clang-$armLlvm", "lld-$armLlvm", "llvm-$armLlvm", "make", "python3")
         group == ToolGroup.CMAKE -> listOf("ninja-build", "Kitware CMake $version (linux-aarch64)")
         else -> emptyList()
     }

@@ -59,10 +59,21 @@ class AndroidPackagesTest {
         assertEquals(listOf("packages", "--confirm", "--accept-licenses", "--migrate", "--channel=0",
             a.id, b.id, "cmake;3.22.1"), p.arguments(target, 2, true))
         assertTrue(p.dependencies.containsAll(listOf("clang-18", "clang-19", "make", "ninja-build")))
-        assertFalse(ToolPackage("ndk;29.0.14206865").supported(true))
-        assertTrue(ToolPackage("ndk;29.0.14206865").supported(false))
+        assertFalse(ToolPackage("ndk;30.0.0").supported(true))
+        assertTrue(ToolPackage("ndk;30.0.0").supported(false))
         val java = PackagePlan(target, listOf(ToolPackage("jdk;17")), false, false)
         assertFalse("--accept-licenses" in java.arguments(target, 2, false))
+    }
+
+    @Test fun termuxX11AndAntiGemUseIndependentCompilers() {
+        val x11 = ToolPackage("ndk;29.0.14206865")
+        assertTrue(x11.supported(true))
+        assertEquals(listOf("clang-21", "lld-21", "llvm-21", "make", "python3"), x11.hostRequirements(true))
+        assertTrue(x11.hostRequirements(false).isEmpty())
+        val both = PackagePlan(target, listOf(ToolPackage("ndk;27.1.12297006"), x11), false, false)
+        assertTrue(both.dependencies.containsAll(listOf("clang-18", "clang-21")))
+        assertEquals(1, both.dependencies.count { it == "make" })
+        assertEquals(listOf("ndk;27.1.12297006", x11.id), both.arguments(target, 2, true).takeLast(2))
     }
 
     /** Optional local integration fixture, never fetched by the test. */

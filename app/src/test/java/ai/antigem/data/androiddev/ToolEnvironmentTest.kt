@@ -39,7 +39,7 @@ class ToolEnvironmentTest {
     }
 
     @Test fun missingSelectionIsConservativeWhileOtherVersionsRemainVisible() {
-        val ids = setOf("platforms;android-37.1", "platforms;android-37.0", "ndk;27.1.12297006", "ndk;29.0.1234")
+        val ids = setOf("platforms;android-37.1", "platforms;android-37.0", "ndk;27.1.12297006", "ndk;30.0.1234")
         val env = snapshot("META\tpolicy\tlegacy", "META\tcommandLine\tready",
             "PKG\tjdk;21\t21\t/jdk\t/bin/javac\tpresent", "PKG\tplatforms;android-37.0\t2\t/p\t\tpresent",
             "PKG\tndk;28.2.13676358\t28\t/ndk\t/bin/clang\tpresent")
