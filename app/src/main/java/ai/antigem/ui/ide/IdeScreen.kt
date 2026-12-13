@@ -156,6 +156,7 @@ fun IdeScreen(
     var ideRunId by remember { mutableStateOf<String?>(null) }
     var ideRunProject by remember { mutableStateOf<String?>(null) }
     var runHidden by remember { mutableStateOf(false) }
+    var showProjectFind by remember(isVisible, projectRoot, profileTarget) { mutableStateOf(false) }
     var showProblems by remember(ideRunId, activeProject?.path, profileTarget) { mutableStateOf(false) }
     var pendingLocation by remember(activeProject?.path, profileTarget) { mutableStateOf<EditorLocation?>(null) }
     val allRuns by ai.antigem.data.run.RunManager.runs.collectAsState()
@@ -432,6 +433,7 @@ fun IdeScreen(
                 return@launch
             }
             showProblems = false
+            showProjectFind = false
             symbols.visible = false
             runHidden = runnerEntry != null
             showHtmlPreview = false
@@ -444,6 +446,12 @@ fun IdeScreen(
         val navigation = rememberCoroutineScope()
         BuildProblemsDialog(runnerEntry, problemRoot, dismiss = { showProblems = false }) {
             jumpToLocation(navigation, it, openOnly = false)
+        }
+    }
+    if (showProjectFind && isVisible && projectRoot != null) {
+        val navigation = rememberCoroutineScope()
+        ProjectFindDialog(projectRoot, profileTarget, openTabs, dismiss = { showProjectFind = false }) { location, openOnly ->
+            jumpToLocation(navigation, location, openOnly)
         }
     }
     if (symbols.visible && isVisible && projectRoot != null) {
@@ -661,6 +669,14 @@ fun IdeScreen(
                                     )
 
                                     if (projectRoot != null && !activeTab.isDiff && !activeTab.isExternal) {
+                                        DropdownMenuItem(
+                                            text = { Text(L.ide.workspace.find, fontSize = 13.sp) },
+                                            leadingIcon = { Icon(Icons.Default.ManageSearch, null, Modifier.size(18.dp)) },
+                                            onClick = {
+                                                showMoreOptionsMenu = false
+                                                showProjectFind = true
+                                            }
+                                        )
                                         DropdownMenuItem(
                                             text = { Text(L.ide.diagnostics.symbols, fontSize = 13.sp) },
                                             leadingIcon = { Icon(Icons.Default.Code, null, Modifier.size(18.dp)) },

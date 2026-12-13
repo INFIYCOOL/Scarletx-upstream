@@ -74,6 +74,17 @@ func readSymbolLine(line []byte, patterns []*regexp.Regexp) (string, int) {
 	return "", 0
 }
 
+func skipSourceDirectory(path, name string) bool {
+	if strings.HasPrefix(name, ".") || strings.Count(path, "/") > 24 {
+		return true
+	}
+	switch name {
+	case "build", "out", "vendor", "node_modules", "target", "dist", "__pycache__", "Pods", "third_party", "third-party", "generated":
+		return true
+	}
+	return false
+}
+
 // Scan only on an explicit request. Do not follow symlinks, execute project code, or send source lines.
 func scanSourceSymbols(ctx context.Context, tree fs.FS) projectSymbols {
 	result := projectSymbols{Symbols: []sourceSymbol{}}
@@ -96,11 +107,7 @@ func scanSourceSymbols(ctx context.Context, tree fs.FS) projectSymbols {
 			return nil
 		}
 		if entry.IsDir() {
-			if strings.HasPrefix(name, ".") || strings.Count(path, "/") > 24 {
-				return fs.SkipDir
-			}
-			switch name {
-			case "build", "out", "vendor", "node_modules", "target", "dist", "__pycache__", "Pods", "third_party", "third-party", "generated":
+			if skipSourceDirectory(path, name) {
 				return fs.SkipDir
 			}
 			return nil

@@ -1,6 +1,8 @@
 package ai.antigem.data.daemon
 
 import ai.antigem.data.ide.ProjectSymbols
+import ai.antigem.data.ide.ProjectFind
+import ai.antigem.data.ide.FindResults
 import ai.antigem.data.ide.SymbolIndex
 
 import android.util.Log
@@ -207,6 +209,28 @@ object IdeApiClient {
                 source.readUtf8().lines()
             }
         } catch (_: java.io.IOException) { null }
+    }
+
+    internal suspend fun projectFind(find: ProjectFind): FindResults? {
+        if (!find.valid) return null
+        val data = JSONObject().put("dir", find.root).put("query", find.query).put("files", find.files)
+            .put("matchCase", find.matchCase).toString()
+        val request = Request.Builder().url("$baseUrl/api/ide/find").post(data.toRequestBody(JSON_MEDIA_TYPE)).build()
+        return try {
+            client.newCall(request).executeCancellable { response ->
+                val source = response.body?.source() ?: return@executeCancellable null
+                if (!response.isSuccessful || source.request(1024L * 1024)) return@executeCancellable null
+                val result = JSONObject(source.readUtf8())
+                val rows = result.getJSONArray("hits")
+                if (rows.length() > 200) return@executeCancellable null
+                val hits = (0 until rows.length()).mapNotNull { i ->
+                    val obj = rows.getJSONObject(i)
+                    find.fromBridge(obj.getString("path"), obj.getInt("line"), obj.getInt("column"), obj.getString("preview"))
+                }
+                FindResults(hits, result.optBoolean("partial") || hits.size != rows.length())
+            }
+        } catch (_: java.io.IOException) { null }
+        catch (_: org.json.JSONException) { null }
     }
 
     /** A project scan is always user-initiated. Older bridges leave the local buffer index available. */
