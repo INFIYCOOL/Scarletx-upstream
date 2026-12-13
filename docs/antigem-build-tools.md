@@ -83,7 +83,7 @@ Ubuntu meldete für `/usr/bin/cmake` die Version **4.2.3**. Im geprüften SDK-Ka
 
 ## Versionen auswählen
 
-Der Einstieg über eine einzelne Komponente filtert die Liste. **C/C++ (NDK)** öffnet beispielsweise nur die NDKs. Die SDK-Auswahl zeigt zusammengehörige Plattformen und Werkzeuge. Für die vollständige Übersicht **Build-Werkzeuge** öffnen. Während der Installation bleibt der Fortschritt auf den bestätigten Plan beschränkt. Weitere Einstiege über Projekt, IDE oder Servereinstellungen dienen der Diagnose oder führen zur gemeinsamen Auswahl.
+Der Einstieg über eine einzelne Komponente filtert die Liste. **C/C++ (NDK)** öffnet bei eingerichteter Basis nur die NDKs. Wenn Java oder die Command-Line Tools fehlen, kann die Auswahl auch diese Voraussetzungen anbieten. Die SDK-Auswahl zeigt zusammengehörige Plattformen und Werkzeuge. Für die vollständige Übersicht **Build-Werkzeuge** öffnen. Während der Installation bleibt der Fortschritt auf den bestätigten Plan beschränkt. Weitere Einstiege über Projekt, IDE oder Servereinstellungen dienen der Diagnose oder führen zur gemeinsamen Auswahl.
 
 
 ### Die passenden Skripte laden
