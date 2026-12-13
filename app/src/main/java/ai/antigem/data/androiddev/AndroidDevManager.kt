@@ -313,8 +313,10 @@ object AndroidDevManager {
                 File(bin, "qemu-x86_64").exists()) add(Component.FLUTTER_RELEASE)
             if (File(root, "root/tools/node/bin/node").exists()) add(Component.NODE)
             if (File(sdk, "ndk").listFiles().orEmpty().any { dir ->
+                    val host = File(dir, "toolchains/llvm/prebuilt/linux-x86_64")
                     File(dir, "source.properties").isFile && File(dir, ".antigem-ready").isFile &&
-                        File(dir, "toolchains/llvm/prebuilt/linux-x86_64/bin/clang").exists()
+                        File(host, "bin/clang").exists() && (android.os.Build.SUPPORTED_ABIS.firstOrNull() == "x86_64" ||
+                        runCatching { Os.readlink(File(host, "python3/bin/python3").path) }.getOrNull() == "/usr/bin/python3")
                 }) add(Component.NDK)
             if (File(bin, "adb").exists()) add(Component.ADB)
         }

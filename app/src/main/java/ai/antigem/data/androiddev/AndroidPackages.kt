@@ -62,7 +62,7 @@ internal data class ToolPackage(
         !arm64 -> emptyList()
         group == ToolGroup.NDK -> {
             val major = if (version.startsWith("27.")) "18" else "19"
-            listOf("clang-$major", "lld-$major", "llvm-$major", "make")
+            listOf("clang-$major", "lld-$major", "llvm-$major", "make", "python3")
         }
         group == ToolGroup.CMAKE -> listOf("ninja-build", "Kitware CMake $version (linux-aarch64)")
         else -> emptyList()

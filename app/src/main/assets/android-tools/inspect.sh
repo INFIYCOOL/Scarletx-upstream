@@ -135,7 +135,8 @@ for dir in "$sdk"/ndk/*; do
     cc="$dir/toolchains/llvm/prebuilt/linux-x86_64/bin/clang"
     state=$(host_state "$cc")
     if [ "$state" = present ] && [ "$arch" != x86_64 ]; then
-        if [ ! -s "$dir/.antigem-llvm" ] || ! grep -q 'aarch64)' "$dir/build/tools/ndk_bin_common.sh" 2>/dev/null; then
+        if [ ! -s "$dir/.antigem-llvm" ] || ! grep -q 'aarch64)' "$dir/build/tools/ndk_bin_common.sh" 2>/dev/null ||
+                [ "$(host_state "$dir/toolchains/llvm/prebuilt/linux-x86_64/python3/bin/python3")" != present ]; then
             state=unchecked
         fi
     fi
