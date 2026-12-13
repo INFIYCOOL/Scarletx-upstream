@@ -41,6 +41,24 @@ read_conf
 
 
 class ShareTest(unittest.TestCase):
+    def test_passive_probes_never_mount_a_stopped_chroot(self):
+        source = function("ns_prefix") + "\n" + function("cmd_exec") + r"""
+die() { exit 3; }
+read_conf() { :; }
+holder_pid() { return 1; }
+mounts_quick() { :; }
+start_mounts() { exit 77; }
+write_exec_file() { exit 78; }
+CMD=exec-running
+AS_ROOT=1
+cmd_exec
+"""
+        for shell in SHELLS:
+            for mode in ("private", "global"):
+                with self.subTest(shell=shell, mode=mode):
+                    result = subprocess.run([shell, '-c', source], env=dict(NS_MODE=mode), timeout=5)
+                    self.assertEqual(1 if mode == "private" else 3, result.returncode)
+
     def setUp(self):
         self.temp = tempfile.TemporaryDirectory()
         self.addCleanup(self.temp.cleanup)

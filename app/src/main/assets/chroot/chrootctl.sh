@@ -742,7 +742,12 @@ cmd_dns() {  # the phone's network changed: its DNS servers into resolv.conf (a 
 
 cmd_exec() {
     read_conf
-    start_mounts
+    if [ "$CMD" = exec-running ]; then
+        # A settings refresh may observe the existing namespace only. ns_prefix checks the private holder.
+        if [ "$NS_MODE" != private ] && [ -z "$(mounts_quick)" ]; then die "the chroot is not started"; fi
+    else
+        start_mounts
+    fi
     pre=$(ns_prefix) || exit 1
     # A terminal (stdin is a tty): the root manager starts us in a session without a controlling terminal, and su -c
     # would start yet another one, so bash says "cannot set terminal process group" and has no job control (nor does
@@ -1066,7 +1071,7 @@ case "$CMD" in
             put-meta) cmd_put_meta;;
             start) require_rootfs; cmd_start;;
             dns) require_rootfs; cmd_dns;;
-            exec) require_rootfs; cmd_exec;;
+            exec|exec-running) require_rootfs; cmd_exec;;
             bridge-start) require_rootfs; cmd_bridge_start;;
             bridge-stop) read_conf; bridge_stop; echo "bridge stopped";;
             bridge-log) exec $TAIL -n 400 -f "$RUN/bridge.log";;

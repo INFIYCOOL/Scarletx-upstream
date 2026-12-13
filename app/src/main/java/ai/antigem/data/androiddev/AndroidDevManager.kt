@@ -62,9 +62,7 @@ object AndroidDevManager {
     /** Where the setup files go in the Ubuntu chroot. */
     private val CHROOT_SHARE = ChrootSetup.shareDir("antigem-android")
 
-    private const val JAVA_HOME = "usr/lib/jvm/java-21-openjdk-arm64"
     private const val SDK = "root/android-sdk"
-    private const val PLATFORM = "android-36"
 
     /** What the user wants to build; each needs some [Component]s. */
     enum class Framework(val key: String, private val labelText: () -> String, private val descriptionText: () -> String, private val sizeText: () -> String) {
@@ -216,15 +214,13 @@ object AndroidDevManager {
 
     /** The setup script's `status` in [install] (cached); null when the chroot can't be asked. */
     private suspend fun chrootStatus(install: ChrootInstall, force: Boolean): Map<String, String>? {
-        val fresh = chrootStatusFor == install.path && System.currentTimeMillis() - chrootStatusAt < CHROOT_STATUS_MS
+        val key = "${install.path}:${install.user}"
+        val fresh = chrootStatusFor == key && System.currentTimeMillis() - chrootStatusAt < CHROOT_STATUS_MS
         if (!force && fresh) return chrootStatus
-        var status = ChrootSetup.status(appContext, install, CHROOT_SHARE, "android-setup.sh")
-        // the setup files were downloaded but never copied into this chroot (e.g. it became the runtime later)
-        if (status == null && File(shareDir, "android-setup.sh").exists() && copyFilesToChroot(install)) {
-            status = ChrootSetup.status(appContext, install, CHROOT_SHARE, "android-setup.sh")
-        }
+        // Passive status must not copy scripts, start a stopped chroot or create missing mounts.
+        val status = ChrootSetup.status(appContext, install, CHROOT_SHARE, "android-setup.sh", runningOnly = true)
         chrootStatus = status
-        chrootStatusFor = install.path
+        chrootStatusFor = key
         chrootStatusAt = System.currentTimeMillis()
         return status
     }
@@ -296,15 +292,22 @@ object AndroidDevManager {
         val installed = buildSet {
             if (File(root, "usr/bin/apt-get").exists()) add(Component.CONTAINER)
             if (File(root, "usr/bin/git").exists() && File(root, "usr/bin/zip").exists() && File(root, "usr/bin/objcopy").exists()) add(Component.BASE)
-            if (File(root, "$JAVA_HOME/bin/javac").exists()) add(Component.JAVA)
-            if (File(sdk, "cmdline-tools/latest/lib/sdkmanager-classpath.jar").exists() && File(sdk, "platforms/$PLATFORM").isDirectory &&
+            if (File(root, "usr/lib/jvm").listFiles().orEmpty().any { dir ->
+                    (dir.name.removePrefix("java-").substringBefore('-').toIntOrNull() ?: 0) >= 17 &&
+                        File(dir, "bin/javac").isFile
+                }) add(Component.JAVA)
+            if (File(sdk, "cmdline-tools/latest/lib/sdkmanager-classpath.jar").isFile &&
+                File(sdk, "platforms").listFiles().orEmpty().any { File(it, "android.jar").isFile } &&
                 File(bin, "aapt2").exists()) add(Component.SDK)
             if (File(bin, "adev").exists() && File(shareDir, "adev-new").exists()) add(Component.LAUNCHER)
             if (File(root, "root/tools/flutter/bin/cache/dart-sdk/bin/dart").exists()) add(Component.FLUTTER)
             if (File(root, "root/tools/flutter/bin/cache/artifacts/engine/android-arm64-release/linux-arm64/gen_snapshot").exists() &&
                 File(bin, "qemu-x86_64").exists()) add(Component.FLUTTER_RELEASE)
             if (File(root, "root/tools/node/bin/node").exists()) add(Component.NODE)
-            if (File(sdk, "ndk-arm64.txt").exists() && File(root, "usr/bin/cmake").exists()) add(Component.NDK)
+            if (File(sdk, "ndk").listFiles().orEmpty().any { dir ->
+                    File(dir, "source.properties").isFile && File(dir, ".antigem-ready").isFile &&
+                        File(dir, "toolchains/llvm/prebuilt/linux-x86_64/bin/clang").exists()
+                }) add(Component.NDK)
             if (File(bin, "adb").exists()) add(Component.ADB)
         }
         val flutterVersion = runCatching {
@@ -604,13 +607,15 @@ object AndroidDevManager {
     /** Runs `android-setup.sh <step>`, streaming its output into the log; false (and an error message) on failure. */
     private suspend fun shellTask(progress: String, step: String, timeoutSeconds: Long): Boolean {
         val script = File(shareDir, "android-setup.sh")
+        val args = step.split(' ').filter(String::isNotBlank)
         if (!script.exists()) throw IllegalStateException(L.androiddev.manager.theSetupFilesAreMissingTap)
         ChrootSetup.install()?.let { return chrootTask(it, progress, step, timeoutSeconds) }
         relocateSetupFiles()
         _state.update { it.copy(progress = progress) }
         appendLog("$ bash android-setup.sh $step")
         // $$ is this shell, and exec keeps its PID for the script: Stop kills that process tree
-        val command = "echo \$\$ > '${pidFile.absolutePath}'; exec bash '${script.absolutePath}' $step < /dev/null"
+        val quotedArgs = args.joinToString(" ", transform = ChrootSetup::quote)
+        val command = "echo \$\$ > ${ChrootSetup.quote(pidFile.absolutePath)}; exec bash ${ChrootSetup.quote(script.absolutePath)} $quotedArgs < /dev/null"
         val result = LocalEnvironmentManager.executeCommand(
             command, appContext, timeoutSeconds = timeoutSeconds,
             customEnv = mapOf("DEBIAN_FRONTEND" to "noninteractive"),

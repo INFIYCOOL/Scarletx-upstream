@@ -68,3 +68,7 @@ Start und Sicherung verwenden jetzt `for_each_bind` mit einem wörtlichen Trennz
 - Aktuellen Status und gespeicherte Freigaben in der UI unterscheiden. Einen fehlenden Mount erkennbar machen, bevor jemand Dateien im ungemounteten Ziel ablegt.
 - [ChrootManager.ctlFile](../app/src/main/java/ai/antigem/data/local/chroot/ChrootManager.kt#L269) übernimmt eine geänderte Asset-Datei aus der installierten App. Bei laufendem privatem Namespace kehrt [start_mounts](../app/src/main/assets/chroot/chrootctl.sh#L400) früh zurück. Ein Neustart der Bridge allein baut die Mounts daher nicht neu auf. Ein vollständiger Stopp würde auch die laufende Codex-Sitzung betreffen.
 - Erst in einer separaten Testsitzung mit entbehrlichen Dateien Android- und Ubuntu-Sicht, Lese- und Schreibrechte sowie Sicherung und Wiederherstellung prüfen. Die allgemeine `/sdcard`-Freigabe soll dabei schreibgeschützt bleiben.
+
+### Passive Werkzeugprüfung
+
+Die Android-Entwicklung verwendet für Status und Bestandsabfrage `exec-running`. Der Aufruf setzt im privaten Modus einen vorhandenen Namespace und im globalen Modus vorhandene Mounts voraus. Bei gestopptem Ubuntu bricht er ab, ohne `start_mounts` aufzurufen. Die Statusabfrage kopiert auch keine Setup-Dateien. Der zusätzliche Shelltest simuliert beide Modi ohne Root-Zugriff.
