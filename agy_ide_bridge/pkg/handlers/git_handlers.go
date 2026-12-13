@@ -285,10 +285,13 @@ func (h *Handler) GitPushHandler(w http.ResponseWriter, r *http.Request) {
 	}()
 
 	var req models.GitActionReq
-	_ = json.NewDecoder(r.Body).Decode(&req)
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil || strings.TrimSpace(req.Project) == "" {
+		writeJSON(w, http.StatusBadRequest, models.GitActionResult{Error: "project required"})
+		return
+	}
 	projectDir := h.resolvePostProjectDir(req.Project)
 
-	out, err := git.PushWithOutput(projectDir)
+	out, err := git.PushReviewed(projectDir, req.PushReview)
 	if err != nil {
 		writeJSON(w, http.StatusOK, models.GitActionResult{
 			Success: false,

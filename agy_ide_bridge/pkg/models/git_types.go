@@ -56,12 +56,25 @@ type GitCommitDetails struct {
 	ChangedFiles []GitCommitFileChange `json:"changedFiles"`
 }
 
+// GitPushInfo is an offline preview for the IDE's confirmation sheet.
+type GitPushInfo struct {
+	Branch       string   `json:"branch"`
+	Remote       string   `json:"remote"`
+	Destinations []string `json:"destinations"`
+	SSH          bool     `json:"ssh"`
+	AgentSocket  bool     `json:"agentSocket"`
+	SSHConfig    bool     `json:"sshConfig"`
+	CustomSSH    bool     `json:"customSSH"`
+	Review       string   `json:"review"`
+}
+
 // GitConfig represents git user settings and remote origin.
 type GitConfig struct {
-	UserName   string `json:"userName"`
-	UserEmail  string `json:"userEmail"`
-	PullRebase string `json:"pullRebase"` // "false", "true", "merges"
-	RemoteURL  string `json:"remoteUrl"`
+	Push       *GitPushInfo `json:"push,omitempty"`
+	UserName   string       `json:"userName"`
+	UserEmail  string       `json:"userEmail"`
+	PullRebase string       `json:"pullRebase"` // "false", "true", "merges"
+	RemoteURL  string       `json:"remoteUrl"`
 }
 
 // GitSetConfigReq represents updating git config settings.
@@ -83,11 +96,12 @@ type GitActionResult struct {
 
 // GitActionReq represents incoming git operation requests.
 type GitActionReq struct {
-	Project string   `json:"project"`
-	Paths   []string `json:"paths,omitempty"`
-	Branch  string   `json:"branch,omitempty"`
-	Message string   `json:"message,omitempty"`
-	Create  bool     `json:"create,omitempty"`
+	PushReview string   `json:"pushReview,omitempty"`
+	Project    string   `json:"project"`
+	Paths      []string `json:"paths,omitempty"`
+	Branch     string   `json:"branch,omitempty"`
+	Message    string   `json:"message,omitempty"`
+	Create     bool     `json:"create,omitempty"`
 }
 
 // GitDiffResponse represents unified diff for a file.

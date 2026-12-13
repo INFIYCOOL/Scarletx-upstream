@@ -412,6 +412,7 @@ func GetConfig(projectDir string) (*models.GitConfig, error) {
 	remoteUrl, _ := runGitCmd(projectDir, "remote", "get-url", "origin")
 
 	return &models.GitConfig{
+		Push:       pushInfo(projectDir),
 		UserName:   strings.TrimSpace(userName),
 		UserEmail:  strings.TrimSpace(userEmail),
 		PullRebase: strings.TrimSpace(pullRebase),
@@ -658,22 +659,6 @@ func Commit(projectDir, message string) error {
 	}
 	_, err := runGitCmd(projectDir, "commit", "-m", message)
 	return err
-}
-
-// PushWithOutput pushes commits to remote and returns combined output.
-func PushWithOutput(projectDir string) (string, error) {
-	out, err := runGitCmd(projectDir, "push")
-	if err != nil {
-		errStr := strings.ToLower(err.Error())
-		if strings.Contains(errStr, "--set-upstream") || strings.Contains(errStr, "no upstream branch") {
-			branchOut, _ := runGitCmd(projectDir, "rev-parse", "--abbrev-ref", "HEAD")
-			branch := strings.TrimSpace(branchOut)
-			if branch != "" && branch != "HEAD" {
-				return runGitCmd(projectDir, "push", "--set-upstream", "origin", branch)
-			}
-		}
-	}
-	return out, err
 }
 
 // PullWithOutput pulls commits from remote and returns combined output.

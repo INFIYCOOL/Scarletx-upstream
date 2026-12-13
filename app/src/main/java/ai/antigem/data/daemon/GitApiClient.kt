@@ -71,11 +71,23 @@ data class GitCommitDetails(
     val changedFiles: List<GitCommitFileChange> = emptyList()
 )
 
+data class GitPushInfo(
+    val branch: String,
+    val remote: String,
+    val destinations: List<String>,
+    val ssh: Boolean,
+    val agentSocket: Boolean,
+    val sshConfig: Boolean,
+    val customSsh: Boolean,
+    val review: String
+)
+
 data class GitConfig(
     val userName: String = "",
     val userEmail: String = "",
     val pullRebase: String = "",
-    val remoteUrl: String = ""
+    val remoteUrl: String = "",
+    val push: GitPushInfo? = null
 )
 
 data class GitActionResult(
@@ -185,7 +197,14 @@ object GitApiClient {
                     userName = json.optString("userName", ""),
                     userEmail = json.optString("userEmail", ""),
                     pullRebase = json.optString("pullRebase", ""),
-                    remoteUrl = json.optString("remoteUrl", "")
+                    remoteUrl = json.optString("remoteUrl", ""),
+                    push = json.optJSONObject("push")?.let { info ->
+                        val urls = info.optJSONArray("destinations")
+                        GitPushInfo(info.optString("branch"), info.optString("remote"),
+                            if (urls == null) emptyList() else List(urls.length()) { urls.optString(it) },
+                            info.optBoolean("ssh"), info.optBoolean("agentSocket"), info.optBoolean("sshConfig"),
+                            info.optBoolean("customSSH"), info.optString("review"))
+                    }
                 )
             }
         } catch (e: Exception) {
@@ -411,10 +430,11 @@ object GitApiClient {
         return pushDetailed(projectPath).success
     }
 
-    suspend fun pushDetailed(projectPath: String): GitActionResult = withContext(Dispatchers.IO) {
+    suspend fun pushDetailed(projectPath: String, review: String? = null): GitActionResult = withContext(Dispatchers.IO) {
         try {
             val payload = JSONObject().apply {
                 put("project", projectPath)
+                if (!review.isNullOrBlank()) put("pushReview", review)
             }.toString()
 
             val request = Request.Builder()
@@ -426,7 +446,7 @@ object GitApiClient {
                 val bodyStr = response.body?.string().orEmpty()
                 val json = try { JSONObject(bodyStr) } catch (_: Exception) { JSONObject() }
                 GitActionResult(
-                    success = response.isSuccessful && json.optBoolean("success", true),
+                    success = response.isSuccessful && json.optBoolean("success", false),
                     output = json.optString("output", ""),
                     error = json.optString("error", if (!response.isSuccessful) "Push failed with code ${response.code}" else "")
                 )

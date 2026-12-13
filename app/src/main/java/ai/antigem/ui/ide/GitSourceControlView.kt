@@ -48,6 +48,7 @@ import androidx.compose.ui.semantics.contentDescription
 fun GitSourceControlView(
     activeProject: ProjectItem?,
     onOpenFileDiff: (filePath: String, isStaged: Boolean) -> Unit,
+    onOpenTerminal: (String) -> Unit,
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
@@ -95,6 +96,7 @@ fun GitSourceControlView(
     var configUserEmail by remember { mutableStateOf("") }
     var configPullRebase by remember { mutableStateOf("") }
     var configRemoteUrl by remember { mutableStateOf("") }
+    var originalRemoteUrl by remember { mutableStateOf("") }
     var configIsGlobal by remember { mutableStateOf(false) }
     var isLoadingConfig by remember { mutableStateOf(false) }
 
@@ -348,6 +350,7 @@ fun GitSourceControlView(
                                 configUserEmail = cfg.userEmail
                                 configPullRebase = cfg.pullRebase
                                 configRemoteUrl = cfg.remoteUrl
+                                originalRemoteUrl = cfg.remoteUrl
                             }
                             isLoadingConfig = false
                             showConfigDialog = true
@@ -502,6 +505,7 @@ fun GitSourceControlView(
                                 configUserEmail = cfg.userEmail
                                 configPullRebase = cfg.pullRebase
                                 configRemoteUrl = cfg.remoteUrl
+                                originalRemoteUrl = cfg.remoteUrl
                             }
                             configPromptReason = L.ide.gitSourceControlView.authorNameAndEmailAreRequired
                             showConfigDialog = true
@@ -956,7 +960,7 @@ fun GitSourceControlView(
                                 userName = configUserName.trim(),
                                 userEmail = configUserEmail.trim(),
                                 pullRebase = configPullRebase.trim(),
-                                remoteUrl = configRemoteUrl.trim(),
+                                remoteUrl = configRemoteUrl.trim().takeIf { it != originalRemoteUrl },
                                 isGlobal = configIsGlobal
                             )
                             if (res.success) {
@@ -996,7 +1000,15 @@ fun GitSourceControlView(
             icon = { Icon(Icons.Default.ErrorOutline, contentDescription = null, tint = ai.antigem.theme.AppColors.danger) },
             title = { Text(executionError!!.first, fontWeight = FontWeight.Bold, fontSize = 16.sp) },
             text = {
-                Column {
+                Column(Modifier.verticalScroll(rememberScrollState())) {
+                    if (executionError?.second?.contains("Permission denied (publickey", ignoreCase = true) == true) {
+                        Text(L.ide.gitSourceControlView.sshHelp, style = MaterialTheme.typography.bodyMedium)
+                        activeProject?.path?.let { folder ->
+                            TextButton(onClick = { executionError = null; onOpenTerminal(folder) }) {
+                                Text(L.ide.gitSourceControlView.openProjectTerminal)
+                            }
+                        }
+                    }
                     Surface(
                         shape = RoundedCornerShape(8.dp),
                         color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f),
@@ -1341,27 +1353,64 @@ fun GitSourceControlView(
     // 8. Git Push Confirmation Dialog
     if (showPushDialog) {
         val unpushedCount = status?.unpushedCount ?: status?.ahead ?: 0
+        val strings = L.ide.gitSourceControlView
+        val folder = activeProject?.path
+        var checking by remember { mutableStateOf(true) }
+        var config by remember { mutableStateOf<GitConfig?>(null) }
+        LaunchedEffect(folder) {
+            config = folder?.let { GitApiClient.getConfig(it) }
+            checking = false
+        }
+        val info = config?.push
+        val oldBridge = config != null && info == null
+        val changed = info != null && info.branch != status?.branch
+        val canPush = !checking && !isOperating && !changed &&
+            (oldBridge || (info != null && info.review.isNotBlank() && info.destinations.isNotEmpty()))
         AlertDialog(
             onDismissRequest = { showPushDialog = false },
             icon = { Icon(Icons.Default.CloudUpload, contentDescription = null, tint = ClaudeTerracotta) },
             title = { Text(L.ide.gitSourceControlView.gitPush, fontWeight = FontWeight.Bold) },
             text = {
-                Column {
+                Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     if (unpushedCount > 0) {
                         Text(L.ide.gitSourceControlView.pushUnpushedCommitsOnBranch(unpushedCount, status?.branch ?: "HEAD"))
                     } else {
                         Text(L.ide.gitSourceControlView.pushCommittedChangesOnBranchValue(status?.branch ?: "HEAD"))
                     }
+                    when {
+                        checking -> LinearProgressIndicator(Modifier.fillMaxWidth())
+                        oldBridge -> Text(strings.oldBridge)
+                        changed -> Text(strings.confirmTarget, color = MaterialTheme.colorScheme.error)
+                        info == null || info.review.isBlank() -> Text(strings.noTarget)
+                        else -> {
+                            Text("${strings.pushDestination} · ${info.remote}", fontWeight = FontWeight.SemiBold)
+                            for (url in info.destinations) Text(url, fontFamily = FontFamily.Monospace, fontSize = 13.sp)
+                            if (status?.tracking.isNullOrBlank()) Text(strings.upstreamHint, fontSize = 13.sp)
+                            if (info.ssh) {
+                                HorizontalDivider()
+                                Text(strings.sshInfo, fontSize = 13.sp)
+                                Text(if (info.sshConfig) strings.configAvailable else strings.configMissing, fontSize = 13.sp)
+                                Text(if (info.agentSocket) strings.agentAvailable else strings.agentMissing, fontSize = 13.sp)
+                                if (info.customSsh) Text(strings.customSsh, fontSize = 13.sp)
+                            }
+                        }
+                    }
+                    if (folder != null && !checking) {
+                        OutlinedButton(onClick = { showPushDialog = false; onOpenTerminal(folder) }) {
+                            Text(strings.openProjectTerminal)
+                        }
+                    }
                 }
             },
             confirmButton = {
                 Button(
+                    enabled = canPush,
                     onClick = {
                         showPushDialog = false
                         val projPath = activeProject?.path ?: return@Button
                         scope.launch {
                             isOperating = true
-                            val res = GitApiClient.pushDetailed(projPath)
+                            val res = GitApiClient.pushDetailed(projPath, info?.review)
                             refreshGitData()
                             if (res.success) {
                                 Toast.makeText(context, L.ide.gitSourceControlView.gitPushSuccessful, Toast.LENGTH_SHORT).show()
@@ -1373,7 +1422,7 @@ fun GitSourceControlView(
                     },
                     colors = ButtonDefaults.buttonColors(containerColor = ClaudeTerracotta)
                 ) {
-                    Text(if (unpushedCount > 0) "Push ($unpushedCount)" else L.ide.gitSourceControlView.push)
+                    Text(if (unpushedCount > 0) strings.pushCount(unpushedCount) else L.ide.gitSourceControlView.push)
                 }
             },
             dismissButton = {

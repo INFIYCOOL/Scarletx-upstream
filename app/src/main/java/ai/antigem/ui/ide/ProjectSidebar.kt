@@ -297,13 +297,15 @@ fun ProjectSidebar(
         }
 
         if (selectedTab == SidebarTab.SOURCE_CONTROL) {
-            GitSourceControlView(
-                activeProject = activeProject,
-                onOpenFileDiff = onOpenFileDiff,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .weight(1f)
-            )
+            // Project changes invalidate open dialogs, edits and in-flight requests to the old repository.
+            key(activeProject?.path, ai.antigem.data.ide.RunConfigManager.target) {
+                GitSourceControlView(
+                    activeProject = activeProject,
+                    onOpenFileDiff = onOpenFileDiff,
+                    onOpenTerminal = onOpenTerminal,
+                    modifier = Modifier.fillMaxWidth().weight(1f)
+                )
+            }
         } else {
             // --- 3. Explorer Action Bar (Refresh, New File, New Folder) ---
             Row(
