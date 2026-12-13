@@ -1,0 +1,53 @@
+# AntiGem sichern und nach einem Absturz weiterarbeiten
+
+## Wenn nur die Sitzung beendet wurde
+
+Die Git-Commits und die gespeicherten Dateien bleiben im Ubuntu-Dateisystem erhalten, solange die Installation und die Projektordner vorhanden sind. Zuerst im ursprünglichen Ubuntu-Terminal prüfen, ob der Stand noch da ist. In dieser Arbeitskopie liegt AntiGem unter `/home/ubuntu/projects/Android/antigem`.
+
+```bash
+cd "$HOME/projects/Android/antigem"
+git status -sb
+git log -3 --oneline
+git -C ../antigem_plugins status -sb
+git -C ../antigem_plugins log -3 --oneline
+```
+
+Wenn das passt, im selben Verzeichnis `codex resume --last` verwenden. Bei mehreren Sitzungen öffnet `codex resume` die Auswahl. Das setzt voraus, dass die lokale Sitzungshistorie noch vorhanden ist. Die [Codex-Dokumentation](https://learn.chatgpt.com/docs/developer-commands?surface=cli) erklärt die Auswahl anhand des Arbeitsordners. In AntiGem kann auch der bisherige Chat noch vorhanden sein. Ein laufender Build kann einen Verbindungsabbruch überlebt haben. Vor einem neuen Build die Prozesse prüfen.
+
+## Mit einem Befehl eine Sicherung erstellen
+
+Im AntiGem-Ordner auf `standalone-dev` ausführen. Im Nachbarordner `antigem_plugins` muss `android-tools-dev` ausgecheckt sein. Die Unterprojekte `termux-am` und `termux-terminal-emulator` müssen in den festgelegten Revisionen vorliegen.
+
+```bash
+bash scripts/backup_development.sh
+```
+
+Das Skript legt pro Aufruf ein neues privates Verzeichnis unter `$HOME/AntiGem-Sicherungen` an und meldet den genauen Pfad. Es kann mit einem eigenen Zielordner aufgerufen werden, etwa `bash scripts/backup_development.sh "$HOME/Meine Sicherungen"`. Der allgemeine Zugriff auf `/sdcard` im aktuellen Ubuntu-Chroot ist schreibgeschützt. Für eine Kopie auf dem Laptop das geprüfte Archiv und die zugehörige Prüfsumme über einen eigenen beschreibbaren Ordner oder eine vertrauenswürdige Dateiübertragung kopieren. Eine zweite Kopie auf demselben Telefon hilft bei versehentlich gelöschten Arbeitsordnern. Gegen Geräteverlust hilft nur eine separate Kopie.
+
+- **`entwicklungsstand.tar.gz`** enthält die erreichbare Historie der beiden Entwicklungszweige als Git-Bundles und je eine Git-Revision der zwei Termux-Unterprojekte. Vor der Freigabe des Archivs testet das Skript die Wiederherstellung ohne Netzwerk in einem eigenen Ordner.
+- **`entwicklungsstand.tar.gz.sha256`** ist die Prüfsumme für die Übertragung. Die Datei getrennt vom Archiv mitnehmen.
+- **`entwicklungsstand/WEITER.md`**, `Commits.txt` und die beiden Dateien `*-Aenderungen.txt` liegen auch lesbar neben dem Archiv. Dort stehen diese Anleitung, die genauen Git-Stände und die Kurzbeschreibungen der Änderungen.
+
+**Nur Commits sind gesichert.** Bei Änderungen an bereits versionierten Dateien bricht die Sicherung vorher ab. Neue, unversionierte Dateien lösen einen Hinweis aus und bleiben draußen. Vorher mit `git status` prüfen, ob noch gewünschte Änderungen fehlen. Nur die beabsichtigten Quelltexte einzeln auswählen. Keinen pauschalen Import privater Screenshots, Schlüssel oder Zugangsdaten vornehmen. Bereits in Git gespeicherte Inhalte sind auch in der erreichbaren Historie enthalten. Das Archiv vertraulich aufbewahren.
+
+Die Sicherung enthält weder die Chat-Historie noch ungespeicherte Editor-Tabs, das komplette Ubuntu, das lokale SDK, Gradle-Caches oder die erzeugten APKs. Das Skript nimmt keine Änderungen an den Arbeitskopien vor und lädt nichts hoch. Ein Abbruch kann einen unvollständigen neuen Ordner hinterlassen. Frühere Sicherungen bleiben erhalten. Nur Archive mit erfolgreicher Abschlussmeldung und passender Prüfsumme verwenden.
+
+## Wenn der ursprüngliche Projektordner fehlt
+
+Im Ordner mit der eigenen `entwicklungsstand.tar.gz` und der dazugehörigen Prüfsumme auf Ubuntu oder einem Linux-Laptop mit Git, Bash und GNU-Werkzeugen ausführen. Dabei immer einen neuen Zielordner verwenden. Die Prüfsumme erkennt Übertragungsfehler. Nur selbst erstellte oder vertrauenswürdige Archive und Skripte öffnen.
+
+```bash
+(
+    set -e
+    sha256sum -c entwicklungsstand.tar.gz.sha256
+    auspacken=$(mktemp -d "$HOME/antigem-archiv.XXXXXXXX")
+    tar -xzf entwicklungsstand.tar.gz -C "$auspacken"
+    bash "$auspacken/entwicklungsstand/wiederherstellen.sh"
+)
+```
+
+Das Skript erzeugt unter `$HOME` einen neuen Ordner `antigem-wiederhergestellt.…` und gibt den vollständigen Pfad aus. Beide Entwicklungszweige und die zwei Unterprojekte werden mit den gespeicherten Commit-IDs verglichen. Die Wiederherstellung benötigt kein Netz. Für einen späteren Build können Abhängigkeiten aus dem Netz erforderlich sein. `origin` zeigt bei beiden Arbeitskopien zuerst auf das jeweilige lokale Bundle. Vor einer späteren Veröffentlichung die gewünschten Git-Server separat prüfen.
+
+## Text für den Wiedereinstieg ohne alten Chat
+
+> Arbeite in AntiGem nur auf `standalone-dev` und im benachbarten Plugin-Projekt auf `android-tools-dev`. Lies `AGENTS.md`, `docs/antigem-integration.md` und die dort verlinkten Howtos. Prüfe den Git-Stand, den Teststand und laufende Builds. Dokumentiere jede Änderung mit einem kurzen lokalen Commit. Bei unklaren Entscheidungen zuerst nachfragen. Keine privaten Bilder übernehmen. Keinen Emulator starten. Die installierte AntiGem-Beta und das laufende Ubuntu mit Codex erhalten. Die Prioritäten sind die Umgebungsanzeige, frei wählbare Android-Werkzeuge, gemeinsame Run-Profile und die integrierte IDE. Wine folgt nach den Tests. Die DaRemote-Ideen sind vorerst nur dokumentiert. Das Projekt `termux-ide-wine` auf `master-x11-submodule-tmp` dient als Referenz.

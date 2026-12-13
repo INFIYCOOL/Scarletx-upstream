@@ -2,6 +2,7 @@
 
 Stand 13.12.2026. **AntiGem hat bereits eine IDE.** Die Erweiterungen verwenden den vorhandenen Editor, den Projektbaum, Git, die Bridge und Run. Die Tabellen nennen die untersuchten Ausgangsversionen. Der Entwicklungsstand ist in Git auf `standalone-dev` und `android-tools-dev` dokumentiert. Die laufende Beta im Ubuntu-Chroot bleibt unverändert.
 
+- [Arbeitsstand sichern](antigem-sichern.md) und die Entwicklung nach einer Unterbrechung fortsetzen.
 - [IDE ausprobieren](antigem-ide.md) mit einem Projektprofil, einer künstlichen Warnung und einer Suche nach Funktionen.
 - [Umgebungen und Android-Versionen](antigem-build-tools.md) mit PATH, Projektanforderungen, Mehrfachauswahl und Lizenzprüfung.
 - [Ubuntu ARM64 und aapt2](antigem-ubuntu-arm64-build-tools.md) mit den Gründen für das separate Werkzeug und einem reproduzierbaren Test.
