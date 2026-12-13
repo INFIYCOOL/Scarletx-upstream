@@ -1,6 +1,6 @@
 {
-  "version_code": 161,
-  "version_name": "2.0.8",
+  "version_code": 2090005,
+  "version_name": "F2.0.9-beta.5",
   "min_supported_version_code": 2,
   "changelog": [
     "New way of loading chats, made so long chats open fast and can't crash the app by running out of memory: a chat now opens on its newest messages and loads older ones as you scroll up, for every agent (Antigravity, Claude Code, Codex, OpenCode and DeepSeek Harness). Chats you opened recently show at once while they load, and once you are back at the end of a chat its older part is let go again",
