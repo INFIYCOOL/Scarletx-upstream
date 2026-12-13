@@ -2,11 +2,37 @@
 
 Stand 13.12.2026 · [Übersicht](antigem-integration.md) · [Sicherung und Wiederherstellung](antigem-sichern.md)
 
-**Die Debug-APK wurde im Ubuntu-Chroot auf dem ARM64-Telefon gebaut.** Du findest sie unter `app/build/outputs/apk/debug/antiGem-debug.apk`. Der Quellstand liegt auf `standalone-dev`, die Setup-Dateien stammen aus `antigem_plugins` auf `android-tools-dev`, Version 1.2.6. Die X11-App stammt aus `../termux-x11` auf `antigem-x11-dev`. Die drei genauen Commit-IDs stehen bei jeder [Sicherung](antigem-sichern.md) in `Commits.txt`.
+## Beta 5 mit X11 auf dem Telefon
 
-Die APK hat die Kennung `ai.antidev`, Versionsname `2.0.9-beta.4` und Versionscode 165. Das reguläre ARM-Paket heißt `ai.antigem`. Für den Desktop ist das [APK-Paar mit eingebetteter X11-App](antigem-x11-tastatur.md#beide-apks-mit-einem-befehl-bauen) vorgesehen. Die frühere einzelne Debug-APK besitzt keine gemeinsame UID. Die APK wurde weder installiert noch gestartet. Die laufende Beta, der Chroot mit Codex und das dortige SDK blieben für die Tests erhalten. Kein Emulator wurde benutzt.
+Die neue ARM64-Debug-APK unter `app/build/outputs/apk/debug/antiGem-debug.apk` hat die Kennung `ai.antidev`, die Version **2.0.9-beta.5** und den Versionscode **166**. In der [Sicherung](antigem-sichern.md) heißt die Kopie `AntiGem-Dev-2.0.9-beta.5-mit-X11.apk`. Die frühere Datei von 07:53 Uhr war Beta 4 (165). Der Merge `48955951` von `standalone` bei `babd1bba` erfolgte erst um 15:06 Uhr Ortszeit. Der unterbrochene Build hatte die alte APK stehen lassen.
 
-## Was bereits geprüft ist
+1. Vor dem Update die Arbeit in der laufenden Dev-App speichern. Android kann den Prozess beim Aktualisieren beenden. Die APK direkt über die auf diesem Telefon geprüfte Beta 4 mit gemeinsamer UID installieren. Eine Deinstallation oder Datenlöschung ist dafür nicht vorgesehen. Bei einer anderen Signatur oder einer früheren Einzel-APK ohne gemeinsame UID zuerst die Daten sichern und den Wechsel prüfen.
+2. Das reguläre Paket `ai.antigem` und sein X11-Paket bleiben separat. Die installierte Dev-Begleit-App `ai.antidev.x11` stimmt bytegenau mit der eingebetteten App überein. Das zusätzliche `.deb` wird nur für das lokale Termux-System benötigt.
+3. **Wichtig bei gemeinsamem Ubuntu.** Die beiden Haupt-Apps können im selben Chroot dieselbe ausführbare Datei `/usr/local/bin/agy_ide_bridge` und denselben laufenden Dienst verwenden. Bei abwechselndem Start kann sich deshalb der Funktionsumfang ändern, sogar bei gleicher Beta-Nummer. Für parallele Tests einen eigenen Ubuntu-Ordner benutzen. Den aktiven Chroot mit Codex während der Sitzung weiterlaufen lassen.
+4. Unter **Settings → Language** bei Bedarf **Deutsch** wählen. Das Sprachpaket enthält 1.137 von 11.553 englischen Texten, darunter alle 285 neuen oder geänderten Dev-Texte. Übrige Texte erscheinen auf Englisch. Unter **Android-Entwicklung** die [Installationsskripte 1.2.7 importieren](antigem-build-tools.md#die-passenden-skripte-laden), bevor ARM64-Werkzeuge repariert werden. Ein App-Update allein verändert die vorhandenen SDK-Pakete nicht.
+5. [IDE und Projektsuche](antigem-ide.md), [Schnellbefehle](antigem-befehle-und-ssh.md) sowie [Shell-Vorgaben](antigem-build-tools.md#path-und-android_home-dauerhaft-setzen) ausprobieren. Bei Codex verwendet die App für entfernte Plugins jetzt die vom Katalog gelieferte `remotePluginId`. Der Test deckt die Zuordnung der Kennungen ab. Ein echter Marketplace-Download und ein Push zum GitHub-Konto stehen noch aus.
+
+| Geprüfter Bereich | Ergebnis für Beta 5 |
+| --- | --- |
+| Quellstand | App `standalone-dev` bei `c934be78`, Plugin `toolchain-dev` bei `0eb0d6e`, X11 `antigem-x11-dev` bei `991b430`, Sprachen `languages-dev` bei `717462f`. Reine Anleitungsänderungen sind nach dem Build möglich. |
+| APK | SHA-256 `0e9ef82af87b0ab5e6ceb100ef496c3645753643d42e441b88efd258d7b4adbf`. Versionsangaben aus APK und Gradle-Metadaten stimmen überein. Signatur wie bei der installierten Dev-Beta 4. Beide APKs, gemeinsame UID, X11-Loader, Dateiinhalte, ZIP-Prüfsummen und 16-KiB-Ausrichtung geprüft. |
+| IDE-Bridge | Android- und Linux-Bridge in der APK stimmen entpackt mit den neu erzeugten Go-Dateien überein. Beide enthalten Beta 5 und `/api/ide/find`. Der aktive Ubuntu-Dienst blieb unverändert. |
+| Komponenten | Menüindex mit 474 Zeilen generiert. Alle sechs Setup-Dateien, Englisch und Deutsch stimmen bytegenau mit den Quellen überein. Keine UI-Test-Activity in der Dev-APK. |
+| Gezielte Tests | **61 von 61 bestanden**. 28 für Android-Werkzeuge und Profile, 22 für IDE, Run und Schnellbefehle, 3 für Codex-Plugins, 6 für X11, 2 für Chroot-Freigaben. Beide Projekte und der gespeicherte SDK-Katalog waren eingebunden. |
+| Weitere Tests | 193 Go-Tests der Bridge, 5 Prüfungen des Profilhelfers, 6 simulierte Chroot-Prüfungen und der Pakete-Test des Plugins bestanden. Deutsch bestand die Text- und Platzhalterprüfung ohne Warnung. |
+| Gesamtlauf unter Ubuntu | 298 JUnit-Tests, 286 bestanden, 10 fehlgeschlagen und 2 übersprungen. Die neun Codex-Fälle scheitern in `resource()` an denselben fünf fehlenden Dateien wie bei Beta 4. Auch `babd1bba` enthält sie nicht. Für den zehnten Fehler lehnt `dash` das Array in `termux-api` ab. Beim separaten JUnit-Lauf mit `mksh` als `sh` im Testprozess bestanden alle fünf Tests der Klasse. Beide OpenCode-Fälle benötigen Beispieldaten. |
+
+### Build auf dem Telefon
+
+Für diesen Build wurden die [speichersparenden Einstellungen](antigem-ubuntu-arm64-build-tools.md#weniger-schreibzugriffe-und-ram-beim-bauen) verwendet. Gradle hat eine ältere Kotlin-Ausgabe von Beta 5 aus dem Build-Cache geladen. Erst nach Rückkehr zum unveränderten Dev-Quellstand wurde inkrementell kompiliert. Tests und Verpackung liefen in separaten Gradle-Prozessen. Der APK-Schritt dauerte 8 Minuten 40 Sekunden mit maximal 1.620 MiB Java-Heap. Beim letzten Messpunkt erfasste der Kernel für den Gradle-Prozess 1,95 GiB maximalen residenten Speicher und 653,5 MiB angeforderte Schreibvorgänge. Diese Werte erfassen weder alle Kindprozesse noch alle Build-Phasen.
+
+Für einen Neubau mit X11 die [Anleitung zum APK-Paar](antigem-x11-tastatur.md#beide-apks-mit-einem-befehl-bauen) verwenden. Für die isolierte UI-Probe gibt es `-PantigemUiSmoke=true` mit der eigenen Kennung `ai.antidev.preview` und den Testdaten aus `app/src/uiSmoke`. In einem separaten Buildordner ohne X11-Parameter bauen. Beide Varianten erzeugen standardmäßig denselben APK-Dateinamen.
+
+## Frühere Prüfungen unter Beta 4
+
+Die folgenden Messungen und Testzahlen beziehen sich auf die frühere Beta 4 mit Skripten 1.2.6. Sie ergänzen die Ergebnisse oben.
+
+
 
 | Bereich | Ergebnis |
 | --- | --- |
@@ -26,7 +52,7 @@ Die APK hat die Kennung `ai.antidev`, Versionsname `2.0.9-beta.4` und Versionsco
 
 Die APK verwendet `targetSdk 28` aus dem vorhandenen Projekt. Ausrichtung und Signatur erlauben noch keine Aussage über das Laufzeitverhalten auf einem Gerät mit 16-KiB-Seiten. [Prüfung der fertigen APK](antigem-ubuntu-arm64-build-tools.md)
 
-## Warum der komplette App-Testlauf noch fehlschlägt
+### Bekannte Testfehler aus Beta 4
 
 Bei `:app:testDebugUnitTest` ohne Filter wurden **273 Tests** erfasst. **261 bestanden, 10 scheiterten, 2 wurden übersprungen.** Die 45 gezielten Tests sind enthalten und bestanden auch in diesem Lauf. Der Vergleich mit den 263 Tests der vorherigen Sicherung ergab dieselben zehn fehlgeschlagenen Testmethoden.
 
@@ -60,6 +86,7 @@ Für den optionalen Katalogtest `ANTIGEM_TEST_REPOSITORY_XML` auf den absoluten 
     -Pandroid.builder.sdkDownload=false -Dorg.gradle.java.installations.auto-download=false \
     "-PandroidDevScriptsDir=$(realpath ../antigem_plugins/android-dev/skills/android-dev/scripts)" \
     :app:testDebugUnitTest \
+    --tests 'ai.antigem.data.agent.codex.CodexPluginCatalogTest' \
     --tests 'ai.antigem.data.androiddev.*' \
     --tests 'ai.antigem.data.ide.*' \
     --tests 'ai.antigem.data.x11.*' \
@@ -67,11 +94,12 @@ Für den optionalen Katalogtest `ANTIGEM_TEST_REPOSITORY_XML` auf den absoluten 
     :app:assembleDebug
 ```
 
-Das ist der Aufruf für den Linux-Laptop. Der tatsächliche Test lief auf ARM64 mit einem eigenen `GRADLE_USER_HOME`, einem Worker, Kotlin im Gradle-Prozess, ausgeschalteter Dateisystemüberwachung und dem separaten `aapt2`. Die JVM konnte in einem temporären Verzeichnis einen dateigestützten Heap bis 5.200 MiB anlegen. Diese Anpassungen für das Telefon sind keine allgemeinen Projektvorgaben. `/dev/shm` blieb bei 256 MiB.
+Das ist der Aufruf für den Linux-Laptop. Der tatsächliche Test lief auf ARM64 mit einem eigenen `GRADLE_USER_HOME`, einem Worker, Kotlin im Gradle-Prozess, ausgeschalteter Dateisystemüberwachung und dem separaten `aapt2`. Für Beta 5 lief die JVM ohne dateigestützten Heap. Die Anpassungen für das Telefon gelten nur für den separaten Testordner. `/dev/shm` blieb bei 256 MiB.
 
 Die folgenden Prüfungen laufen unabhängig von der Oberfläche. Den Go-Test in einer separaten Arbeitskopie mit einem eigenen Testbenutzerverzeichnis ausführen. Für die Chroot-Tests muss `mksh` im Suchpfad liegen oder über `MKSH` angegeben sein, damit diese Shell mitgeprüft wird.
 
 ```bash
+python3 scripts/tests/test_build_profile.py -v
 python3 scripts/tests/test_chroot_shares.py -v
 bash ../antigem_plugins/android-dev/tests/test-packages.sh
 ( cd agy_ide_bridge && go test -p 1 -count=1 -timeout 120s ./... )
@@ -79,7 +107,7 @@ bash ../antigem_plugins/android-dev/tests/test-packages.sh
 
 Weitere Prüfungen für ein vorbereitetes Test-SDK stehen im [Howto zur Werkzeugauswahl](antigem-build-tools.md#nachvollziehbare-prüfungen).
 
-## Was auf einem Gerät noch offen ist
+## Was mit der vollständigen App noch zu prüfen ist
 
 Die folgenden Schritte sind eine Checkliste für eine separate Testinstallation. Das aktive Ubuntu mit der laufenden Codex-Sitzung dafür nicht anhalten.
 

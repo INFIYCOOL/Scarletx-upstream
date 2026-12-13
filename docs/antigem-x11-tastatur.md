@@ -47,6 +47,9 @@ Für beide Projekte sind JDK 21, Bash und Python 3 nötig. AntiGem braucht zusä
         export AAPT2="${ARM_WORK:?}/out/bin/aapt2"
         export ZIPALIGN="$ARM_WORK/out/bin/zipalign"
     fi
+    if [ -f ../antigem_languages/languages/de/de.json ]; then
+        export ORG_GRADLE_PROJECT_devGermanPack="$(realpath ../antigem_languages/languages/de/de.json)"
+    fi
     bash scripts/build_x11_dev.sh
 )
 ```
