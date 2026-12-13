@@ -10,8 +10,16 @@ sha256sum -c SHA256SUMS
 target=$(mktemp -d "$parent/antigem-wiederhergestellt.XXXXXXXX")
 export GIT_ALLOW_PROTOCOL=file
 git clone --quiet -b standalone-dev ./antigem.bundle "$target/antigem"
-git clone --quiet -b android-tools-dev ./antigem_plugins.bundle "$target/antigem_plugins"
+plugin_branch=$(awk '$1 == "antigem_plugins" {print $2}' Commits.txt)
+case "$plugin_branch" in
+    toolchain-dev|android-tools-dev) git clone --quiet -b "$plugin_branch" ./antigem_plugins.bundle "$target/antigem_plugins" ;;
+    *) printf 'Unbekannter Plugin-Zweig in Commits.txt\n' >&2; exit 1 ;;
+esac
 declare -A locations=([antigem]=antigem [antigem_plugins]=antigem_plugins)
+if [ -f ./antigem_languages.bundle ]; then
+    git clone --quiet -b languages-dev ./antigem_languages.bundle "$target/antigem_languages"
+    locations[antigem_languages]=antigem_languages
+fi
 restore_modules() {
     local project=$1 dir="$target/$1" key path archive
     local -a overrides=()

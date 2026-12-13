@@ -1,11 +1,12 @@
 #!/usr/bin/env bash
-# Private offline checkpoint for AntiGem, its plugins and the optional Termux:X11 checkout.
+# Private offline checkpoint for AntiGem, its plugins, languages and the optional Termux:X11 checkout.
 set -euo pipefail
 umask 077
 
 app=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd -P)
 plugins="$app/../antigem_plugins"
 x11="$app/../termux-x11"
+languages="$app/../antigem_languages"
 parent=${1:-"$HOME/AntiGem-Sicherungen"}
 fail() { printf '%s\n' "$*" >&2; exit 1; }
 
@@ -19,7 +20,12 @@ check_repo() {
 }
 
 check_repo "$app" standalone-dev
-check_repo "$plugins" android-tools-dev
+plugin_branch=$(git -C "$plugins" branch --show-current)
+case "$plugin_branch" in
+    toolchain-dev|android-tools-dev) check_repo "$plugins" "$plugin_branch" ;;
+    *) fail "In $plugins wird toolchain-dev oder android-tools-dev erwartet." ;;
+esac
+if [ -d "$languages" ]; then check_repo "$languages" languages-dev; fi
 if [ -d "$x11" ]; then check_repo "$x11" antigem-x11-dev; fi
 # Keep private reference images out of exports, including through older commits.
 sensitive=$(git -C "$app" log --full-history -1 --format=%H HEAD -- ':(top,icase)Screenshots/')
@@ -41,7 +47,10 @@ bundle() {
 }
 
 bundle antigem "$app" standalone-dev 464aa0b818cd2ecfd58323ebf70f7d8f94e1fd1d
-bundle antigem_plugins "$plugins" android-tools-dev 35ebc3545923ffccf90d130c3259b553763f058e
+bundle antigem_plugins "$plugins" "$plugin_branch" 35ebc3545923ffccf90d130c3259b553763f058e
+if [ -d "$languages" ]; then
+    bundle antigem_languages "$languages" languages-dev 3282c890c40c1cea0dab920439ab7995c3da6a2a
+fi
 if [ -d "$x11" ]; then
     bundle termux-x11 "$x11" antigem-x11-dev 3b7cc0a6258dbce483de4b20bc62161ad8ef3e87
 fi
