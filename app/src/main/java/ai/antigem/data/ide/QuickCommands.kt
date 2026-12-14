@@ -4,14 +4,45 @@ import java.security.MessageDigest
 import java.util.UUID
 import kotlinx.serialization.Serializable
 
-/** Application-private templates, never loaded from a repository or a remote host. */
+@Serializable
+internal enum class QuickIcon { Git, Server, Key, Android, Terminal, Folder, Code, Build, Cloud, Star }
+
+@Serializable
+internal data class QuickCategory(
+    val id: String = UUID.randomUUID().toString(),
+    val name: String,
+    val icon: QuickIcon
+) {
+    companion object {
+        // An empty name on a built-in category follows the current app language.
+        val defaults = listOf(
+            QuickCategory("git", "", QuickIcon.Git), QuickCategory("gitea", "", QuickIcon.Server),
+            QuickCategory("ssh", "", QuickIcon.Key), QuickCategory("android", "", QuickIcon.Android),
+            QuickCategory("linux", "", QuickIcon.Terminal), QuickCategory("personal", "", QuickIcon.Folder)
+        )
+        fun forId(id: String) = when (id) {
+            "status", "log", "diff", "staged", "branches", "switch", "add", "commit", "fetch",
+            "pull", "push", "upstream", "merge", "remote-fetch" -> "git"
+            "gradle" -> "android"
+            "pwd", "ls" -> "linux"
+            "agent", "login" -> "ssh"
+            "mirror-refs" -> "gitea"
+            else -> "personal"
+        }
+    }
+}
+
+/** Never load templates from a repository. Only an explicit import can replace the menu. */
 @Serializable
 internal data class QuickCommand(
     val id: String = UUID.randomUUID().toString(),
     val name: String,
     val body: String,
     val project: String = "",
-    val pinned: Boolean = false
+    val pinned: Boolean = false,
+    val category: String = QuickCategory.forId(id),
+    val description: String? = null,
+    val icon: QuickIcon? = null
 )
 
 @Serializable
@@ -30,9 +61,19 @@ internal data class QuickVariable(
 internal data class QuickLibrary(
     val version: Int = 1,
     val commands: List<QuickCommand> = defaults,
-    val variables: List<QuickVariable> = emptyList()
+    val variables: List<QuickVariable> = emptyList(),
+    val categories: List<QuickCategory> = QuickCategory.defaults,
+    val recent: List<String> = emptyList(),
+    val largeTargets: Boolean = false
 ) {
     companion object {
+        val extraDefaults = listOf(
+            QuickCommand("remote-fetch", "git fetch …", "git fetch -- @[\$REMOTE]"),
+            QuickCommand("merge", "git merge", "git merge -- @[\$REMOTE_BRANCH]"),
+            QuickCommand("mirror-refs", "git ls-remote", "git ls-remote --heads -- @[\$REMOTE]"),
+            QuickCommand("agent", "ssh-add", "ssh-add -l"),
+            QuickCommand("login", "ssh", "ssh -- @[\$HOST]")
+        )
         val defaults = listOf(
             QuickCommand("status", "git status", "git status -sb"),
             QuickCommand("log", "git log", "git log --oneline --decorate -12"),
@@ -49,7 +90,7 @@ internal data class QuickLibrary(
             QuickCommand("gradle", "Gradle", "./gradlew tasks"),
             QuickCommand("pwd", "pwd", "pwd"),
             QuickCommand("ls", "ls", "ls -la")
-        )
+        ) + extraDefaults
 
         fun scope(target: String, path: String): String {
             if (path.isBlank()) return ""
@@ -63,10 +104,37 @@ internal data class QuickLibrary(
     fun visible(project: String) = commands.filter { it.project.isEmpty() || it.project == project }
         .sortedByDescending { it.pinned }
 
+    fun recentFor(project: String): List<QuickCommand> {
+        val available = visible(project).associateBy { it.id }
+        return recent.mapNotNull(available::get)
+    }
+
+    fun used(item: QuickCommand) = if (item !in commands) this else
+        copy(recent = (listOf(item.id) + (recent - item.id)).take(15))
+
+    fun remove(item: QuickCommand) = copy(commands = commands - item, recent = recent - item.id)
+
+    fun put(category: QuickCategory): QuickLibrary {
+        require(category.name.isNotBlank() && category.name.length <= 64 && category.name.none(Char::isISOControl))
+        require(categories.none { it.id != category.id && it.name.equals(category.name, ignoreCase = true) })
+        return copy(categories = if (categories.any { it.id == category.id })
+            categories.map { if (it.id == category.id) category else it } else categories + category)
+    }
+
+    /** Keep every template, including templates from other folders, when a category is removed. */
+    fun remove(category: QuickCategory): QuickLibrary {
+        require(QuickCategory.defaults.none { it.id == category.id })
+        return copy(categories = categories - category, commands = commands.map {
+            if (it.category == category.id) it.copy(category = "personal") else it
+        })
+    }
+
     fun variablesFor(project: String) = variables.filter { it.project.isEmpty() || it.project == project }
         .sortedBy { it.project.isNotEmpty() }.associateBy { it.name }
 
     fun put(item: QuickCommand): QuickLibrary {
+        require(categories.any { it.id == item.category })
+        require(item.description.orEmpty().let { it.length <= 512 && it.none(Char::isISOControl) })
         require(item.name.isNotBlank() && item.name.length <= 128 && item.name.none { it.isISOControl() })
         require(QuickTemplate.parse(item.body) != null)
         return copy(commands = if (commands.any { it.id == item.id }) commands.map { if (it.id == item.id) item else it }
