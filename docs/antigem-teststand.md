@@ -1,10 +1,30 @@
 # AntiGem Dev ausprobieren und den Build prüfen
 
-Stand 13.12.2026 · [Übersicht](antigem-integration.md) · [Sicherung und Wiederherstellung](antigem-sichern.md)
+Stand 14.12.2026 · [Übersicht](antigem-integration.md) · [Sicherung und Wiederherstellung](antigem-sichern.md)
 
-## Beta 6 mit Git-Übersicht als Dev-APK
+## Beta 6 mit Schnellbefehlen im Terminal
 
-**`AntiGem-Dev-2.0.9-beta.6-mit-X11.apk`** liegt in Android unter **Downloads**. Die Datei ist identisch mit `app/build/outputs/apk/debug/antiGem-debug.apk` und der APK neben der Quellsicherung. Der Build verwendet `standalone-dev` bei `7175457e`, `toolchain-dev` bei `0eb0d6e`, `languages-dev` bei `cda7876` und `antigem-x11-dev` bei `991b430`. Im [Änderungsprotokoll](../CHANGELOG.md) stehen die Erweiterungen des Forks für Beta 4, 5 und 6 unter den jeweiligen Originaleinträgen.
+**`AntiGem-Dev-2.0.9-beta.6-QuickAccess.apk`** in Android unter **Downloads** auswählen. Der Dateiname unterscheidet den Build vom vorherigen mit gleicher Versionsnummer. Das Paket `ai.antidev` bleibt bei Version 167. Vor dem Aktualisieren offene Arbeiten sichern und die laufende Codex-Sitzung beenden. Die X11-Begleit-App bleibt unverändert. Bei einem Fehler App und Daten behalten.
+
+### Erste Bedienprobe
+
+1. Im Terminal den Blitz links vom Sitzungstitel antippen. Unter **Git & GitHub** den Namen **git status** gedrückt halten. In der Vorschau muss `git status -sb` erscheinen. Die Eingabezeile bleibt leer.
+2. Die Beschreibung gedrückt halten, den Editor schließen und über die drei Punkte den Befehl anheften. Das Menü schließen und den Blitz gedrückt halten. Der Befehl sollte in den Favoriten stehen.
+3. Am leeren Shell-Prompt **Einfügen** wählen. Die Zeile muss bis zur Eingabetaste stehen bleiben. Danach unter **Zuletzt verwendet** nachsehen.
+4. Über das Zahnrad **Größere Tippflächen** einschalten. Bei 580 dp Mindestbreite das Öffnen, Verschieben der Leiste und Wechseln der Sitzung mit sichtbarer Tastatur ausprobieren.
+5. Die [Git-Auswahl, Variablen und Sicherung](antigem-befehle-und-ssh.md) prüfen. Beim ersten Import im Bestätigungsdialog **Abbrechen** wählen, damit der bisherige Stand erhalten bleibt.
+
+### Build und Prüfungen
+
+- APK aus `standalone-dev` bei `011badce` einschließlich des GitHub-Updates `a6cf078c`. Sprachpaket `57f31de`, Plugins `0eb0d6e` und X11 `991b430`. **87.569.189 Bytes**, SHA-256 `64bb76dc58df2ecc7cb6640406d1811725f74a998628599cc7ae9f814122230f`.
+- Die Signatur passt zur installierten Dev-Beta 6 und zu X11 Dev. ZIP-Prüfsummen, 16-KiB-Ausrichtung, gemeinsame UID, X11-Loader, beide ARM64-Bridges mit `/api/git/quick-refs`, Menüklassen, Setup-Dateien und Sprachdateien wurden in der APK geprüft. Englisch und Deutsch enthalten jeweils alle 110 Schnellbefehls-Texte. Das deutsche Paket umfasst insgesamt 1.296 von 11.702 Texten.
+- 85 gezielte Android-Unit-Tests bestanden, davon elf für Schnellbefehle und Sicherungen. 202 Go-Tests und zwei Changelog-Tests bestanden. Alle 20 Vorlagen ließen sich auflösen. Alle 15 Git-Vorlagen liefen mit einem isolierten Dateisystem-Remote. Der Test der IDE-Bridge übergab Namen aus einem Beispielprojekt an das kompilierte Android-Datenmodell.
+- Das Einlesen, Prüfen und Gruppieren der Beispieldaten dauerte in der Ubuntu-JVM auf dem Testtelefon im Median rund 0,32 ms bei 20 und 2,34 ms bei 200 Befehlen. Jeweils 500 Durchläufe mit warmem Dateicache. Die Messung umfasst keine Anzeigezeit und keinen Kaltstart.
+- **Noch offen** sind Installation und Bedienprobe auf dem S24 Ultra, einschließlich der Android-Dateiauswahl und der sichtbaren Reaktionszeit. Die aktive App und die laufende Ubuntu-Bridge blieben beim Build unverändert.
+
+## Vorherige Beta 6 mit Git-Übersicht
+
+**`AntiGem-Dev-2.0.9-beta.6-mit-X11.apk`** bleibt als frühere Ausgabe separat gesichert. Der Build verwendet `standalone-dev` bei `7175457e`, `toolchain-dev` bei `0eb0d6e`, `languages-dev` bei `cda7876` und `antigem-x11-dev` bei `991b430`. Im [Änderungsprotokoll](../CHANGELOG.md) stehen die Erweiterungen des Forks für Beta 4, 5 und 6 unter den jeweiligen Originaleinträgen.
 
 1. Offene Dateien speichern und laufende Arbeiten im Ubuntu-Chroot beenden. Das Update kann die Terminalsitzung mit Codex schließen.
 2. Die genannte APK im Android-Dateimanager öffnen und **Aktualisieren** wählen. Die Dev-App bleibt unter `ai.antidev`. Die installierte X11-Dev-App ist bytegleich mit der eingebetteten Version. Bei einem Installationsfehler die vorhandene App und ihre Daten behalten.

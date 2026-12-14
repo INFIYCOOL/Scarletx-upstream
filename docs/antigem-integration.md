@@ -1,6 +1,6 @@
 # AntiGem und Termux IDE Wine – Stand für die weitere Entwicklung
 
-Stand 13.12.2026. **AntiGem hat bereits eine IDE.** Die Erweiterungen verwenden den vorhandenen Editor, den Projektbaum, Git, die Bridge und Run. Die Tabellen nennen die untersuchten Ausgangsversionen. Der Entwicklungsstand ist in Git auf `standalone-dev`, `toolchain-dev`, `languages-dev` und `antigem-x11-dev` dokumentiert. Die laufende Beta im Ubuntu-Chroot bleibt unverändert.
+Stand 14.12.2026. **AntiGem hat bereits eine IDE.** Die Erweiterungen verwenden den vorhandenen Editor, den Projektbaum, Git, die Bridge und Run. Die Tabellen nennen die untersuchten Ausgangsversionen. Der Entwicklungsstand ist in Git auf `standalone-dev`, `toolchain-dev`, `languages-dev` und `antigem-x11-dev` dokumentiert. Die laufende Beta im Ubuntu-Chroot bleibt unverändert.
 
 - [Arbeitsstand sichern](antigem-sichern.md) und die Entwicklung nach einer Unterbrechung fortsetzen.
 - [Änderungsprotokoll](../CHANGELOG.md) ab Beta 4 mit einem eigenen Abschnitt **AntiGem Dev** unter der jeweiligen Trennlinie. Für neue Funktionen und Korrekturen auf `standalone-dev` einen kurzen englischen Eintrag unter dem passenden `version_name` in [changelog_dev.json](../scripts/changelog_dev.json) ergänzen. Mit `python3 scripts/changelog_history.py` aus der vollständigen Historie neu erzeugen und beide Dateien zusammen einchecken. Die ursprünglichen Einträge und die Versionsnummer der App bleiben erhalten. Die Dev-Einträge beschreiben den Quellstand. Welche APK bereits getestet wurde, steht im Teststand.
@@ -10,7 +10,7 @@ Stand 13.12.2026. **AntiGem hat bereits eine IDE.** Die Erweiterungen verwenden 
 - [Ubuntu ARM64 und aapt2](antigem-ubuntu-arm64-build-tools.md) mit den Gründen für das separate Werkzeug und einem reproduzierbaren Test.
 - [Freigaben und Mounts](antigem-chroot-mounts.md) mit der Korrektur für mksh sowie der Unterscheidung zwischen gesichertem Eintrag und aktivem Mount.
 - [Tastaturkorrektur und Termux:X11 Dev](antigem-x11-tastatur.md) für XFCE und LXQt, gemeinsamer Build und Gerätetest.
-- [Schnellbefehle und Variablen](antigem-befehle-und-ssh.md) in Terminal, Run und IDE. Der SSH-Schlüsselgenerator und Wine sind zurückgestellt.
+- [Schnellbefehle und Variablen](antigem-befehle-und-ssh.md) über den Blitz neben dem Sitzungsnamen. Terminal, Run und IDE teilen Kategorien, Favoriten und Sicherungen. Der SSH-Schlüsselgenerator und Wine sind zurückgestellt.
 
 | Arbeitskopie | Untersuchte Basis | Rolle |
 | --- | --- | --- |
