@@ -159,6 +159,19 @@ func (h *Handler) GitSetConfigHandler(w http.ResponseWriter, r *http.Request) {
 	})
 }
 
+func (h *Handler) GitQuickRefsHandler(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodGet || strings.TrimSpace(r.URL.Query().Get("project")) == "" {
+		writeJSON(w, http.StatusBadRequest, nil)
+		return
+	}
+	refs, ok := git.ReadQuickRefs(h.resolveProjectDir(r))
+	if !ok {
+		writeJSON(w, http.StatusUnprocessableEntity, nil)
+		return
+	}
+	writeJSON(w, http.StatusOK, refs)
+}
+
 func (h *Handler) GitBranchesHandler(w http.ResponseWriter, r *http.Request) {
 	defer func() {
 		if rec := recover(); rec != nil {

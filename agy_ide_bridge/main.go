@@ -646,6 +646,7 @@ func main() {
 		}
 	})
 	mux.HandleFunc("/api/git/branches", h.GitBranchesHandler)
+	mux.HandleFunc("/api/git/quick-refs", h.GitQuickRefsHandler)
 	mux.HandleFunc("/api/git/checkout", h.GitCheckoutHandler)
 	mux.HandleFunc("/api/git/branch/create", h.GitCheckoutHandler)
 	mux.HandleFunc("/api/git/stage", h.GitStageHandler)

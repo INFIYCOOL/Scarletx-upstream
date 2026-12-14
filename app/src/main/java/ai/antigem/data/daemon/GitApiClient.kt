@@ -1,5 +1,6 @@
 package ai.antigem.data.daemon
 
+import ai.antigem.data.ide.QuickGitRefs
 import android.util.Log
 import ai.antigem.data.preferences.AuthPreferences
 import kotlinx.coroutines.Dispatchers
@@ -289,6 +290,20 @@ object GitApiClient {
             )
         }
         return list
+    }
+
+    internal suspend fun quickRefs(projectPath: String): QuickGitRefs? = withContext(Dispatchers.IO) {
+        try {
+            val enc = URLEncoder.encode(projectPath, "UTF-8")
+            val request = Request.Builder().url("$baseUrl/api/git/quick-refs?project=$enc").build()
+            client.newCall(request).execute().use { response ->
+                if (!response.isSuccessful) null else gitWire.decodeFromString<QuickGitRefs>(response.body!!.string())
+            }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            null // Older bridges and shells without a project still support manual input.
+        }
     }
 
     suspend fun getBranches(projectPath: String): List<GitBranchInfo> = withContext(Dispatchers.IO) {

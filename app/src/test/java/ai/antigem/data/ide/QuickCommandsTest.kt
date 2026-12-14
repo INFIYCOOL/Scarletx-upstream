@@ -10,6 +10,16 @@ import org.junit.rules.TemporaryFolder
 class QuickCommandsTest {
     @get:Rule val folder = TemporaryFolder()
 
+    @Test fun gitSuggestionsRespectTheSelectedRemoteAndNestedBranchNames() {
+        val refs = QuickGitRefs(listOf("dev"), listOf("origin", "org"),
+            listOf("origin/main", "org/feature/name"))
+        assertEquals(refs.remotes, refs.choices("REMOTE"))
+        assertEquals(refs.local, refs.choices("BRANCH"))
+        assertEquals(listOf("org/feature/name"), refs.choices("REMOTE_BRANCH", "org"))
+        assertEquals(refs.tracking, refs.choices("REMOTE_BRANCH"))
+        assertTrue(refs.choices("MESSAGE").isEmpty())
+    }
+
     @Test fun argumentsStayLiteralInTerminalAndInRun() {
         val template = QuickTemplate.parse("printf '%s\\n' @[\$MAIL] @[\$MAIL]")!!
         val data = "O'Neil \" \$(echo BAD) \$HOME \${file} ; echo BAD # @[\$MAIL]"
