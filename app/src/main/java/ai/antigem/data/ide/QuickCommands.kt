@@ -115,8 +115,11 @@ internal data class QuickLibrary(
     fun remove(item: QuickCommand) = copy(commands = commands - item, recent = recent - item.id)
 
     fun put(category: QuickCategory): QuickLibrary {
-        require(category.name.isNotBlank() && category.name.length <= 64 && category.name.none(Char::isISOControl))
-        require(categories.none { it.id != category.id && it.name.equals(category.name, ignoreCase = true) })
+        if (category.name.isEmpty()) require(QuickCategory.defaults.any { it.id == category.id })
+        else {
+            require(category.name.isNotBlank() && category.name.length <= 64 && category.name.none(Char::isISOControl))
+            require(categories.none { it.id != category.id && it.name.equals(category.name, ignoreCase = true) })
+        }
         return copy(categories = if (categories.any { it.id == category.id })
             categories.map { if (it.id == category.id) category else it } else categories + category)
     }

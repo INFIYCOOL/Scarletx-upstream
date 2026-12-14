@@ -5,8 +5,10 @@ import ai.antigem.i18n.L
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.widget.Toast
+import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -27,7 +29,9 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 /** Shared by the terminal drawer, Run and the IDE. Never submits a line to the interactive shell. */
 @Composable
@@ -38,8 +42,10 @@ internal fun QuickCommandsDialog(
     terminal: String? = null,
     onInsert: ((String) -> Boolean)? = null,
     onRun: ((String, RunCommand) -> Boolean)? = null,
+    startFavorites: Boolean = false,
+    sessionFolder: (() -> String?)? = null,
     onClose: () -> Unit
-) = key(target, folder, activeFile, terminal) {
+) = key(target, folder, activeFile) {
     val context = LocalContext.current
     val store = remember { QuickCommandStore(context.noBackupFilesDir) }
     val project = remember { QuickLibrary.scope(target, folder) }
@@ -49,14 +55,7 @@ internal fun QuickCommandsDialog(
     var writing by remember { mutableStateOf(false) }
     var failure by remember { mutableStateOf(false) }
     var reload by remember { mutableIntStateOf(0) }
-    var variables by remember { mutableStateOf(false) }
-    var query by remember(variables) { mutableStateOf("") }
-    var editor by remember { mutableStateOf<QuickCommand?>(null) }
-    var review by remember { mutableStateOf<QuickCommand?>(null) }
-    var editVariable by remember { mutableStateOf<QuickVariable?>(null) }
-    var remove by remember { mutableStateOf<QuickCommand?>(null) }
-    var removeVariable by remember { mutableStateOf<QuickVariable?>(null) }
-    var restore by remember { mutableStateOf<QuickCommand?>(null) }
+    val nav = remember(reload) { QuickNav(startFavorites) }
 
     LaunchedEffect(reload) {
         try {
@@ -64,26 +63,37 @@ internal fun QuickCommandsDialog(
         } catch (e: CancellationException) { throw e }
         catch (_: Exception) { failure = true }
     }
-    fun save(after: QuickLibrary, done: () -> Unit = {}) {
+    fun save(after: QuickLibrary, replace: Boolean = false, done: () -> Unit = {}) {
         val before = library ?: return
         if (writing || failure) return
         writing = true
         scope.launch {
             try {
-                store.save(before, after)
-                library = after
+                library = store.save(before, after, replace)
                 done()
             } catch (e: CancellationException) { throw e }
             catch (_: Exception) { failure = true }
             finally { writing = false }
         }
     }
+    fun used(item: QuickCommand) {
+        library = library?.used(item)
+        // Finish only this short local write if inserting closes the dialog.
+        scope.launch(start = kotlinx.coroutines.CoroutineStart.UNDISPATCHED) {
+            withContext(NonCancellable) {
+                try { store.recordUse(item) } catch (_: Exception) { /* A successful paste must never be retried. */ }
+            }
+        }
+    }
     fun back() {
         if (writing) return
         when {
-            editVariable != null -> editVariable = null
-            editor != null -> editor = null
-            review != null -> review = null
+            nav.editVariable != null -> nav.editVariable = null
+            nav.editCategory != null -> nav.editCategory = null
+            nav.editor != null -> nav.editor = null
+            nav.review != null -> nav.review = null
+            nav.page != QuickPage.Home -> nav.open(QuickPage.Home)
+            nav.query.isNotEmpty() -> nav.query = ""
             else -> onClose()
         }
     }
@@ -100,97 +110,90 @@ internal fun QuickCommandsDialog(
             Column(Modifier.fillMaxSize().padding(horizontal = 14.dp, vertical = 8.dp),
                 verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 val book = library
-                val editing = editor
-                val preview = review
-                val subpage = editing != null || preview != null
+                val editing = nav.editor
+                val preview = nav.review
+                val page = nav.page
+                val listing = editing == null && preview == null
+                val category = book?.categories?.find { it.id == nav.category }
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     IconButton(onClick = ::back, enabled = !writing) {
-                        if (subpage) Icon(Icons.AutoMirrored.Filled.ArrowBack, L.common.back)
+                        if (!listing || page != QuickPage.Home || nav.query.isNotEmpty())
+                            Icon(Icons.AutoMirrored.Filled.ArrowBack, L.common.back)
                         else Icon(Icons.Default.Close, L.common.close)
                     }
                     val title = when {
                         editing != null -> if (book?.commands?.any { it.id == editing.id } == true) t.editCommand else t.newCommand
                         preview != null -> t.review
+                        page == QuickPage.Settings -> L.common.settings
+                        page == QuickPage.Favorites -> t.favorites
+                        page == QuickPage.Recent -> t.recent
+                        page == QuickPage.All -> t.allCommands
+                        page == QuickPage.Variables -> t.variables
+                        category != null -> category.title
                         else -> t.title
                     }
-                    Text(title, style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f))
-                    if (!subpage && book != null) {
-                        IconButton(enabled = !writing, onClick = {
-                            if (variables) editVariable = QuickVariable("")
-                            else editor = QuickCommand(name = "", body = "")
-                        }) { Icon(Icons.Default.Add, if (variables) t.newVariable else t.newCommand) }
+                    Text(title, style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f),
+                        maxLines = 2, overflow = TextOverflow.Ellipsis)
+                    if (listing && book != null && page != QuickPage.Settings) {
+                        IconButton(enabled = !writing, onClick = nav::add) {
+                            Icon(Icons.Default.Add, if (page == QuickPage.Variables) t.newVariable else t.newCommand)
+                        }
+                        if (page == QuickPage.Home) IconButton(enabled = !writing,
+                            onClick = { nav.open(QuickPage.Settings) }) { Icon(Icons.Default.Settings, L.common.settings) }
+                        if (category != null) IconButton(enabled = !writing,
+                            onClick = { nav.editCategory = category }) { Icon(Icons.Default.Edit, t.editCategory) }
                     }
                 }
-                Note(destination)
+                if (!listing || page != QuickPage.Home && page != QuickPage.Settings) Note(destination)
                 if (writing || book == null && !failure) LinearProgressIndicator(Modifier.fillMaxWidth())
                 if (book != null) {
                     when {
                         editing != null -> CommandEditor(editing, book, project, writing,
-                            onNewVariable = { editVariable = QuickVariable("", project = it) },
-                            onSave = { save(book.put(it)) { editor = null } })
+                            onNewVariable = { nav.editVariable = QuickVariable("", project = it) },
+                            onSave = { save(book.put(it)) { nav.editor = null } })
                         preview != null -> CommandReview(preview, book, project, folder, activeFile, onInsert, onRun,
-                            onEdit = { review = null; editor = preview }, onClose = onClose)
-                        else -> {
-                            Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                FilterChip(!variables, { variables = false }, { Text(t.commands) })
-                                FilterChip(variables, { variables = true }, { Text(t.variables) })
-                            }
-                            OutlinedTextField(query, { query = it }, Modifier.fillMaxWidth(), singleLine = true,
-                                placeholder = { Text(L.common.search) }, leadingIcon = { Icon(Icons.Default.Search, null) },
-                                trailingIcon = if (query.isEmpty()) null else ({ IconButton(onClick = { query = "" }) {
-                                    Icon(Icons.Default.Close, L.common.clear)
-                                } }))
-                            val matches = book.visible(project).filter { (it.name + "\n" + it.body).contains(query.trim(), true) }
-                            val vars = book.variables.filter { (it.project.isEmpty() || it.project == project) &&
-                                (it.name + " " + it.description).contains(query.trim(), true) }.sortedBy { it.name }
-                            key(variables, query) {
-                                LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(bottom = 16.dp)) {
-                                    if (variables) {
-                                        item { Note(t.local) }
-                                        if (vars.isEmpty()) item { Note(t.noItems) }
-                                        items(vars, key = { it.project + "/" + it.name }) { item ->
-                                            QuickRow("\$${item.name}", item.description.ifBlank { if (item.value.isEmpty()) t.ask else "" },
-                                                item.project.isNotEmpty(), false, { editVariable = item }) { close ->
-                                                DropdownMenuItem({ Text(L.common.edit) }, { close(); editVariable = item })
-                                                DropdownMenuItem({ Text(L.common.delete) }, { close(); removeVariable = item })
-                                            }
-                                        }
-                                    } else {
-                                        if (matches.isEmpty()) item { Note(t.noItems) }
-                                        items(matches, key = { it.id }) { cmd ->
-                                            QuickRow(cmd.name, cmd.body, cmd.project.isNotEmpty(), cmd.pinned, { review = cmd }) { close ->
-                                                DropdownMenuItem({ Text(L.common.edit) }, { close(); editor = cmd })
-                                                DropdownMenuItem({ Text(if (cmd.pinned) t.unpin else t.pinned) },
-                                                    { close(); save(book.put(cmd.copy(pinned = !cmd.pinned))) })
-                                                DropdownMenuItem({ Text(t.duplicate) }, {
-                                                    close()
-                                                    editor = QuickCommand(name = "${cmd.name} · ${t.copySuffix}".take(128),
-                                                        body = cmd.body, project = cmd.project)
-                                                })
-                                                QuickLibrary.defaults.find { it.id == cmd.id && it != cmd }?.let { original ->
-                                                    DropdownMenuItem({ Text(t.restoreOne) }, { close(); restore = original })
-                                                }
-                                                DropdownMenuItem({ Text(L.common.delete) }, { close(); remove = cmd })
-                                            }
-                                        }
-                                        if (query.isEmpty() && book.addMissing() != book) item {
-                                            TextButton(onClick = { save(book.addMissing()) }) { Text(t.restore) }
-                                        }
-                                    }
-                                }
+                            sessionFolder, onEdit = { nav.review = null; nav.editor = preview },
+                            onUsed = { used(preview) }, onClose = onClose)
+                        page == QuickPage.Settings -> QuickMenuSettings(book, writing, { save(it) }) { newBook ->
+                            save(newBook, replace = true) {
+                                nav.open(QuickPage.Home)
+                                Toast.makeText(context, t.importDone, Toast.LENGTH_SHORT).show()
                             }
                         }
+                        else -> QuickMenu(book, project, nav) { save(it) }
                     }
-                    editVariable?.let { item ->
+                    nav.editVariable?.let { item ->
                         VariableEditor(item, book, project, writing, ::back) { value ->
-                            save(book.put(value)) { editVariable = null }
+                            save(book.put(value)) { nav.editVariable = null }
                         }
                     }
-                    val cmd = remove
-                    val variable = removeVariable
-                    val original = restore
+                    nav.editCategory?.let { category ->
+                        CategoryEditor(category, book, writing, ::back, { changed ->
+                            save(book.put(changed)) { nav.editCategory = null }
+                        }, {
+                            save(book.remove(category)) {
+                                nav.editCategory = null
+                                nav.open(QuickPage.Home)
+                            }
+                        })
+                    }
+                    nav.peek?.let { item ->
+                        AlertDialog(onDismissRequest = { nav.peek = null }, title = { Text(L.common.preview) },
+                            text = {
+                                Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                                    Text(item.name, fontWeight = FontWeight.SemiBold)
+                                    if (item.subtitle.isNotBlank()) Note(item.subtitle)
+                                    SelectionContainer { Text(item.body, fontFamily = FontFamily.Monospace) }
+                                }
+                            },
+                            confirmButton = { TextButton(onClick = { nav.peek = null; nav.review = item }) { Text(t.review) } },
+                            dismissButton = { TextButton(onClick = { nav.peek = null }) { Text(L.common.close) } })
+                    }
+                    val cmd = nav.remove
+                    val variable = nav.removeVariable
+                    val original = nav.restore
                     if (cmd != null || variable != null || original != null) {
-                        val clear = { remove = null; removeVariable = null; restore = null }
+                        val clear = { nav.remove = null; nav.removeVariable = null; nav.restore = null }
                         AlertDialog(onDismissRequest = { if (!writing) clear() },
                             title = { Text(if (original != null) t.reset else t.remove(cmd?.name ?: variable?.name.orEmpty())) },
                             text = {
@@ -204,10 +207,10 @@ internal fun QuickCommandsDialog(
                                 TextButton(enabled = !writing, onClick = {
                                     val changed = when {
                                         original != null -> book.put(original)
-                                        cmd != null -> book.copy(commands = book.commands - cmd)
+                                        cmd != null -> book.remove(cmd)
                                         else -> book.copy(variables = book.variables - checkNotNull(variable))
                                     }
-                                    save(changed, clear)
+                                    save(changed, done = clear)
                                 }) { Text(if (original != null) t.restoreOne else L.common.delete) }
                             },
                             dismissButton = { TextButton(enabled = !writing, onClick = clear) { Text(L.common.cancel) } })
@@ -218,12 +221,6 @@ internal fun QuickCommandsDialog(
                         failure = false
                         reload++
                         library = null
-                        editor = null
-                        review = null
-                        editVariable = null
-                        removeVariable = null
-                        remove = null
-                        restore = null
                     }) { Text(L.common.reload) } },
                     dismissButton = { TextButton(onClick = onClose) { Text(L.common.close) } })
             }
@@ -232,7 +229,7 @@ internal fun QuickCommandsDialog(
 }
 
 @Composable
-private fun QuickRow(
+internal fun QuickRow(
     title: String, summary: String, scoped: Boolean, pinned: Boolean, open: () -> Unit,
     menu: @Composable ColumnScope.(() -> Unit) -> Unit
 ) {
@@ -258,7 +255,7 @@ private fun QuickRow(
 }
 
 @Composable
-private fun Note(text: String, error: Boolean = false) {
+internal fun Note(text: String, error: Boolean = false) {
     Text(text, style = MaterialTheme.typography.bodySmall,
         color = if (error) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant)
 }
@@ -280,12 +277,17 @@ private fun ColumnScope.CommandEditor(
 ) {
     val t = L.quick
     var name by remember { mutableStateOf(item.name) }
+    var description by remember { mutableStateOf(item.subtitle) }
+    var category by remember { mutableStateOf(item.category) }
+    var icon by remember { mutableStateOf(item.icon) }
     var body by remember { mutableStateOf(TextFieldValue(item.body, TextRange(item.body.length))) }
     var scope by remember { mutableStateOf(item.project) }
     val parsed = remember(body.text) { QuickTemplate.parse(body.text) }
     Column(Modifier.weight(1f).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         OutlinedTextField(name, { name = it.take(128) }, Modifier.fillMaxWidth(), singleLine = true,
             label = { Text(L.common.name) })
+        OutlinedTextField(description, { description = it.take(512) }, Modifier.fillMaxWidth(), singleLine = true,
+            label = { Text(t.description) })
         ScopeChoice(project, scope) { scope = it }
         OutlinedTextField(body, { if (it.text.length <= 16384) body = it }, Modifier.fillMaxWidth(),
             label = { Text(t.body) }, minLines = 4, maxLines = 10, textStyle = LocalTextStyle.current.copy(fontFamily = FontFamily.Monospace),
@@ -295,7 +297,7 @@ private fun ColumnScope.CommandEditor(
         Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             AssistChip(onClick = { onNewVariable(scope) }, label = { Text("+ ${t.newVariable}") })
             val known = book.variablesFor(project)
-            (known.keys + listOf("MESSAGE", "BRANCH", "PATHSPEC")).forEach { key ->
+            (known.keys + listOf("MESSAGE", "PATHSPEC", "HOST") + QuickGitRefs.keys).forEach { key ->
                 val token = QuickVariable(key).token
                 AssistChip(onClick = {
                     val before = body.text.take(body.selection.min)
@@ -307,10 +309,29 @@ private fun ColumnScope.CommandEditor(
             }
         }
         Note(t.syntax)
+        val current = book.categories.first { it.id == category }
+        var expanded by remember { mutableStateOf(false) }
+        Box {
+            OutlinedButton(onClick = { expanded = true }, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
+                Icon(current.icon.image, null)
+                Text("${t.category} · ${current.title}", Modifier.weight(1f).padding(horizontal = 10.dp))
+                Icon(Icons.Default.ArrowDropDown, null)
+            }
+            DropdownMenu(expanded, { expanded = false }) {
+                book.categories.forEach { option ->
+                    DropdownMenuItem({ Text(option.title) }, { expanded = false; category = option.id },
+                        leadingIcon = { Icon(option.icon.image, null) })
+                }
+            }
+        }
+        IconPicker(icon) { icon = it }
+        TextButton(onClick = { icon = null }, enabled = icon != null) { Text(t.inheritIcon) }
         Note(t.local)
     }
-    Button(onClick = { onSave(item.copy(name = name.trim(), body = body.text, project = scope)) },
-        enabled = !writing && name.isNotBlank() && name.none { it.isISOControl() } && parsed != null,
+    Button(onClick = { onSave(item.copy(name = name.trim(), body = body.text, project = scope,
+        description = if (description == item.subtitle) item.description else description.trim(),
+        category = category, icon = icon)) },
+        enabled = !writing && name.isNotBlank() && name.none { it.isISOControl() } && description.none { it.isISOControl() } && parsed != null,
         modifier = Modifier.fillMaxWidth()) { Text(L.common.save) }
 }
 
@@ -354,8 +375,9 @@ private fun VariableEditor(
 private fun ColumnScope.CommandReview(
     item: QuickCommand, book: QuickLibrary, project: String, folder: String, activeFile: String?,
     onInsert: ((String) -> Boolean)?, onRun: ((String, RunCommand) -> Boolean)?,
-    onEdit: () -> Unit, onClose: () -> Unit
+    sessionFolder: (() -> String?)?, onEdit: () -> Unit, onUsed: () -> Unit, onClose: () -> Unit
 ) {
+    val context = LocalContext.current
     val t = L.quick
     val parsed = remember(item) { checkNotNull(QuickTemplate.parse(item.body)) }
     val vars = remember(book, project) { book.variablesFor(project) }
@@ -369,10 +391,13 @@ private fun ColumnScope.CommandReview(
     val command = if (!terminal) parsed.resolve(values, folder, activeFile) else null
     Column(Modifier.weight(1f).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Text(item.name, style = MaterialTheme.typography.titleMedium)
-        Surface(shape = RoundedCornerShape(12.dp), color = MaterialTheme.colorScheme.surfaceVariant) {
-            Text(item.body, Modifier.fillMaxWidth().padding(12.dp), fontFamily = FontFamily.Monospace)
-        }
+        if (item.subtitle.isNotBlank()) Note(item.subtitle)
         if (file && activeFile != null) Note("${t.activeFile} · $activeFile")
+        if (parsed.names.any { it in QuickGitRefs.keys }) {
+            QuickGitChoices(folder, sessionFolder, parsed.names, values) { key, value ->
+                values = values + (key to value)
+            }
+        }
         parsed.names.forEach { key ->
             val variable = vars[key]
             val value = values.getValue(key)
@@ -386,6 +411,13 @@ private fun ColumnScope.CommandReview(
             if (value.length > 4096 || value.any { it.isISOControl() }) Note(t.inputLimit, true)
             variable?.description?.takeIf { it.isNotBlank() }?.let { Note(it) }
         }
+        Text(L.common.preview, style = MaterialTheme.typography.labelLarge)
+        Surface(shape = RoundedCornerShape(12.dp), color = MaterialTheme.colorScheme.surfaceVariant) {
+            SelectionContainer {
+                Text(line ?: command?.let { it.exports + it.executable } ?: item.body,
+                    Modifier.fillMaxWidth().padding(12.dp), fontFamily = FontFamily.Monospace)
+            }
+        }
         Note(if (terminal) t.terminalHint else t.runHint)
         if (terminal && line == null && values.values.none { it.isEmpty() }) Note(t.tooLong, true)
         if (!terminal && file && activeFile == null) Note(L.run.screen.checkRunProfile, true)
@@ -393,12 +425,27 @@ private fun ColumnScope.CommandReview(
         if (changed) Note(t.changed, true)
     }
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        OutlinedButton(onClick = onEdit, modifier = Modifier.weight(1f)) { Text(L.common.edit) }
+        IconButton(onClick = onEdit) { Icon(Icons.Default.Edit, L.common.edit) }
+        val copy = line ?: command?.let { it.exports + it.executable }
+        OutlinedButton(onClick = {
+            if (copy != null) {
+                val clipboard = context.getSystemService(ClipboardManager::class.java) ?: return@OutlinedButton
+                clipboard.setPrimaryClip(ClipData.newPlainText(t.title, copy))
+                onUsed()
+                Toast.makeText(context, t.copied, Toast.LENGTH_SHORT).show()
+            }
+        }, enabled = copy != null, modifier = Modifier.weight(1f).heightIn(min = 48.dp)) {
+            Text(L.common.copy)
+        }
         Button(onClick = {
-            val ok = if (terminal && line != null) onInsert?.invoke(line)
+            val ok = if (terminal && line != null) onInsert(line)
                 else if (command != null) onRun?.invoke(item.name, command) else false
-            if (ok == true) onClose() else changed = true
-        }, enabled = !changed && (line != null || command != null && onRun != null), modifier = Modifier.weight(1f)) {
+            if (ok == true) {
+                onUsed()
+                onClose()
+            } else changed = true
+        }, enabled = !changed && (line != null || command != null && onRun != null),
+            modifier = Modifier.weight(1f).heightIn(min = 48.dp)) {
             Text(if (terminal) t.insert else L.common.run)
         }
     }

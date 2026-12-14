@@ -39,6 +39,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
@@ -56,6 +57,7 @@ import ai.antigem.data.preferences.AuthPreferences
 import ai.antigem.data.daemon.IdeDaemonManager
 import ai.antigem.data.ide.RunConfigManager
 import ai.antigem.ui.run.QuickCommandsDialog
+import ai.antigem.ui.run.QuickBolt
 import ai.antigem.theme.*
 import com.termux.terminal.KeyHandler
 import com.termux.terminal.TerminalSession
@@ -304,17 +306,30 @@ fun LocalTerminalContent(
     val hasSessionsDrawer = customSession == null
     val drawerState = rememberTerminalDrawerState()
     var showCommands by remember(activeSession, isVisible) { mutableStateOf(false) }
+    var favoriteCommands by remember(activeSession, isVisible) { mutableStateOf(false) }
+    fun openCommands(favorites: Boolean = false) {
+        favoriteCommands = favorites
+        showCommands = true
+    }
     if (showCommands && hasSessionsDrawer && isVisible && wantedSession === activeSession) {
         val project by IdeDaemonManager.activeProject.collectAsState()
         val runtime = RunConfigManager.target
         val title by activeSession.title.collectAsState()
-        QuickCommandsDialog(runtime, project?.path.orEmpty(), terminal = title, onInsert = { line ->
-            val canInsert = !activeSession.isExited.value && RunConfigManager.target == runtime &&
-                LocalTerminalManager.activeSessionId.value == activeSession.id &&
-                LocalTerminalManager.sessions.value.any { it === activeSession }
-            if (canInsert) activeSession.paste(line)
-            canInsert
-        }) { showCommands = false }
+        QuickCommandsDialog(runtime, project?.path.orEmpty(), terminal = title, startFavorites = favoriteCommands,
+            sessionFolder = {
+                when {
+                    activeSession.isSsh && runtime.startsWith("remote:") -> activeSession.workingDirectory
+                    runtime == "local" && !activeSession.isSsh -> activeSession.terminalSession.cwd
+                    else -> activeSession.ideProject?.takeIf { it.substringBefore('\u0000') == runtime }
+                        ?.substringAfter('\u0000', "")
+                }
+            }, onInsert = { line ->
+                val canInsert = !activeSession.isExited.value && RunConfigManager.target == runtime &&
+                    LocalTerminalManager.activeSessionId.value == activeSession.id &&
+                    LocalTerminalManager.sessions.value.any { it === activeSession }
+                if (canInsert) activeSession.paste(line)
+                canInsert
+            }) { showCommands = false }
     }
     // a Boolean, so the drawer's per-frame movement doesn't recompose the whole terminal
     val isDrawerShown by remember(drawerState) { derivedStateOf { drawerState.isShown } }
@@ -502,7 +517,7 @@ fun LocalTerminalContent(
             "DRAWER" -> if (hasSessionsDrawer) {
                 if (drawerState.isShown) drawerState.close() else drawerState.open()
             }
-            "COMMANDS" -> if (hasSessionsDrawer) showCommands = true
+            "COMMANDS" -> if (hasSessionsDrawer) openCommands()
             "KEYBOARD" -> toggleKeyboard()
             "PASTE" -> {
                 val clip = (context.getSystemService(Context.CLIPBOARD_SERVICE) as? android.content.ClipboardManager)?.primaryClip
@@ -1004,7 +1019,7 @@ fun LocalTerminalContent(
 
         // DRAGGABLE FLOATING TAB PILL (Move anywhere on screen); can be turned off in Settings → Terminal
         if (showFloatingPill && sessionPillEnabled && customSession == null) {
-            Surface(
+            Row(
                 modifier = Modifier
                     .align(Alignment.TopEnd)
                     .statusBarsPadding()
@@ -1017,169 +1032,180 @@ fun LocalTerminalContent(
                             dragOffsetY += dragAmount.y
                         }
                     },
-                shape = RoundedCornerShape(20.dp),
-                color = ai.antigem.theme.AppColors.editorPanel.copy(alpha = 0.95f),
-                border = BorderStroke(1.dp, ai.antigem.theme.AppColors.editorText.copy(alpha = 0.22f)),
-                shadowElevation = 8.dp
-            ) {
-            Row(
-                modifier = Modifier.padding(start = 8.dp, end = 4.dp, top = 2.dp, bottom = 2.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                // Active Tab Name & Switcher Dropdown Anchor
-                Box {
-                    val activeTitle by activeSession.title.collectAsState()
+                QuickBolt(floating = true, open = ::openCommands)
+                Spacer(Modifier.width(8.dp))
+                Surface(
+                    modifier = Modifier.weight(1f, fill = false),
+                    shape = RoundedCornerShape(20.dp),
+                    color = ai.antigem.theme.AppColors.editorPanel.copy(alpha = 0.95f),
+                    border = BorderStroke(1.dp, ai.antigem.theme.AppColors.editorText.copy(alpha = 0.22f)),
+                    shadowElevation = 8.dp
+                ) {
                     Row(
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(12.dp))
-                            .clickable { isTabsMenuExpanded = true }
-                            .padding(horizontal = 4.dp, vertical = 2.dp),
+                        modifier = Modifier.padding(start = 8.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Text(
-                            text = activeTitle,
-                            fontSize = 12.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            color = Color.White
-                        )
-                        Icon(
-                            imageVector = Icons.Default.ArrowDropDown,
-                            contentDescription = L.components.localTerminal.switchTab,
-                            tint = Color.LightGray,
-                            modifier = Modifier.size(16.dp)
-                        )
-                    }
+                        // Active Tab Name & Switcher Dropdown Anchor
+                        Box(Modifier.weight(1f, fill = false)) {
+                            val activeTitle by activeSession.title.collectAsState()
+                            Row(
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(12.dp))
+                                    .clickable { isTabsMenuExpanded = true }
+                                    .heightIn(min = 48.dp)
+                                    .padding(horizontal = 4.dp, vertical = 2.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(
+                                    text = activeTitle,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.weight(1f, fill = false),
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = Color.White
+                                )
+                                Icon(
+                                    imageVector = Icons.Default.ArrowDropDown,
+                                    contentDescription = L.components.localTerminal.switchTab,
+                                    tint = Color.LightGray,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                            }
 
-                    // Floating Sessions Dropdown Menu
-                    DropdownMenu(
-                        expanded = isTabsMenuExpanded,
-                        onDismissRequest = { isTabsMenuExpanded = false },
-                        properties = PopupProperties(
-                            focusable = false,
-                            dismissOnClickOutside = true,
-                            dismissOnBackPress = true
-                        ),
-                        modifier = Modifier.background(ai.antigem.theme.AppColors.editorPanel)
-                    ) {
-                        sessions.forEach { sess ->
-                            val isSelected = sess.id == activeSession.id
-                            val sessExited by sess.isExited.collectAsState()
-                            val sessTitle by sess.title.collectAsState()
-                            DropdownMenuItem(
-                                text = {
-                                    Row(
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        modifier = Modifier.fillMaxWidth()
-                                    ) {
-                                        Box(
-                                            modifier = Modifier
-                                                .size(6.dp)
-                                                .clip(CircleShape)
-                                                .background(if (sessExited) ai.antigem.theme.AppColors.danger else QuotaGreen)
-                                        )
-                                        Spacer(modifier = Modifier.width(8.dp))
-                                        Text(
-                                            text = sessTitle,
-                                            fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal,
-                                            color = if (isSelected) ClaudeTerracotta else Color.White,
-                                            fontSize = 13.sp,
-                                            modifier = Modifier.weight(1f)
-                                        )
-                                        IconButton(
+                            // Floating Sessions Dropdown Menu
+                            DropdownMenu(
+                                expanded = isTabsMenuExpanded,
+                                onDismissRequest = { isTabsMenuExpanded = false },
+                                properties = PopupProperties(
+                                    focusable = false,
+                                    dismissOnClickOutside = true,
+                                    dismissOnBackPress = true
+                                ),
+                                modifier = Modifier.background(ai.antigem.theme.AppColors.editorPanel)
+                            ) {
+                                sessions.forEach { sess ->
+                                    val isSelected = sess.id == activeSession.id
+                                    val sessExited by sess.isExited.collectAsState()
+                                    val sessTitle by sess.title.collectAsState()
+                                    DropdownMenuItem(
+                                        text = {
+                                            Row(
+                                                verticalAlignment = Alignment.CenterVertically,
+                                                modifier = Modifier.fillMaxWidth()
+                                            ) {
+                                                Box(
+                                                    modifier = Modifier
+                                                        .size(6.dp)
+                                                        .clip(CircleShape)
+                                                        .background(if (sessExited) ai.antigem.theme.AppColors.danger else QuotaGreen)
+                                                )
+                                                Spacer(modifier = Modifier.width(8.dp))
+                                                Text(
+                                                    text = sessTitle,
+                                                    fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal,
+                                                    color = if (isSelected) ClaudeTerracotta else Color.White,
+                                                    fontSize = 13.sp,
+                                                    modifier = Modifier.weight(1f)
+                                                )
+                                                IconButton(
+                                                    onClick = {
+                                                        sessionToClose = sess
+                                                        isTabsMenuExpanded = false
+                                                    },
+                                                    modifier = Modifier.a11yMinTouchTarget(LocalTalkBackOn.current).size(20.dp)
+                                                ) {
+                                                    Icon(
+                                                        imageVector = Icons.Default.Close,
+                                                        contentDescription = L.common.closeTab,
+                                                        tint = Color.Gray,
+                                                        modifier = Modifier.size(12.dp)
+                                                    )
+                                                }
+                                            }
+                                        },
+                                        onClick = {
+                                            LocalTerminalManager.selectSession(sess.id)
+                                            isTabsMenuExpanded = false
+                                        }
+                                    )
+                                }
+
+                                HorizontalDivider(thickness = 0.5.dp, color = ai.antigem.theme.AppColors.editorText.copy(alpha = 0.2f))
+
+                                Surface(
+                                    color = Color.Transparent,
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .combinedClickable(
+                                            enabled = !isSyncingTmux,
                                             onClick = {
-                                                sessionToClose = sess
+                                                LocalTerminalManager.createNewSession(context)
                                                 isTabsMenuExpanded = false
                                             },
-                                            modifier = Modifier.a11yMinTouchTarget(LocalTalkBackOn.current).size(20.dp)
-                                        ) {
-                                            Icon(
-                                                imageVector = Icons.Default.Close,
-                                                contentDescription = L.common.closeTab,
-                                                tint = Color.Gray,
-                                                modifier = Modifier.size(12.dp)
+                                            onLongClick = {
+                                                LocalTerminalManager.createNewSession(context, forceShell = "bash")
+                                                android.widget.Toast.makeText(context, L.components.localTerminal.createdBashSession, android.widget.Toast.LENGTH_SHORT).show()
+                                                isTabsMenuExpanded = false
+                                            }
+                                        )
+                                        .padding(horizontal = 12.dp, vertical = 10.dp)
+                                ) {
+                                    Row(verticalAlignment = Alignment.CenterVertically) {
+                                        Icon(
+                                            imageVector = Icons.Default.Add,
+                                            contentDescription = L.components.localTerminal.newTab,
+                                            tint = if (!isSyncingTmux) ClaudeTerracotta else Color.Gray,
+                                            modifier = Modifier.size(16.dp)
+                                        )
+                                        Spacer(modifier = Modifier.width(8.dp))
+                                        Column {
+                                            Text(
+                                                text = L.components.localTerminal.newSession,
+                                                color = if (!isSyncingTmux) ClaudeTerracotta else Color.Gray,
+                                                fontSize = 13.sp,
+                                                fontWeight = FontWeight.SemiBold
+                                            )
+                                            Text(
+                                                text = L.components.localTerminal.longPressToForceBashShell,
+                                                color = ai.antigem.theme.AppColors.editorText.copy(alpha = 0.53f),
+                                                fontSize = 10.sp
                                             )
                                         }
                                     }
-                                },
-                                onClick = {
-                                    LocalTerminalManager.selectSession(sess.id)
-                                    isTabsMenuExpanded = false
-                                }
-                            )
-                        }
-
-                        HorizontalDivider(thickness = 0.5.dp, color = ai.antigem.theme.AppColors.editorText.copy(alpha = 0.2f))
-
-                        Surface(
-                            color = Color.Transparent,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .combinedClickable(
-                                    enabled = !isSyncingTmux,
-                                    onClick = {
-                                        LocalTerminalManager.createNewSession(context)
-                                        isTabsMenuExpanded = false
-                                    },
-                                    onLongClick = {
-                                        LocalTerminalManager.createNewSession(context, forceShell = "bash")
-                                        android.widget.Toast.makeText(context, L.components.localTerminal.createdBashSession, android.widget.Toast.LENGTH_SHORT).show()
-                                        isTabsMenuExpanded = false
-                                    }
-                                )
-                                .padding(horizontal = 12.dp, vertical = 10.dp)
-                        ) {
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                Icon(
-                                    imageVector = Icons.Default.Add,
-                                    contentDescription = L.components.localTerminal.newTab,
-                                    tint = if (!isSyncingTmux) ClaudeTerracotta else Color.Gray,
-                                    modifier = Modifier.size(16.dp)
-                                )
-                                Spacer(modifier = Modifier.width(8.dp))
-                                Column {
-                                    Text(
-                                        text = L.components.localTerminal.newSession,
-                                        color = if (!isSyncingTmux) ClaudeTerracotta else Color.Gray,
-                                        fontSize = 13.sp,
-                                        fontWeight = FontWeight.SemiBold
-                                    )
-                                    Text(
-                                        text = L.components.localTerminal.longPressToForceBashShell,
-                                        color = ai.antigem.theme.AppColors.editorText.copy(alpha = 0.53f),
-                                        fontSize = 10.sp
-                                    )
                                 }
                             }
                         }
+
+                        if (isSyncingTmux) {
+                            CircularProgressIndicator(
+                                modifier = Modifier
+                                    .padding(horizontal = 4.dp)
+                                    .size(12.dp),
+                                color = ClaudeTerracotta,
+                                strokeWidth = 1.5.dp
+                            )
+                        }
+
+                        Spacer(modifier = Modifier.width(2.dp))
+
+                        // Close / Hide Button
+                        IconButton(
+                            onClick = onClose,
+                            modifier = Modifier.size(48.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Close,
+                                contentDescription = L.common.close,
+                                tint = Color.White,
+                                modifier = Modifier.size(14.dp)
+                            )
+                        }
                     }
                 }
-
-                if (isSyncingTmux) {
-                    CircularProgressIndicator(
-                        modifier = Modifier
-                            .padding(horizontal = 4.dp)
-                            .size(12.dp),
-                        color = ClaudeTerracotta,
-                        strokeWidth = 1.5.dp
-                    )
-                }
-
-                Spacer(modifier = Modifier.width(2.dp))
-
-                // Close / Hide Button
-                IconButton(
-                    onClick = onClose,
-                    modifier = Modifier.a11yMinTouchTarget(LocalTalkBackOn.current).size(24.dp)
-                ) {
-                    Icon(
-                        imageVector = Icons.Default.Close,
-                        contentDescription = L.common.close,
-                        tint = Color.White,
-                        modifier = Modifier.size(14.dp)
-                    )
-                }
             }
-        }
         }
 
         // SESSIONS DRAWER (Termux's left drawer), above the terminal and the pill
@@ -1199,7 +1225,7 @@ fun LocalTerminalContent(
                 onRenameSession = { sess, name -> LocalTerminalManager.renameSession(sess.id, name) },
                 onCloseSession = { sessionToClose = it },
                 onCloseAllSessions = { LocalTerminalManager.closeAll() },
-                onCommands = { showCommands = true },
+                onCommands = { openCommands() },
                 onOpenSettings = onOpenSettings
             )
         }

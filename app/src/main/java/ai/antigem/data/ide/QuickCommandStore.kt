@@ -2,14 +2,18 @@ package ai.antigem.data.ide
 
 import java.io.File
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.withContext
 
 /** One snapshot per dialog. Reject late writes from another window. Keep this out of device/cloud backups. */
 internal class QuickCommandStore(noBackupDirectory: File) {
     private val file = File(noBackupDirectory, "quick-commands-v1.json")
 
-    private companion object {
-        val lock = Any()
+    companion object {
+        private val lock = Any()
+        private val sizePreference = MutableStateFlow<Boolean?>(null)
+        val largeTargets = sizePreference.asStateFlow()
     }
 
     private fun read(): QuickLibrary {
@@ -18,7 +22,9 @@ internal class QuickCommandStore(noBackupDirectory: File) {
         return QuickArchive.localBook(file.readBytes())
     }
 
-    suspend fun load(): QuickLibrary = withContext(Dispatchers.IO) { synchronized(lock) { read() } }
+    suspend fun load(): QuickLibrary = withContext(Dispatchers.IO) {
+        synchronized(lock) { read().also { sizePreference.value = it.largeTargets } }
+    }
 
     suspend fun recordUse(item: QuickCommand) = withContext(Dispatchers.IO) {
         synchronized(lock) {
@@ -45,6 +51,7 @@ internal class QuickCommandStore(noBackupDirectory: File) {
         try {
             temp.outputStream().use { out -> out.write(bytes); out.fd.sync() }
             check(temp.renameTo(file))
+            sizePreference.value = book.largeTargets
         } finally {
             temp.delete()
         }

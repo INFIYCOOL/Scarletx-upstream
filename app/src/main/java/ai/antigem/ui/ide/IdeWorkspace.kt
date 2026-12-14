@@ -8,6 +8,7 @@ import ai.antigem.i18n.L
 import ai.antigem.theme.AppColors
 import ai.antigem.ui.components.LocalTerminalContent
 import ai.antigem.ui.run.QuickCommandsDialog
+import ai.antigem.ui.run.QuickBolt
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -121,7 +122,8 @@ internal fun WorkspaceTerminal(
     val exited by session.isExited.collectAsState()
     val title by session.title.collectAsState()
     var quick by remember(session) { mutableStateOf(false) }
-    if (quick) QuickCommandsDialog(target, root, terminal = title, onInsert = { line ->
+    var favorites by remember(session) { mutableStateOf(false) }
+    if (quick) QuickCommandsDialog(target, root, terminal = title, startFavorites = favorites, onInsert = { line ->
         val live = !session.isExited.value && RunConfigManager.target == target &&
             LocalTerminalManager.sessions.value.any { it === session }
         if (live) session.paste(line)
@@ -131,8 +133,9 @@ internal fun WorkspaceTerminal(
         Row(Modifier.fillMaxWidth().padding(start = 12.dp), verticalAlignment = Alignment.CenterVertically) {
             Text(title, modifier = Modifier.weight(1f), style = MaterialTheme.typography.labelLarge,
                 color = AppColors.editorText, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            IconButton(enabled = !exited, onClick = { quick = true }) {
-                Icon(Icons.Default.Bolt, L.quick.title, tint = AppColors.editorText)
+            QuickBolt(enabled = !exited) {
+                favorites = it
+                quick = true
             }
             IconButton(onClick = onFullScreen) {
                 Icon(Icons.Default.OpenInFull, t.fullShell, tint = AppColors.editorText)
