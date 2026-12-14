@@ -1,19 +1,49 @@
 # Schnellbefehle und SSH in AntiGem Dev
 
-Stand 13.12.2026 · [IDE](antigem-ide.md) · [Build-Umgebung](antigem-build-tools.md)
+Stand 14.12.2026 · [IDE](antigem-ide.md) · [Build-Umgebung](antigem-build-tools.md)
 
 ## 1. Schnellbefehle verwenden
 
-Im vollständigen Terminal das Seitenmenü mit den Sitzungen öffnen und **Schnellbefehle** wählen. Optional lässt sich die Zusatztaste `COMMANDS` einrichten. Dieselbe Sammlung ist über **Run** und über den Blitz in der IDE erreichbar. In der eingebetteten Projektkonsole der IDE dafür den Blitz der IDE benutzen.
+Im Terminal den **Blitz links neben dem Sitzungsnamen** antippen. Die Leiste lässt sich als Ganzes verschieben. Falls sie ausgeblendet ist, stehen weiterhin das Seitenmenü mit den Sitzungen und die optionale Zusatztaste `COMMANDS` zur Verfügung. Die IDE, ihre Projektkonsole und **Run** nutzen dieselbe Sammlung.
 
-- Die Sammlung beginnt mit 15 bearbeitbaren Befehlen. Darunter sind `git status -sb`, `git diff --staged`, `git switch`, `git commit` und `git push`. Häufige Befehle oben anheften. Ein Beispiel lässt sich duplizieren oder einzeln zurücksetzen. **Fehlende Beispiele wiederherstellen** ergänzt gelöschte Beispiele und erhält Änderungen an den übrigen.
+| Geste | Wirkung |
+| --- | --- |
+| Blitz antippen | Suche, Favoriten, Verlauf, alle Befehle, Variablen und Kategorien öffnen |
+| Blitz gedrückt halten | Im Terminal und in der Projektkonsole direkt zu den Favoriten springen |
+| Kategorie antippen | Befehle mit Kurzbeschreibung anzeigen |
+| Kategorie gedrückt halten | Namen oder Symbol ändern. Beim Löschen einer eigenen Kategorie wechseln ihre Einträge in allen Ordnern zu den eigenen Befehlen. |
+| Befehl antippen | Eingaben prüfen, Variablen ausfüllen und die fertige Zeile ansehen |
+| Name oder Befehlszeile gedrückt halten | Vorlage mit Platzhaltern ansehen. Gespeicherte Variablenwerte bleiben in dieser Vorschau verborgen. |
+| Symbol oder Beschreibung gedrückt halten | Befehl direkt bearbeiten und bei Bedarf in eine andere Kategorie verschieben |
+| Drei Punkte antippen | Bearbeiten, anheften, duplizieren, zurücksetzen oder löschen |
+
+Für kleine Bedienelemente **Blitz → Zahnrad → Größere Tippflächen** aktivieren. Der Blitz hat dann 60 statt 48 dp Tippfläche. Zum Tab-Wechsel bleiben 8 dp Abstand. Die Kategoriezeilen wachsen von mindestens 56 auf 68 dp. Die Mindestbreite des Android-Displays kann unverändert bleiben.
+
+- Die Sammlung startet mit **20 Beispielen**. Die älteren 15 behalten Bearbeitungen, angeheftete Einträge und Löschungen. Hinzu kommen `git fetch` mit Remote-Auswahl, `git merge`, `git ls-remote`, `ssh-add -l` und `ssh`. **Zahnrad → Fehlende Beispiele wiederherstellen** ergänzt nur fehlende Beispiele.
+- Mit **+** einen Befehl in der geöffneten Kategorie anlegen. **Neue Kategorie** ist auf der Startseite erreichbar. Die Suche dort berücksichtigt auch Kurzbeschreibungen und Kategorienamen. **Zuletzt verwendet** merkt sich die letzten 15 unterschiedlichen Vorlagen beim Kopieren, Einfügen oder Ausführen. Eingegebene Einzelwerte werden dabei nicht in den Verlauf geschrieben.
 - **Global** gilt für alle Projekte. **Dieser Ordner** gilt für die Kombination aus Ziel und Projektpfad. Eine Ordner-Variable hat Vorrang vor der gleichnamigen globalen Variable. Im Terminal bestimmt das aktive IDE-Projekt die Sammlung. Ein `cd` im Terminal ändert den Arbeitsordner der Shell unabhängig davon.
 - Das Terminal fügt mit **Einfügen** nur eine Zeile ein. Erst die Eingabetaste sendet sie an die Shell. Vor dem Einfügen prüfen, ob eine leere Eingabezeile bereitsteht. In Run und der IDE startet **Ausführen** nach Prüfung des Ziels den Befehl. Dort funktionieren auch mehrzeilige Vorlagen.
+
+### Git und Gitea ausprobieren
+
+1. Im richtigen Repository zuerst **Git & GitHub → git status** antippen. Die Vorschau zeigt `git status -sb`. Zum Testen **Einfügen** antippen und die Zeile am Prompt prüfen.
+2. **git switch** öffnen. Die Auswahl für `@[$BRANCH]` enthält lokale Branches. Vor einem Wechsel den Arbeitsstand prüfen. Für einen reinen Menütest genügt es, einen Branch auszuwählen und die Vorschau wieder zu schließen.
+3. Für **git fetch …** oder **Gitea → git ls-remote** mit `@[$REMOTE]` einen eingerichteten Remote-Namen wählen. Bei **git merge** zeigt `@[$REMOTE_BRANCH]` lokal bekannte Namen wie `origin/feature/name`. Die Namen stammen aus der IDE-Bridge. Die Liste löst weder Fetch noch Push aus. Der zuletzt bekannte Stand kann älter als der auf dem Server sein.
+4. Bei Ubuntu-Chroot den angezeigten **Git-Ordner für Vorschläge** mit `pwd` vergleichen. Der Shell-Ordner ist je nach Sitzung nicht zuverlässig erkennbar. Bei Bedarf ein IDE-Projekt wählen oder den absoluten Pfad eintragen und **Git-Namen laden** antippen. Das ändert nur die Vorschläge. Der Befehl läuft weiterhin im aktuellen Ordner der Shell. Auch ohne passende Bridge kann man Werte von Hand eingeben.
+
+Die Vorlage `git push` verwendet die Git-Konfiguration der Shell. `git push -u` verweist ausdrücklich auf `origin`. Vor dem Push lässt sich in der [Git-Übersicht](antigem-ide.md#git-übersicht) das Ziel prüfen.
+
+### Das Menü sichern oder übertragen
+
+1. **Blitz → Zahnrad** öffnen. **JSON** oder **XML** exportieren und im Android-Dateidialog einen Speicherort auswählen. Die Datei enthält Kategorien, Symbole, Vorlagen aller Ordner, Variablen, Favoriten, Verlauf und die Einstellung für größere Tippflächen. Die Zuordnung zu Ziel und Projektpfad bleibt erhalten.
+2. Gespeicherte Werte werden standardmäßig durch leere Werte ersetzt. Für eine vollständige Sicherung vorher **Gespeicherte Variablenwerte im Klartext einschließen** aktivieren. Die Option wird nach dem Export zurückgesetzt. Befehlszeilen und Beschreibungen stehen immer im Klartext in der Datei.
+3. Vor dem Import den aktuellen Stand sichern. **JSON oder XML importieren** öffnet die Dateiauswahl. Die App prüft die Datei und zeigt die Anzahl der Kategorien, Befehle und Variablen. **Menü ersetzen** überschreibt die gesamte Sammlung einschließlich bestehender Werte. **Abbrechen** erhält die Sammlung.
+4. Auch eine gültige Datei kann riskante Shell-Befehle enthalten. Nur eigene oder vertrauenswürdige Sicherungen verwenden. Beim Import wird kein Befehl ausgeführt.
 
 ### Eine Variable ausprobieren
 
 1. **Schnellbefehle → Variablen → Neue Variable** öffnen. Als Namen `MAIL` und als Beschreibung etwa „Testadresse“ wählen. Den Wert `test@example.invalid` eintragen oder für eine Rückfrage bei jeder Verwendung leer lassen.
-2. Unter **Befehle → Neuer Befehl** den Cursor nach dem Leerzeichen hinter `printf '%s\n'` setzen. Über die Variablenauswahl `MAIL` einfügen. Die fertige Zeile lautet `printf '%s\n' @[$MAIL]`.
+2. Unter **Eigene Befehle → +** den Cursor nach dem Leerzeichen hinter `printf '%s\n'` setzen. Über die Variablenauswahl `MAIL` einfügen. Die fertige Zeile lautet `printf '%s\n' @[$MAIL]`.
 3. Speichern und den Befehl zur Prüfung öffnen. Bei Bedarf den Wert für diesen Lauf eingeben. Im Terminal **Einfügen** wählen, die Zeile prüfen und erst dann Enter drücken. Als Ausgabe erscheint die Testadresse.
 
 Die App übergibt den Wert als ein einzelnes Argument. Den Platzhalter nach einem Leerzeichen außerhalb von Anführungszeichen einsetzen. Verschachtelte Shell-Befehle und Here-Dokumente sind bei diesen Vorlagen gesperrt. Gewöhnliche Shell-Variablen wie `$MAIL` und `$HOME` behalten ihre Bedeutung. Die Schnellbefehle verändern keine Login-Datei.

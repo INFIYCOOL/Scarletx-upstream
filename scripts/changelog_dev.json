@@ -1,5 +1,8 @@
 {
   "2.0.9-beta.6": [
+    "Tap the lightning button next to the terminal tabs to search commands by category. Hold it for favorites. Larger touch targets are available in the menu settings.",
+    "Hold a command to preview its template or hold its icon or description to edit it. Check variables and local Git suggestions before copying or inserting a line. The terminal waits for Enter.",
+    "Back up the command menu in JSON or XML. Exporting saved variable values is optional. Importing shows a summary and asks before replacing the collection.",
     "The IDE's Git overview shows the push destination and compares the active and default branches across the local project, fork, original and mirror. Switching projects in the overview leaves the editor open.",
     "Server checks require confirmation. SSH diagnostics distinguish a recognized public key from a successful read. You can connect a terminal agent per project for checks and confirmed pushes.",
     "Added separate fork notes to this changelog, including earlier changes based on Beta 4 and Beta 5."
