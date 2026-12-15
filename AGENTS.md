@@ -95,3 +95,9 @@ modifier = Modifier.searchableSetting(SettingsSection.TERMINAL, L.a.b.title)
      git push origin merge-test                     # your approval; never force-push
      ```
    - `origin/merge-test` and `origin/standalone` on GitHub are **not** overwritten automatically; merging commits to them is your manual decision.
+
+8. **Promotion (`merge-test` → `standalone`)**
+   - `standalone` is not developed on. It is a fast-forward mirror of the last QC-passed `merge-test` commit; all upstream merges, conflict resolution and debugging happen once, on `merge-test`.
+   - Promote after fetching (from any clone): `git push origin merge-test:standalone`. GitHub accepts only fast-forwards, so a diverged `standalone` refuses the push instead of losing work — that refusal means something was committed on `standalone` by mistake; move it to `merge-test` and retry, never resolve conflicts on `standalone`.
+   - A release's version bump and changelog are committed on `merge-test` **before** promoting, never on `standalone` (a standalone-only commit breaks the fast-forward).
+   - Re-aligning after an accidental standalone-only commit: `git push origin merge-test:standalone --force-with-lease`, after confirming the current `standalone` tip — a deliberate, one-time decision, not a routine step.
