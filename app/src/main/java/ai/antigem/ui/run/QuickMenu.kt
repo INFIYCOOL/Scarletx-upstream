@@ -75,6 +75,9 @@ internal val QuickCategory.title: String
             "ssh" -> L.quick.sshCategory
             "android" -> L.quick.androidCategory
             "linux" -> L.quick.linuxCategory
+            "files" -> L.quick.fileCategory
+            "qnap" -> "QNAP"
+            "docker" -> "Docker"
             else -> L.quick.personalCategory
         }
     }
@@ -82,7 +85,7 @@ internal val QuickCategory.title: String
 internal val QuickCommand.subtitle: String
     get() {
         description?.let { return it }
-        if (QuickLibrary.defaults.none { it.id == id && it.body == body }) return ""
+        if (QuickLibrary.examplesById[id]?.body != body) return ""
         val t = L.quick
         return when (id) {
             "status" -> t.descStatus
@@ -105,7 +108,7 @@ internal val QuickCommand.subtitle: String
             "mirror-refs" -> t.descMirror
             "agent" -> t.descAgent
             "login" -> t.descLogin
-            else -> ""
+            else -> exampleDescription(id)
         }
     }
 
@@ -203,7 +206,7 @@ internal fun ColumnScope.QuickMenu(book: QuickLibrary, project: String, nav: Qui
                                 body = cmd.body, project = cmd.project, icon = cmd.icon,
                                 category = cmd.category, description = cmd.subtitle)
                         })
-                        QuickLibrary.defaults.find { it.id == cmd.id && it != cmd }?.let { original ->
+                        QuickLibrary.examplesById[cmd.id]?.takeIf { it != cmd }?.let { original ->
                             DropdownMenuItem({ Text(t.restoreOne) }, { close(); nav.restore = original })
                         }
                         DropdownMenuItem({ Text(L.common.delete) }, { close(); nav.remove = cmd })

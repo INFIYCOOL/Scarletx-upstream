@@ -8,6 +8,9 @@ Edit `scripts/changelog_dev.json` and run `python3 scripts/changelog_dev.py` to 
 ## 2.0.9-beta.7
 
 - Integrated the upstream Beta 7 fixes and reconciled the local and GitHub development histories. The fork now keeps its own changelog, including its Beta 4 to Beta 6 notes.
+- Rename saved variables and update matching command placeholders in their scope in a single save. The editor previews the number of affected templates and checks for duplicate names.
+- Search variables by name or description in the command editor. Hold a row or tap its info icon to read the description and current value. Built-in prompts include examples in English and German.
+- Added 121 templates for Git, Gitea, SSH, files, Linux, Android, Docker and QNAP. Existing shortcuts and previously removed examples keep their state when the menu is upgraded.
 
 ## 2.0.9-beta.6
 

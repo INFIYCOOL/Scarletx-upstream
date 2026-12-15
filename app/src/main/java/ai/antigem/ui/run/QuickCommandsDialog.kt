@@ -163,8 +163,8 @@ internal fun QuickCommandsDialog(
                         else -> QuickMenu(book, project, nav) { save(it) }
                     }
                     nav.editVariable?.let { item ->
-                        VariableEditor(item, book, project, writing, ::back) { value ->
-                            save(book.put(value)) { nav.editVariable = null }
+                        VariableEditor(item, book, project, writing, ::back) { changed ->
+                            save(changed) { nav.editVariable = null }
                         }
                     }
                     nav.editCategory?.let { category ->
@@ -293,20 +293,12 @@ private fun ColumnScope.CommandEditor(
             label = { Text(t.body) }, minLines = 4, maxLines = 10, textStyle = LocalTextStyle.current.copy(fontFamily = FontFamily.Monospace),
             isError = parsed == null && body.text.isNotBlank())
         if (parsed == null && body.text.isNotBlank()) Note(t.invalidCommand, true)
-        Note(t.selectVariable)
-        Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            AssistChip(onClick = { onNewVariable(scope) }, label = { Text("+ ${t.newVariable}") })
-            val known = book.variablesFor(project)
-            (known.keys + listOf("MESSAGE", "PATHSPEC", "HOST") + QuickGitRefs.keys).forEach { key ->
-                val token = QuickVariable(key).token
-                AssistChip(onClick = {
-                    val before = body.text.take(body.selection.min)
-                    val after = body.text.drop(body.selection.max)
-                    val inserted = before + (if (before.isNotEmpty() && !before.endsWith(" ")) " " else "") + token
-                    body = TextFieldValue(inserted + (if (after.isNotEmpty() && after.first() !in " \n;|&") " " else "") + after,
-                        TextRange(inserted.length))
-                }, label = { Text(token) })
-            }
+        VariablePicker(book, project, onNew = { onNewVariable(scope) }) { variable ->
+            val before = body.text.take(body.selection.min)
+            val after = body.text.drop(body.selection.max)
+            val inserted = before + (if (before.isNotEmpty() && !before.endsWith(" ")) " " else "") + variable.token
+            body = TextFieldValue(inserted + (if (after.isNotEmpty() && after.first() !in " \n;|&") " " else "") + after,
+                TextRange(inserted.length))
         }
         Note(t.syntax)
         val current = book.categories.first { it.id == category }
@@ -338,7 +330,7 @@ private fun ColumnScope.CommandEditor(
 @Composable
 private fun VariableEditor(
     item: QuickVariable, book: QuickLibrary, project: String, writing: Boolean,
-    onClose: () -> Unit, onSave: (QuickVariable) -> Unit
+    onClose: () -> Unit, onSave: (QuickLibrary) -> Unit
 ) {
     val t = L.quick
     val existing = item in book.variables
@@ -347,7 +339,15 @@ private fun VariableEditor(
     var description by remember { mutableStateOf(item.description) }
     var scope by remember { mutableStateOf(item.project) }
     val variable = QuickVariable(name, description, value, scope)
-    val duplicate = !existing && book.variables.any { it.name == name && it.project == scope }
+    val duplicate = book.variables.any { it != item && it.name == name && it.project == scope }
+    val renamed = existing && name != item.name
+    val result = remember(book, variable) {
+        when {
+            duplicate || !variable.valid -> null
+            existing -> book.editVariable(item, variable)
+            else -> book.put(variable)
+        }
+    }
     AlertDialog(onDismissRequest = onClose,
         title = { Text(if (existing) t.editVariable else t.newVariable) },
         text = {
@@ -355,9 +355,17 @@ private fun VariableEditor(
                 if (!existing) ScopeChoice(project, scope) { scope = it }
                 else Note(if (scope.isEmpty()) L.common.global else t.project)
                 OutlinedTextField(name, { name = it.removePrefix("$").take(64) }, Modifier.fillMaxWidth(), singleLine = true,
-                    readOnly = existing, label = { Text(L.common.name) }, placeholder = { Text("MAIL") },
+                    label = { Text(L.common.name) }, placeholder = { Text("MAIL") },
                     isError = duplicate || name.isNotEmpty() && !QuickTemplate.name.matches(name))
-                if (duplicate) Note(t.invalidName, true) else if (!existing) Note(t.variableHelp)
+                if (duplicate) Note(t.invalidName, true) else if (!existing || renamed) Note(t.variableHelp)
+                if (renamed && result != null) {
+                    val count = book.commands.indices.count { book.commands[it] != result.commands[it] }
+                    Note(t.renameCount(count.toString()))
+                    if (book.commands.any { it.project.isEmpty() && item.token in it.body } &&
+                        book.variables.any { it.project.isNotEmpty() && (it.name == item.name || it.name == name) }) {
+                        Note(t.renameOverrides)
+                    }
+                } else if (renamed && !duplicate && variable.valid) Note(t.invalidCommand, true)
                 OutlinedTextField(description, { description = it.take(512) }, Modifier.fillMaxWidth(), singleLine = true,
                     label = { Text(t.description) })
                 OutlinedTextField(value, { value = it }, Modifier.fillMaxWidth(), singleLine = true, label = { Text(t.value) })
@@ -365,7 +373,7 @@ private fun VariableEditor(
                 Note(t.local)
             }
         },
-        confirmButton = { TextButton(enabled = !writing && !duplicate && variable.valid, onClick = { onSave(variable) }) {
+        confirmButton = { TextButton(enabled = !writing && result != null, onClick = { result?.let(onSave) }) {
             Text(L.common.save)
         } },
         dismissButton = { TextButton(onClick = onClose, enabled = !writing) { Text(L.common.cancel) } })
@@ -410,6 +418,7 @@ private fun ColumnScope.CommandReview(
                 label = { Text("\$$key · $label") }, placeholder = { Text(t.ask) })
             if (value.length > 4096 || value.any { it.isISOControl() }) Note(t.inputLimit, true)
             variable?.description?.takeIf { it.isNotBlank() }?.let { Note(it) }
+                ?: variableHint(key)?.let { Note(it) }
         }
         Text(L.common.preview, style = MaterialTheme.typography.labelLarge)
         Surface(shape = RoundedCornerShape(12.dp), color = MaterialTheme.colorScheme.surfaceVariant) {

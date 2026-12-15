@@ -15,11 +15,15 @@ internal data class QuickCategory(
 ) {
     companion object {
         // An empty name on a built-in category follows the current app language.
+        val additions = listOf(
+            QuickCategory("files", "", QuickIcon.Folder), QuickCategory("qnap", "", QuickIcon.Server),
+            QuickCategory("docker", "", QuickIcon.Cloud)
+        )
         val defaults = listOf(
             QuickCategory("git", "", QuickIcon.Git), QuickCategory("gitea", "", QuickIcon.Server),
             QuickCategory("ssh", "", QuickIcon.Key), QuickCategory("android", "", QuickIcon.Android),
             QuickCategory("linux", "", QuickIcon.Terminal), QuickCategory("personal", "", QuickIcon.Folder)
-        )
+        ) + additions
         fun forId(id: String) = when (id) {
             "status", "log", "diff", "staged", "branches", "switch", "add", "commit", "fetch",
             "pull", "push", "upstream", "merge", "remote-fetch" -> "git"
@@ -90,7 +94,8 @@ internal data class QuickLibrary(
             QuickCommand("gradle", "Gradle", "./gradlew tasks"),
             QuickCommand("pwd", "pwd", "pwd"),
             QuickCommand("ls", "ls", "ls -la")
-        ) + extraDefaults
+        ) + extraDefaults + additionalQuickExamples
+        val examplesById = defaults.associateBy { it.id }
 
         fun scope(target: String, path: String): String {
             if (path.isBlank()) return ""
@@ -147,6 +152,25 @@ internal data class QuickLibrary(
     fun put(item: QuickVariable): QuickLibrary {
         require(item.valid)
         return copy(variables = variables.filterNot { it.project == item.project && it.name == item.name } + item)
+    }
+
+    /** A project override must never rewrite a shared command for every other project. */
+    fun editVariable(original: QuickVariable, replacement: QuickVariable): QuickLibrary? {
+        if (!replacement.valid || original !in variables || original.project != replacement.project) return null
+        if (replacement.name == original.name) return put(replacement)
+        if (variables.any { it.project == original.project && it.name == replacement.name }) return null
+        val overrides = variables.filter { it.project.isNotEmpty() && it.name == original.name }
+            .mapTo(mutableSetOf()) { it.project }
+        val updated = commands.map { cmd ->
+            val usesOriginal = if (original.project.isEmpty()) cmd.project !in overrides
+                else cmd.project == original.project
+            if (!usesOriginal || original.token !in cmd.body) cmd else {
+                val body = cmd.body.replace(original.token, replacement.token)
+                if (QuickTemplate.parse(body) == null) return null
+                cmd.copy(body = body)
+            }
+        }
+        return copy(commands = updated, variables = variables.map { if (it == original) replacement else it })
     }
 
     /** Restore deleted examples only. An edited or pinned example stays as the user left it. */

@@ -56,12 +56,19 @@ internal object QuickArchive {
         val obj = json.parseToJsonElement(bytes.decodeToString(throwOnInvalidSequence = true)).jsonObject
         require(obj.keys.containsAll(listOf("version", "commands", "variables")))
         val book = json.decodeFromJsonElement<QuickLibrary>(obj)
-        // v1 files written before categories had 15 examples. Do not resurrect deleted examples.
-        val migrated = if ("categories" in obj) book else
-            book.copy(commands = book.commands + QuickLibrary.extraDefaults.filter { cmd ->
-                book.commands.none { it.id == cmd.id }
-            })
-        return migrated.also(::checkBook)
+        return upgrade(book, legacy = "categories" !in obj).also(::checkBook)
+    }
+
+    // The three fixed categories first shipped together. Their presence marks a migrated library.
+    // Add only new examples, preserving edited, pinned and deliberately deleted older entries.
+    private fun upgrade(book: QuickLibrary, legacy: Boolean = false): QuickLibrary {
+        val missing = QuickCategory.additions.filter { c -> book.categories.none { it.id == c.id } }
+        if (!legacy && missing.isEmpty()) return book
+        require(legacy || missing.size == QuickCategory.additions.size)
+        val candidates = if (legacy) QuickLibrary.extraDefaults + additionalQuickExamples else additionalQuickExamples
+        val present = book.commands.mapTo(mutableSetOf()) { it.id }
+        return book.copy(categories = book.categories + missing,
+            commands = book.commands + candidates.filter { it.id !in present })
     }
 
     fun export(book: QuickLibrary, format: QuickFormat, includeValues: Boolean): ByteArray {
@@ -97,8 +104,9 @@ internal object QuickArchive {
             require(menu.getValue("categories").jsonArray.all { "id" in it.jsonObject })
             json.decodeFromJsonElement<QuickLibrary>(menu)
         }
-        localBytes(book) // apply the exact same size and integrity checks before offering import
-        return book
+        val migrated = upgrade(book)
+        localBytes(migrated) // apply the exact same size and integrity checks before offering import
+        return migrated
     }
 
     private fun escape(s: String) = s.replace("&", "&amp;").replace("<", "&lt;")

@@ -16,6 +16,39 @@ class QuickArchiveTest {
     private val book = QuickLibrary(largeTargets = true).put(category).put(cmd)
         .put(QuickVariable("MAIL", "Kontakt", "private@example.org", project)).used(cmd)
 
+    @Test fun betaSixUpgradeAddsOnlyNewExamplesOnceAndHonorsLaterDeletions() {
+        val original = QuickLibrary.defaults.first { it.id == "status" }.copy(body = "git status --short", pinned = true)
+        val custom = cmd.copy(category = "personal")
+        val previous = QuickLibrary(commands = listOf(original, custom), recent = listOf(custom.id),
+            categories = QuickCategory.defaults - QuickCategory.additions)
+        val oldJson = QuickArchive.export(QuickLibrary(), QuickFormat.JSON, false).decodeToString()
+        val json = kotlinx.serialization.json.Json { encodeDefaults = true }
+        val menu = json.encodeToString(QuickLibrary.serializer(), previous)
+        val migrated = QuickArchive.localBook(menu.encodeToByteArray())
+        assertEquals(listOf(original, custom) + additionalQuickExamples, migrated.commands)
+        assertEquals(previous.recent, migrated.recent)
+        assertEquals(QuickCategory.defaults.toSet(), migrated.categories.toSet())
+        val removed = migrated.remove(additionalQuickExamples.first())
+        assertEquals(removed, QuickArchive.localBook(QuickArchive.localBytes(removed)))
+        assertFalse(removed.commands.any { it.id == "log" })
+        val oldExport = oldJson.substringBefore("\"menu\":") + "\"menu\":" + menu + "}"
+        assertEquals(migrated, QuickArchive.read(oldExport.byteInputStream()))
+    }
+
+    @Test fun catalogUsesUniqueIdsAndEveryTemplateRendersOneLine() {
+        val all = QuickLibrary.defaults
+        assertEquals(all.size, QuickLibrary.examplesById.size)
+        assertTrue(all.size >= 120)
+        assertTrue(all.any { it.category == "qnap" && it.body.contains("getsysinfo") })
+        for (c in all) {
+            val template = checkNotNull(QuickTemplate.parse(c.body)) { c.id }
+            val line = template.line(template.names.associateWith { "a b" })
+            assertNotNull(c.id, line)
+            assertFalse(c.id, line!!.contains("@[\$"))
+            assertFalse(c.id, '\n' in line)
+        }
+    }
+
     @Test fun oldDataKeepsEditsAndDeletions() = runBlocking {
         val old = """{"version":1,"commands":[{"id":"status","name":"Edited","body":"git status","project":"","pinned":true},{"id":"mine","name":"Custom","body":"pwd"}],"variables":[]}"""
         val file = File(folder.root, "quick-commands-v1.json")

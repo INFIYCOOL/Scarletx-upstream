@@ -20,6 +20,29 @@ class QuickCommandsTest {
         assertTrue(refs.choices("MESSAGE").isEmpty())
     }
 
+    @Test fun renameRewritesExactArgumentsAndPreservesShellVariablesAndOtherFolders() {
+        val global = QuickVariable("MAIL", value = "default")
+        val local = global.copy(project = "A", value = "local")
+        val shared = QuickCommand(name = "shared", body = "echo @[\$MAIL] @[\$MAIL] \$MAIL @[\$MAIL_BOX]")
+        val scoped = shared.copy(id = "a", project = "A")
+        val other = shared.copy(id = "b", project = "B")
+        val book = QuickLibrary(commands = listOf(shared, scoped, other), variables = listOf(global, local))
+        val expected = "echo @[\$ADDRESS] @[\$ADDRESS] \$MAIL @[\$MAIL_BOX]"
+        val renamed = book.editVariable(global, global.copy(name = "ADDRESS"))!!
+        assertEquals(listOf(expected, scoped.body, expected), renamed.commands.map { it.body })
+        assertEquals("local", renamed.variablesFor("A")["MAIL"]?.value)
+        assertFalse("MAIL" in renamed.variablesFor("B"))
+        val folder = book.editVariable(local, local.copy(name = "ADDRESS", description = "new"))!!
+        assertEquals(listOf(shared.body, expected, other.body), folder.commands.map { it.body })
+        assertEquals("new", folder.variablesFor("A")["ADDRESS"]?.description)
+        assertEquals("default", folder.variablesFor("B")["MAIL"]?.value)
+        val occupied = book.put(QuickVariable("ADDRESS"))
+        assertNull(occupied.editVariable(global, global.copy(name = "ADDRESS")))
+        assertNull(book.editVariable(global, global.copy(name = "no space")))
+        assertNull(book.editVariable(local, global))
+        assertEquals("updated", book.editVariable(global, global.copy(value = "updated"))!!.variablesFor("")["MAIL"]?.value)
+    }
+
     @Test fun argumentsStayLiteralInTerminalAndInRun() {
         val template = QuickTemplate.parse("printf '%s\\n' @[\$MAIL] @[\$MAIL]")!!
         val data = "O'Neil \" \$(echo BAD) \$HOME \${file} ; echo BAD # @[\$MAIL]"
