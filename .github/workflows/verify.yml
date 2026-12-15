@@ -1,10 +1,15 @@
 name: Verify
 
-# Compile check and unit tests for this branch, run on demand (Actions → Verify → Run
-# workflow, or `gh workflow run verify.yml --ref merge-test`). Not on every push:
-# a push only needs a build when there is something to verify.
+# Compile check and jev/voice unit tests for this branch, run when required:
+# change .github/verify.trigger (bump its number) and push, or dispatch it by hand
+# once it reaches the default branch (`gh workflow run verify.yml --ref merge-test`).
+# Not on every push: a push only needs a build when there is something to verify.
 on:
   workflow_dispatch:
+  push:
+    branches: [ merge-test ]
+    paths:
+      - '.github/verify.trigger'
 
 permissions:
   contents: read
@@ -37,7 +42,7 @@ jobs:
         uses: gradle/actions/setup-gradle@v5
 
       # testDebugUnitTest compiles main + test sources and runs the JVM unit tests.
-      # Scoped to the jev tests (like web-sync.yml scopes to its own): the rest of the suite
-      # has pre-existing failures on this branch that are unrelated to a given change.
-      - name: Compile and run jev unit tests
-        run: ./gradlew :app:testDebugUnitTest --tests "ai.antigem.data.jev.*" --stacktrace
+      # Scoped to the jev and Jarvis voice tests (like web-sync.yml scopes to its own): the
+      # rest of the suite has pre-existing failures on this branch that are unrelated.
+      - name: Compile and run jev and voice unit tests
+        run: ./gradlew :app:testDebugUnitTest --tests "ai.antigem.data.jev.*" --tests "ai.antigem.data.jarvis.*" --stacktrace

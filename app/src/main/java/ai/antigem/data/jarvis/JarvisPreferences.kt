@@ -76,6 +76,8 @@ object JarvisPreferences {
     // ---- voice output
     /** "android" (device TTS), "google_cloud" or "openai" (any OpenAI-compatible /audio/speech API). */
     val ttsEngine = pref("tts_engine", "android")
+    /** The user picked the engine themselves: a configured API voice then does not override that choice. */
+    val ttsEngineChosen = pref("tts_engine_chosen", false)
     val ttsVoice = pref("tts_voice", "")
     val ttsLanguage = pref("tts_language", "")
     val ttsRate = pref("tts_rate", 1.0f)

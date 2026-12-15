@@ -29,6 +29,7 @@ import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
+import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
 import java.util.Locale
@@ -168,13 +169,24 @@ object JarvisVoice {
     private suspend fun playOne(text: String) {
         requestFocus()
         for (chunk in chunks(text)) {
-            val engine = JarvisPreferences.ttsEngine.value
+            val engine = effectiveEngine()
             val ok = when (engine) {
                 "google_cloud", "openai" -> playOnline(engine, chunk)
                 else -> false
             }
             if (!ok) speakAndroid(chunk)
         }
+    }
+
+    /**
+     * The engine to speak with: the user's choice, except that a configured API voice (key + base URL) is used
+     * instead of the phone's own voice until the user picks one themselves. The device voice stays the fallback.
+     */
+    fun effectiveEngine(): String {
+        val chosen = JarvisPreferences.ttsEngine.value
+        if (chosen != "android" || JarvisPreferences.ttsEngineChosen.value) return chosen
+        val apiReady = JarvisPreferences.ttsApiKey.value.isNotBlank() && JarvisPreferences.ttsBaseUrl.value.isNotBlank()
+        return if (apiReady) "openai" else chosen
     }
 
     /**
@@ -367,12 +379,17 @@ object JarvisVoice {
         }
     }
 
-    private fun openAiSpeech(text: String, key: String): ByteArray? {
-        val base = JarvisPreferences.ttsBaseUrl.value.trim().trimEnd('/').ifBlank { "https://api.openai.com/v1" }
+    private fun openAiSpeech(
+        text: String,
+        key: String,
+        base: String = JarvisPreferences.ttsBaseUrl.value.trim().trimEnd('/').ifBlank { "https://api.openai.com/v1" },
+        model: String = JarvisPreferences.ttsModel.value.ifBlank { "tts-1" },
+        voice: String = JarvisPreferences.ttsVoice.value.ifBlank { "alloy" }
+    ): ByteArray? {
         val body = JSONObject().apply {
-            put("model", JarvisPreferences.ttsModel.value.ifBlank { "tts-1" })
+            put("model", model)
             put("input", text)
-            put("voice", JarvisPreferences.ttsVoice.value.ifBlank { "alloy" })
+            put("voice", voice)
             put("speed", JarvisPreferences.ttsRate.value.toDouble().coerceIn(0.25, 4.0))
             put("response_format", "mp3")
         }.toString()
@@ -391,45 +408,155 @@ object JarvisVoice {
         val file = File(app.cacheDir, "jarvis_tts_${System.nanoTime()}.mp3")
         withContext(Dispatchers.IO) { file.writeBytes(bytes) }
         try {
-            suspendCancellableCoroutine<Unit> { cont ->
-                val mp = MediaPlayer()
-                player = mp
-                mp.setAudioAttributes(
-                    AudioAttributes.Builder()
-                        .setUsage(AudioAttributes.USAGE_ASSISTANT)
-                        .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
-                        .build()
-                )
-                mp.setOnCompletionListener { runCatching { mp.release() }; if (player === mp) player = null; if (cont.isActive) cont.resume(Unit) }
-                // a player that stops without "completed" (audio route changed, decoder hiccup) must not leave Jarvis
-                // "speaking" forever: once it played and then stays silent for 3 s it counts as finished
-                scope.launch {
-                    var played = false
-                    var silentFor = 0
-                    var waited = 0
-                    while (cont.isActive) {
-                        delay(1000)
-                        val playing = runCatching { player === mp && mp.isPlaying }.getOrDefault(false)
-                        if (playing) { played = true; silentFor = 0 } else if (played) silentFor++ else waited++
-                        if ((played && silentFor >= 3) || (!played && (player !== mp || waited >= 20))) {
-                            runCatching { mp.release() }; if (player === mp) player = null
-                            if (cont.isActive) cont.resume(Unit)
-                        }
-                    }
-                }
-                mp.setOnErrorListener { _, _, _ -> runCatching { mp.release() }; if (player === mp) player = null; if (cont.isActive) cont.resume(Unit); true }
-                cont.invokeOnCancellation { runCatching { mp.stop() }; runCatching { mp.release() }; if (player === mp) player = null }
-                try {
-                    mp.setDataSource(file.absolutePath)
-                    mp.setOnPreparedListener { it.start() }
-                    mp.prepareAsync()
-                } catch (e: Exception) {
-                    runCatching { mp.release() }
-                    if (cont.isActive) cont.resume(Unit)
-                }
-            }
+            playFile(file)
         } finally {
             file.delete()
+        }
+    }
+
+    private suspend fun playFile(file: File) {
+        suspendCancellableCoroutine<Unit> { cont ->
+            val mp = MediaPlayer()
+            player = mp
+            mp.setAudioAttributes(
+                AudioAttributes.Builder()
+                    .setUsage(AudioAttributes.USAGE_ASSISTANT)
+                    .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
+                    .build()
+            )
+            mp.setOnCompletionListener { runCatching { mp.release() }; if (player === mp) player = null; if (cont.isActive) cont.resume(Unit) }
+            // a player that stops without "completed" (audio route changed, decoder hiccup) must not leave Jarvis
+            // "speaking" forever: once it played and then stays silent for 3 s it counts as finished
+            scope.launch {
+                var played = false
+                var silentFor = 0
+                var waited = 0
+                while (cont.isActive) {
+                    delay(1000)
+                    val playing = runCatching { player === mp && mp.isPlaying }.getOrDefault(false)
+                    if (playing) { played = true; silentFor = 0 } else if (played) silentFor++ else waited++
+                    if ((played && silentFor >= 3) || (!played && (player !== mp || waited >= 20))) {
+                        runCatching { mp.release() }; if (player === mp) player = null
+                        if (cont.isActive) cont.resume(Unit)
+                    }
+                }
+            }
+            mp.setOnErrorListener { _, _, _ -> runCatching { mp.release() }; if (player === mp) player = null; if (cont.isActive) cont.resume(Unit); true }
+            cont.invokeOnCancellation { runCatching { mp.stop() }; runCatching { mp.release() }; if (player === mp) player = null }
+            try {
+                mp.setDataSource(file.absolutePath)
+                mp.setOnPreparedListener { it.start() }
+                mp.prepareAsync()
+            } catch (e: Exception) {
+                runCatching { mp.release() }
+                if (cont.isActive) cont.resume(Unit)
+            }
+        }
+    }
+
+    // ---- voice picker: the speech models an API offers, with friendly labels, and a sample per choice
+
+    /** One speech model of an OpenAI-compatible API, with a readable label. */
+    data class VoiceModel(val id: String, val label: String, val free: Boolean)
+
+    /** A model row while reading {base}/models: whether it speaks and whether it is free. */
+    private data class ModelRow(val id: String, val speaks: Boolean, val free: Boolean)
+
+    /** Voices OpenAI-compatible speech APIs commonly accept; a model may know others (the field is free text too). */
+    private val COMMON_VOICES = listOf(
+        "alloy", "ash", "ballad", "coral", "echo", "fable", "nova", "onyx", "sage", "shimmer", "verse"
+    )
+
+    /** The voices offered for [model] in the picker (the common ones; the user can type another). */
+    fun voicesFor(model: String): List<String> = COMMON_VOICES
+
+    /**
+     * The speech models listed at {base}/models, with friendly labels. Speech models (audio output, or a tts/speech/
+     * voice name) come first; when the API marks none, every model is returned so the user can still choose.
+     */
+    suspend fun fetchSpeechModels(baseUrl: String, key: String): Result<List<VoiceModel>> = withContext(Dispatchers.IO) {
+        runCatching {
+            val base = baseUrl.trim().trimEnd('/').ifBlank { "https://api.openai.com/v1" }
+            val req = Request.Builder().url("$base/models")
+                .apply { if (key.isNotBlank()) header("Authorization", "Bearer $key") }
+                .get().build()
+            val text = http.newCall(req).execute().use { r ->
+                if (!r.isSuccessful) error("HTTP ${r.code}")
+                r.body?.string().orEmpty()
+            }
+            val data = JSONObject(text).optJSONArray("data") ?: JSONArray()
+            val rows = (0 until data.length()).mapNotNull { i ->
+                val o = data.optJSONObject(i) ?: return@mapNotNull null
+                val id = o.optString("id").takeIf { it.isNotBlank() } ?: return@mapNotNull null
+                val speaks = o.optJSONObject("architecture")?.optJSONArray("output_modalities")?.let { arr ->
+                    (0 until arr.length()).any { arr.optString(it).equals("audio", true) }
+                } ?: false
+                val pricing = o.optJSONObject("pricing")
+                val free = id.contains("free", true) ||
+                    (pricing != null && pricing.keys().asSequence().all { pricing.opt(it).toString().toDoubleOrNull() == 0.0 })
+                ModelRow(id, speaks, free)
+            }
+            fun speechLike(id: String) = listOf("tts", "speech", "audio", "voice").any { id.contains(it, true) }
+            val chosen = rows.filter { it.speaks }.ifEmpty { rows.filter { speechLike(it.id) } }.ifEmpty { rows }
+            chosen.map { VoiceModel(it.id, voiceModelLabel(it.id, it.free), it.free) }
+                .sortedWith(compareByDescending<VoiceModel> { it.free }.thenBy { it.label })
+        }
+    }
+
+    /** "fishttsfreepro1" → "Fish Pro 1 (free)": a readable label, never the raw technical id. */
+    fun voiceModelLabel(id: String, free: Boolean = id.contains("free", true)): String {
+        var s = id.substringAfterLast('/')
+        var isFree = free
+        if (s.contains("free", true)) { isFree = true; s = s.replace("free", "", ignoreCase = true) }
+        s = s.replace("tts", "", ignoreCase = true)
+        s = s.replace(Regex("([a-z0-9])([A-Z])"), "$1 $2")   // camelCase
+        s = peelSuffixWords(s)                              // fishpro → fish pro (before the digits split off)
+        s = s.replace(Regex("([a-zA-Z])(\\d)"), "$1 $2")     // pro1 → pro 1 (not 4o → 4 o)
+        val label = s.split(Regex("[^A-Za-z0-9]+")).filter { it.isNotBlank() }
+            .joinToString(" ") { prettyWord(it) }.trim()
+        return (label.ifBlank { id }) + if (isFree) " (free)" else ""
+    }
+
+    /** Words often glued to a name in lowercase ids ("fishpro" → "fish pro"), peeled from the end. */
+    private val SUFFIX_WORDS = listOf(
+        "multilingual", "realtime", "speech", "voice", "audio", "turbo", "flash", "mini", "nano", "lite", "plus", "max", "pro", "hd"
+    )
+
+    private fun peelSuffixWords(input: String): String {
+        var out = input
+        var changed = true
+        while (changed) {
+            changed = false
+            for (w in SUFFIX_WORDS) {
+                val m = Regex("^(.*?[a-z])(" + Regex.escape(w) + ")(\\d*)$", RegexOption.IGNORE_CASE).find(out) ?: continue
+                if (m.groupValues[1].length >= 2 && !m.groupValues[1].lowercase().endsWith(w)) {
+                    out = m.groupValues[1] + " " + m.groupValues[2] + m.groupValues[3]
+                    changed = true
+                }
+            }
+        }
+        return out
+    }
+
+    private val PRETTY_WORDS = mapOf("gpt" to "GPT", "hd" to "HD", "ai" to "AI", "api" to "API", "tts" to "TTS", "4o" to "4o", "v2" to "V2", "v3" to "V3")
+
+    private fun prettyWord(w: String): String = PRETTY_WORDS[w.lowercase()] ?: w.replaceFirstChar { it.uppercase() }
+
+    /** Speaks [text] with a chosen model/voice (the picker's ▶) without changing the saved settings; samples are cached. */
+    suspend fun preview(text: String, baseUrl: String, key: String, model: String, voice: String): Result<Unit> = runCatching {
+        if (key.isBlank()) { _lastError.value = L.jarvis.voice.noApiKeySetForThe; error("no API key") }
+        val base = baseUrl.trim().trimEnd('/').ifBlank { "https://api.openai.com/v1" }
+        val cached = File(app.cacheDir, "jarvis_tts_preview_${Integer.toHexString("$base|$model|$voice|$text".hashCode())}.mp3")
+        if (!cached.exists() || cached.length() < 512) {
+            val bytes = withContext(Dispatchers.IO) { openAiSpeech(text, key, base, model, voice) } ?: error("empty answer")
+            withContext(Dispatchers.IO) { cached.writeBytes(bytes) }
+        }
+        _lastError.value = null
+        playFile(cached)
+    }.onFailure { e ->
+        if (e !is kotlinx.coroutines.CancellationException) {
+            Log.w(TAG, "preview failed: ${e.message}")
+            _lastError.value = "Preview failed (${e.message})"
         }
     }
 

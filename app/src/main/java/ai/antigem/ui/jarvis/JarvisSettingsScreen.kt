@@ -620,10 +620,15 @@ fun JarvisSettingsSectionPage(page: JarvisSettingsPage, cardBg: Color, cardBorde
                         JSwitch(L.jarvis.settings.quietMode, L.jarvis.settings.jarvisShowsItsAnswersOnThe, quiet) { P.quietMode.set(it) }
                     }
                     val engine by P.ttsEngine.state.collectAsState()
-                    JChips(listOf("android" to L.jarvis.settings.thisDevice, "google_cloud" to L.jarvis.settings.googleCloud, "openai" to "OpenAI-compatible"), engine) { P.ttsEngine.set(it) }
+                    val engineChosen by P.ttsEngineChosen.state.collectAsState()
+                    val apiKey by P.ttsApiKey.state.collectAsState()
+                    val baseUrl by P.ttsBaseUrl.state.collectAsState()
+                    // a configured API voice is used until the user picks an engine themselves (see JarvisVoice.effectiveEngine)
+                    val shownEngine = if (engine == "android" && !engineChosen && apiKey.isNotBlank() && baseUrl.isNotBlank()) "openai" else engine
+                    JChips(listOf("android" to L.jarvis.settings.thisDevice, "google_cloud" to L.jarvis.settings.googleCloud, "openai" to "OpenAI-compatible"), shownEngine) { P.ttsEngine.set(it); P.ttsEngineChosen.set(true) }
                     val voice by P.ttsVoice.state.collectAsState()
                     val language by P.ttsLanguage.state.collectAsState()
-                    if (engine == "android") {
+                    if (shownEngine == "android") {
                         var voiceInfos by remember { mutableStateOf<List<JarvisVoice.DeviceVoiceInfo>>(emptyList()) }
                         LaunchedEffect(Unit) { voiceInfos = runCatching { JarvisVoice.deviceVoiceInfos() }.getOrDefault(emptyList()) }
 
@@ -722,9 +727,8 @@ fun JarvisSettingsSectionPage(page: JarvisSettingsPage, cardBg: Color, cardBorde
                             JField(L.jarvis.settings.languageOptionalEGEnUs, language) { P.ttsLanguage.set(it) }
                         }
                     } else {
-                        val key by P.ttsApiKey.state.collectAsState()
                         SearchableSetting(SettingsSection.JARVIS_VOICE, L.common.apiKey, keywords = "tts google cloud openai token") {
-                            JField(L.common.apiKey, key, secret = true) { P.ttsApiKey.set(it) }
+                            JField(L.common.apiKey, apiKey, secret = true) { P.ttsApiKey.set(it) }
                         }
                         if (engine == "google_cloud") {
                             SearchableSetting(SettingsSection.JARVIS_VOICE, L.jarvis.settings.voiceNameEGEnUs, keywords = "tts google cloud neural") {
@@ -734,14 +738,84 @@ fun JarvisSettingsSectionPage(page: JarvisSettingsPage, cardBg: Color, cardBorde
                                 JField(L.jarvis.settings.languageCodeEGEnUs, language) { P.ttsLanguage.set(it) }
                             }
                         } else {
-                            val base by P.ttsBaseUrl.state.collectAsState()
                             val model by P.ttsModel.state.collectAsState()
-                            JField("Base URL (default https://api.openai.com/v1)", base) { P.ttsBaseUrl.set(it) }
-                            SearchableSetting(SettingsSection.JARVIS_VOICE, L.jarvis.settings.modelDefaultTts1, keywords = "tts openai") {
-                                JField(L.jarvis.settings.modelDefaultTts1, model) { P.ttsModel.set(it) }
+                            JField("Base URL (default https://api.openai.com/v1)", baseUrl) { P.ttsBaseUrl.set(it) }
+
+                            var models by remember { mutableStateOf<List<JarvisVoice.VoiceModel>>(emptyList()) }
+                            var fetching by remember { mutableStateOf(false) }
+                            var fetchError by remember { mutableStateOf<String?>(null) }
+                            fun fetchVoices() {
+                                if (fetching) return
+                                fetching = true
+                                fetchError = null
+                                scope.launch {
+                                    JarvisVoice.fetchSpeechModels(baseUrl, apiKey)
+                                        .onSuccess { models = it }
+                                        .onFailure { fetchError = it.message }
+                                    fetching = false
+                                }
                             }
-                            SearchableSetting(SettingsSection.JARVIS_VOICE, L.jarvis.settings.voiceDefaultAlloy, keywords = "tts openai") {
-                                JField(L.jarvis.settings.voiceDefaultAlloy, voice) { P.ttsVoice.set(it) }
+                            // fetch first, choose after: once the key and URL are there and nothing is loaded yet
+                            LaunchedEffect(baseUrl, apiKey) {
+                                if (models.isEmpty() && apiKey.isNotBlank()) fetchVoices()
+                            }
+                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                OutlinedButton(onClick = { fetchVoices() }, enabled = !fetching) {
+                                    if (fetching) CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp)
+                                    else {
+                                        Icon(Icons.Outlined.Refresh, contentDescription = null, modifier = Modifier.size(16.dp))
+                                        Spacer(Modifier.width(6.dp))
+                                        Text(L.common.voice)
+                                    }
+                                }
+                                if (models.isNotEmpty()) {
+                                    Text("${models.size} ${L.common.models}", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f))
+                                }
+                            }
+                            fetchError?.let { Text(it, fontSize = 12.sp, color = MaterialTheme.colorScheme.error) }
+
+                            if (models.isNotEmpty()) {
+                                // 1. model
+                                var modelMenu by remember { mutableStateOf(false) }
+                                val currentModel = models.firstOrNull { it.id == model } ?: models.first()
+                                Box {
+                                    OutlinedButton(onClick = { modelMenu = true }) { Text("Model: ${currentModel.label}") }
+                                    DropdownMenu(expanded = modelMenu, onDismissRequest = { modelMenu = false }) {
+                                        models.forEach { m ->
+                                            DropdownMenuItem(
+                                                text = { Text(m.label, fontSize = 13.sp) },
+                                                onClick = { P.ttsModel.set(m.id); modelMenu = false }
+                                            )
+                                        }
+                                    }
+                                }
+                                // 2. voice, each with a sample
+                                val voices = remember(currentModel.id) { JarvisVoice.voicesFor(currentModel.id) }
+                                var voiceMenu by remember { mutableStateOf(false) }
+                                Box {
+                                    OutlinedButton(onClick = { voiceMenu = true }) { Text("Voice: ${voice.ifBlank { voices.first() }}") }
+                                    DropdownMenu(expanded = voiceMenu, onDismissRequest = { voiceMenu = false }) {
+                                        voices.forEach { v ->
+                                            DropdownMenuItem(
+                                                text = {
+                                                    Row(verticalAlignment = Alignment.CenterVertically) {
+                                                        Text(v, fontSize = 13.sp, modifier = Modifier.weight(1f))
+                                                        IconButton(onClick = {
+                                                            scope.launch { JarvisVoice.preview(L.jarvis.settings.helloImJarvisThisIsHow, baseUrl, apiKey, currentModel.id, v) }
+                                                        }) {
+                                                            Icon(Icons.Outlined.PlayArrow, contentDescription = L.common.preview, modifier = Modifier.size(18.dp))
+                                                        }
+                                                    }
+                                                },
+                                                onClick = { P.ttsVoice.set(v); voiceMenu = false }
+                                            )
+                                        }
+                                    }
+                                }
+                                // 3. anything the list does not have
+                                SearchableSetting(SettingsSection.JARVIS_VOICE, L.jarvis.settings.voiceDefaultAlloy, keywords = "tts openai voice") {
+                                    JField("Other voice (optional)", voice) { P.ttsVoice.set(it) }
+                                }
                             }
                         }
                         JHint(L.jarvis.settings.ifTheOnlineVoiceFailsJarvis)
