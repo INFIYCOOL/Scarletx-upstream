@@ -1,11 +1,10 @@
 name: Verify
 
-# Compile check and unit tests for this branch (the Debug APK workflow builds and
-# publishes the APK; this one is the fast feedback that the code compiles and tests pass).
+# Compile check and unit tests for this branch, run on demand (Actions → Verify → Run
+# workflow, or `gh workflow run verify.yml --ref merge-test`). Not on every push:
+# a push only needs a build when there is something to verify.
 on:
   workflow_dispatch:
-  push:
-    branches: [ merge-test ]
 
 permissions:
   contents: read
