@@ -12,6 +12,8 @@ Edit `scripts/changelog_dev.json` and run `python3 scripts/changelog_dev.py` to 
 - Search variables by name or description in the command editor. Hold a row or tap its info icon to read the description and current value. Built-in prompts include examples in English and German.
 - Added 121 templates for Git, Gitea, SSH, files, Linux, Android, Docker and QNAP. Existing shortcuts and previously removed examples keep their state when the menu is upgraded.
 - Add configurable ten-character Android package names and isolated signing settings for ARM fork builds. Keep the companion, Termux commands, German pack and setup assets aligned with the selected variant.
+- Add a manual Gitea Actions workflow for ARM64 Debug, Release or both with the Ubuntu bridge, pinned translations, setup scripts and X11. The default check verifies the runner and scripts without signing or publishing.
+- Check each APK, X11 companion and command package together. Upload only matching files and SHA-256 checksums to a draft before publishing a versioned Gitea prerelease for the selected commit.
 
 ## 2.0.9-beta.6
 

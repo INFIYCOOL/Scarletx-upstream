@@ -1,0 +1,56 @@
+--- a/lorie-app/build.gradle
++++ b/lorie-app/build.gradle
+@@ -7,3 +7,3 @@
+ // The app and its X server must agree on the package, shared UID, process and RUN_COMMAND owner.
+-def developmentOwner = 'ai.antidev'
++def developmentOwner = System.getenv('ANTIGEM_TEST_OWNER')
+ ext.antigemDebugX11 = "${developmentOwner}.x11".toString()
+@@ -42,5 +42,6 @@
+     defaultConfig {
+-        applicationId "ai.antigem.x11"
++        ndk { abiFilters 'arm64-v8a' }
++        applicationId project.ext.antigemDebugX11
+         // AntiGem's package: its RUN_COMMAND permission guards X11's receivers (debug AntiGem is ai.antidev)
+-        manifestPlaceholders.put('antigemApp', 'ai.antigem')
++        manifestPlaceholders.put('antigemApp', developmentOwner)
+         minSdkVersion 24
+@@ -63,12 +64,7 @@
+-    // Use AGP's local debug keystore, just like AntiGem Dev. Never share an Android UID
+-    // with an APK signed using a publicly distributed test key.
+-    // AntiGem: same certificate as AntiGem's release APK, so the sharedUid variant can join
+-    // AntiGem's com.termux shared UID. release.jks is not committed; CI restores it from the
+-    // RELEASE_KEYSTORE_BASE64 secret.
+     signingConfigs {
+         antigem {
+-            storeFile file('release.jks')
+-            storePassword '123456'
+-            keyAlias 'antigem'
+-            keyPassword '123456'
++            storeFile file(System.getenv('ANTIGEM_STORE_FILE'))
++            storePassword System.getenv('ANTIGEM_STORE_PASSWORD')
++            keyAlias System.getenv('ANTIGEM_KEY_ALIAS')
++            keyPassword System.getenv('ANTIGEM_KEY_PASSWORD')
+         }
+@@ -83,3 +79,3 @@
+         }
+-        signingConfig signingConfigs.debug
++        signingConfig signingConfigs.antigem
+         manifestPlaceholders.put('antigemApp', developmentOwner)
+@@ -102,3 +98,3 @@
+     onVariants(selector().all()) { variant ->
+-        def owner = variant.buildType == 'debug' ? developmentOwner : 'ai.antigem'
++        def owner = developmentOwner
+         if (variant.buildType == 'debug') variant.applicationId.set(project.ext.antigemDebugX11)
+--- a/lorie/build.gradle
++++ b/lorie/build.gradle
+@@ -30,2 +30,3 @@
+     defaultConfig {
++        ndk { abiFilters 'arm64-v8a' }
+         minSdkVersion 24
+--- a/shell-loader/build.gradle
++++ b/shell-loader/build.gradle
+@@ -33,3 +33,3 @@
+ ext.embeddedApplicationId = targetApplicationId - ~/\.x11$/
+-def signingConfig = devCompanion ? host.android.signingConfigs.debug : host.android.signingConfigs.antigem
++def signingConfig = host.android.signingConfigs.antigem
+ def loaderSignature = providers.provider {
