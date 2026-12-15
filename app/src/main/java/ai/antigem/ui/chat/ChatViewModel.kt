@@ -1168,7 +1168,7 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
                 attachmentCount = item.attachments.size,
                 canSendNow = true,
                 canDelete = true,
-                isPending = view.queue.sending == item.id
+                isPending = view?.queue?.sending == item.id
             )
         }
         return queuedMessages.value + app

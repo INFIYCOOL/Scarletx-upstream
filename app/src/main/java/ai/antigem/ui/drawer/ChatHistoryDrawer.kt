@@ -307,9 +307,9 @@ fun ChatHistoryDrawer(
     }
 
     // not grouped by workspace: date sections (Pinned, Today, Yesterday, …) mixing normal chats & Group/Team chats
-    val chatSections = remember(topLevelChats, pinnedIds, isOpen) { dateSections(topLevelChats, pinnedIds) }
+    val chatSections = remember(topLevelChats, pinnedIds, isOpen) { dateSections(topLevelChats, pinnedIds.toSet()) }
     val mergedDateSections = remember(topLevelChats, visibleTeamChats, pinnedIds, isOpen) {
-        mergedDateSections(topLevelChats, visibleTeamChats, pinnedIds)
+        mergedDateSections(topLevelChats, visibleTeamChats, pinnedIds.toSet())
     }
 
     // grouped by workspace: pinned chats get their own "Pinned" group above the workspaces

@@ -2112,7 +2112,7 @@ class AgyChatBackend(
         // when the agent is done (it was always WHEN_IDLE before, so a message sent while the chat was "idle" with
         // background work vanished until then)
         val queued = isCurrentChatActivelyRunning.value || isCurrentChatBackgroundActive.value
-        if (queued && delivery != null) return delivery.rejected()
+        if (queued && delivery != null) { delivery.rejected(); return@launch }
         val clientMessageId = UUID.randomUUID().toString()
         val clientTag = ai.antigem.data.remote.services.AgyChatService.clientMsgTag(clientMessageId)
         val updatedList: kotlinx.coroutines.Deferred<List<ChatMessage>>
