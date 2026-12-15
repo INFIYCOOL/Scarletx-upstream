@@ -1533,10 +1533,13 @@ object LocalTerminalManager {
     ) {
         val authPrefs = AuthPreferences(context)
         managerScope.launch {
-            val defaultUseSsh = false
-            // a PC in use (Connect to PC) without shell access: this phone's own terminal
-            val useSsh = AuthPreferences.remoteShell ||
-                (AuthPreferences.pcOverride == null && (authPrefs.useSshTerminal.firstOrNull() ?: defaultUseSsh))
+            val defaultUseSsh = AuthPreferences.remoteShell ||
+                (AuthPreferences.pcOverride == null && (authPrefs.useSshTerminal.firstOrNull() ?: false))
+            val useSsh = when (forceShell?.lowercase()) {
+                "local" -> false
+                "vm", "ssh" -> true
+                else -> defaultUseSsh
+            }
             val host = authPrefs.termuxSshHost.firstOrNull() ?: "127.0.0.1"
             val port = authPrefs.termuxSshPort.firstOrNull() ?: 8022
             val user = authPrefs.termuxSshUser.firstOrNull() ?: "root"

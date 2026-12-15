@@ -704,7 +704,11 @@ class AndroidLocalBridgeServer private constructor() {
                     put("type", "object")
                     put("properties", JSONObject().apply {
                         put("working_dir", JSONObject().apply { put("type", "string") })
-                        put("force_shell", JSONObject().apply { put("type", "string") })
+                        put("force_shell", JSONObject().apply {
+                            put("type", "string")
+                            put("enum", org.json.JSONArray(listOf("local", "vm", "ssh")))
+                            put("description", "Optional target shell. Omit to use the active mode; \"local\" opens a phone PTY session; \"vm\" or \"ssh\" opens a remote tmux session.")
+                        })
                     })
                 })
             })
