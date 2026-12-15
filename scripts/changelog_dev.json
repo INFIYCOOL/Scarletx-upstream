@@ -7,7 +7,8 @@
     "Add configurable ten-character Android package names and isolated signing settings for ARM fork builds. Keep the companion, Termux commands, German pack and setup assets aligned with the selected variant.",
     "Add a manual Gitea Actions workflow for ARM64 Debug, Release or both with the Ubuntu bridge, pinned translations, setup scripts and X11. The default check verifies the runner and scripts without signing or publishing.",
     "Check each APK, X11 companion and command package together. Upload only matching files and SHA-256 checksums to a draft before publishing a versioned Gitea prerelease for the selected commit.",
-    "Add a full runner verification mode that builds both variants with separate temporary keys, validates the paired APKs and discards the results without creating a release."
+    "Add a full runner verification mode that builds both variants with separate temporary keys, validates the paired APKs and discards the results without creating a release.",
+    "Document how to select a command variable, review changes before renaming, check the working directory and choose a Git or SSH destination. Include Gitea setup, package IDs, signing, verification and recovery instructions."
   ],
   "2.0.9-beta.6": [
     "Tap the lightning button next to the terminal tabs to search commands by category. Hold it for favorites. Larger touch targets are available in the menu settings.",

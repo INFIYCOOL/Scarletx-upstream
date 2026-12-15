@@ -1,6 +1,6 @@
 # Schnellbefehle und SSH in AntiGem Dev
 
-Stand 14.12.2026 · [IDE](antigem-ide.md) · [Build-Umgebung](antigem-build-tools.md)
+Stand 15.12.2026 · [IDE](antigem-ide.md) · [Build-Umgebung](antigem-build-tools.md) · [Gitea Actions](antigem-gitea.md)
 
 ## 1. Schnellbefehle verwenden
 
@@ -19,7 +19,7 @@ Im Terminal den **Blitz links neben dem Sitzungsnamen** antippen. Die Leiste lä
 
 Für kleine Bedienelemente **Blitz → Zahnrad → Größere Tippflächen** aktivieren. Der Blitz hat dann 60 statt 48 dp Tippfläche. Zum Tab-Wechsel bleiben 8 dp Abstand. Die Kategoriezeilen wachsen von mindestens 56 auf 68 dp. Die Mindestbreite des Android-Displays kann unverändert bleiben.
 
-- Die Sammlung startet mit **20 Beispielen**. Die älteren 15 behalten Bearbeitungen, angeheftete Einträge und Löschungen. Hinzu kommen `git fetch` mit Remote-Auswahl, `git merge`, `git ls-remote`, `ssh-add -l` und `ssh`. **Zahnrad → Fehlende Beispiele wiederherstellen** ergänzt nur fehlende Beispiele.
+- Eine frische Sammlung enthält **141 Vorlagen**. Beim Wechsel von Beta 6 kommen einmalig 121 hinzu. Bearbeitete Einträge, Favoriten und früher gelöschte Beispiele behalten ihren Zustand. **Zahnrad → Fehlende Beispiele wiederherstellen** ergänzt fehlende Vorlagen.
 - Mit **+** einen Befehl in der geöffneten Kategorie anlegen. **Neue Kategorie** ist auf der Startseite erreichbar. Die Suche dort berücksichtigt auch Kurzbeschreibungen und Kategorienamen. **Zuletzt verwendet** merkt sich die letzten 15 unterschiedlichen Vorlagen beim Kopieren, Einfügen oder Ausführen. Eingegebene Einzelwerte werden dabei nicht in den Verlauf geschrieben.
 - **Global** gilt für alle Projekte. **Dieser Ordner** gilt für die Kombination aus Ziel und Projektpfad. Eine Ordner-Variable hat Vorrang vor der gleichnamigen globalen Variable. Im Terminal bestimmt das aktive IDE-Projekt die Sammlung. Ein `cd` im Terminal ändert den Arbeitsordner der Shell unabhängig davon.
 - Das Terminal fügt mit **Einfügen** nur eine Zeile ein. Erst die Eingabetaste sendet sie an die Shell. Vor dem Einfügen prüfen, ob eine leere Eingabezeile bereitsteht. In Run und der IDE startet **Ausführen** nach Prüfung des Ziels den Befehl. Dort funktionieren auch mehrzeilige Vorlagen.
@@ -31,7 +31,34 @@ Für kleine Bedienelemente **Blitz → Zahnrad → Größere Tippflächen** akti
 3. Für **git fetch …** oder **Gitea → git ls-remote** mit `@[$REMOTE]` einen eingerichteten Remote-Namen wählen. Bei **git merge** zeigt `@[$REMOTE_BRANCH]` lokal bekannte Namen wie `origin/feature/name`. Die Namen stammen aus der IDE-Bridge. Die Liste löst weder Fetch noch Push aus. Der zuletzt bekannte Stand kann älter als der auf dem Server sein.
 4. Bei Ubuntu-Chroot den angezeigten **Git-Ordner für Vorschläge** mit `pwd` vergleichen. Der Shell-Ordner ist je nach Sitzung nicht zuverlässig erkennbar. Bei Bedarf ein IDE-Projekt wählen oder den absoluten Pfad eintragen und **Git-Namen laden** antippen. Das ändert nur die Vorschläge. Der Befehl läuft weiterhin im aktuellen Ordner der Shell. Auch ohne passende Bridge kann man Werte von Hand eingeben.
 
-Die Vorlage `git push` verwendet die Git-Konfiguration der Shell. `git push -u` verweist ausdrücklich auf `origin`. Vor dem Push lässt sich in der [Git-Übersicht](antigem-ide.md#git-übersicht) das Ziel prüfen.
+Die Vorlage `git push` verwendet die Git-Konfiguration der Shell. `git push -u` verweist ausdrücklich auf `origin`. **git push · HEAD** lässt das Ziel auswählen. Vor dem Push lässt sich in der [Git-Übersicht](antigem-ide.md#git-übersicht) das Ziel prüfen.
+
+### Git-Remote und SSH-Host unterscheiden
+
+`origin` und `gitea` sind Namen für Remotes im aktuellen Repository. Üblicherweise stehen sie in `.git/config`. `git rev-parse --git-path config` zeigt den Pfad auch bei mehreren Arbeitskopien. Ein Name bezeichnet je nach Projekt eine andere URL. `gitea-lan` ist dagegen ein Host-Eintrag in `~/.ssh/config`. Den können alle Git-Projekte desselben Ubuntu-Benutzers verwenden.
+
+```bash
+cd ~/projects/Android/antigem
+git rev-parse --show-toplevel
+git remote -v
+git remote get-url --push --all gitea
+git branch --show-current
+git push --dry-run gitea HEAD
+```
+
+Die letzte Zeile nimmt Kontakt zum Server auf und zeigt den geplanten Push. Zum Vergleichen nach einem `git fetch --all` dient **origin ↔ gitea**. Erst nach der Zielprüfung **git push gitea HEAD** wählen. Das schreibt den aktuellen Branch unter seinem eigenen Namen auf Gitea.
+
+In AntiGem ist `gitea` schon eingerichtet. In einem weiteren vorhandenen Projekt mit eigenem Gitea-Repo einmal **git remote add gitea** auswählen und dessen URL eintragen, etwa `git@gitea-lan:kriz/mein-projekt.git`. Für einen frischen Klon direkt von Gitea eignet sich `git clone -o gitea -- git@gitea-lan:kriz/mein-projekt.git`. Ein globaler Eintrag mit einer festen Projekt-URL könnte Änderungen im falschen Repository landen lassen.
+
+### Weitere Vorlagen
+
+| Bereich | Beispiele und Ziel |
+| --- | --- |
+| SSH | `cat ~/.ssh/config` liest die Einstellungen. `nano ~/.ssh/config` öffnet sie zum Bearbeiten. `ssh -G` zeigt die wirksame Konfiguration für einen Host. |
+| Dateien & Editoren | `cat`, `less`, `nano`, `grep`, `find`, `tail -f`, Prüfsummen und Ordnergrößen. Für einen eingegebenen Dateipfad einen relativen oder absoluten Pfad verwenden. Ein als Wert eingegebenes `~` bleibt wörtlich erhalten. |
+| Linux und Android | Speicher, Mounts, PATH, SDK, Gradle und ADB im gewählten Terminal prüfen. `systemctl` und `journalctl` setzen ein passendes System voraus. |
+| QNAP | Die 15 Abfragen für Modell, Firmware, Temperatur, RAID, Freigaben, Pakete und Netzwerk in der SSH-Sitzung des NAS starten. Die Auswahl orientiert sich an `Qnap_Control-Center`. Die Verfügbarkeit hängt vom Modell, QTS und den Leserechten ab. |
+| Docker | Container, Compose-Projekte, belegten Platz, Ports und Logs auf dem Docker-Host prüfen. |
 
 ### Das Menü sichern oder übertragen
 
@@ -43,8 +70,11 @@ Die Vorlage `git push` verwendet die Git-Konfiguration der Shell. `git push -u` 
 ### Eine Variable ausprobieren
 
 1. **Schnellbefehle → Variablen → Neue Variable** öffnen. Als Namen `MAIL` und als Beschreibung etwa „Testadresse“ wählen. Den Wert `test@example.invalid` eintragen oder für eine Rückfrage bei jeder Verwendung leer lassen.
-2. Unter **Eigene Befehle → +** den Cursor nach dem Leerzeichen hinter `printf '%s\n'` setzen. Über die Variablenauswahl `MAIL` einfügen. Die fertige Zeile lautet `printf '%s\n' @[$MAIL]`.
+2. Unter **Eigene Befehle → +** den Cursor nach dem Leerzeichen hinter `printf '%s\n'` setzen. In der Variablenauswahl nach `MAIL` oder „Testadresse“ suchen. Gespeicherte Variablen und Eingaben, die erst beim Verwenden abgefragt werden, stehen in getrennten Gruppen. Gedrückt halten oder auf das Info-Symbol tippen zeigt Beschreibung und Wert. Kurz antippen fügt den Platzhalter ein. Die fertige Zeile lautet `printf '%s\n' @[$MAIL]`.
 3. Speichern und den Befehl zur Prüfung öffnen. Bei Bedarf den Wert für diesen Lauf eingeben. Im Terminal **Einfügen** wählen, die Zeile prüfen und erst dann Enter drücken. Als Ausgabe erscheint die Testadresse.
+4. Unter **Variablen** den Namen in `CONTACT` ändern. Vor dem Speichern zeigt die App die Anzahl betroffener Vorlagen an. Danach steht im Beispiel `@[$CONTACT]`. `$MAIL` und `@[$MAIL_BOX]` bleiben erhalten. Ein bereits vergebener Name im gleichen Bereich blockiert das Speichern.
+
+Beim Umbenennen einer Ordnervariable ändern sich nur Vorlagen dieses Ordners. Eine globale Umbenennung aktualisiert globale Vorlagen sowie Ordnervorlagen ohne lokalen Ersatz für den alten Namen. Prüfe bei gleichnamigen Ordnervariablen anschließend, welchen Wert eine globale Vorlage im jeweiligen Ordner erhält. Über die Detailansicht können Mitlesende am Bildschirm gespeicherte Werte sehen.
 
 Die App übergibt den Wert als ein einzelnes Argument. Den Platzhalter nach einem Leerzeichen außerhalb von Anführungszeichen einsetzen. Verschachtelte Shell-Befehle und Here-Dokumente sind bei diesen Vorlagen gesperrt. Gewöhnliche Shell-Variablen wie `$MAIL` und `$HOME` behalten ihre Bedeutung. Die Schnellbefehle verändern keine Login-Datei.
 

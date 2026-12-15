@@ -1,10 +1,11 @@
 # AntiGem und Termux IDE Wine – Stand für die weitere Entwicklung
 
-Stand 14.12.2026. **AntiGem hat bereits eine IDE.** Die Erweiterungen verwenden den vorhandenen Editor, den Projektbaum, Git, die Bridge und Run. Die Tabellen nennen die untersuchten Ausgangsversionen. Der Entwicklungsstand ist in Git auf `standalone-dev`, `toolchain-dev`, `languages-dev` und `antigem-x11-dev` dokumentiert. Die laufende Beta im Ubuntu-Chroot bleibt unverändert.
+Stand 15.12.2026. **AntiGem hat bereits eine IDE.** Die Erweiterungen verwenden den vorhandenen Editor, den Projektbaum, Git, die Bridge und Run. Die Tabellen nennen die untersuchten Ausgangsversionen. Der Entwicklungsstand ist in Git auf `standalone-dev`, `toolchain-dev`, `languages-dev` und `antigem-x11-dev` dokumentiert. Die laufende Beta im Ubuntu-Chroot bleibt unverändert.
 
 - [Arbeitsstand sichern](antigem-sichern.md) und die Entwicklung nach einer Unterbrechung fortsetzen.
 - [Dev-Änderungsprotokoll](../CHANGELOG_DEV.md) ab Beta 4. Für jede Änderung einen kurzen englischen Eintrag unter der passenden Version in [changelog_dev.json](../scripts/changelog_dev.json) ergänzen. Mit `python3 scripts/changelog_dev.py` aus der vollständigen Historie erzeugen und beide Dateien zusammen einchecken. `CHANGELOG.md` und `scripts/changelog_history.py` bleiben beim Originalprojekt. Die getesteten APKs stehen im Teststand.
 - [Debug-APK und Teststand](antigem-teststand.md) mit Anleitung für den Laptop, bekannten Testfehlern und Checkliste für das Telefon.
+- [Gitea Actions](antigem-gitea.md) für ARM64, Debug und Release, Paketnamen und Signaturschlüssel.
 - [IDE ausprobieren](antigem-ide.md) mit einem Projektprofil, einer künstlichen Warnung und einer Suche nach Funktionen.
 - [Umgebungen und Android-Versionen](antigem-build-tools.md) mit PATH, Projektanforderungen, Mehrfachauswahl und Lizenzprüfung.
 - [Ubuntu ARM64 und aapt2](antigem-ubuntu-arm64-build-tools.md) mit den Gründen für das separate Werkzeug und einem reproduzierbaren Test.
@@ -14,9 +15,9 @@ Stand 14.12.2026. **AntiGem hat bereits eine IDE.** Die Erweiterungen verwenden 
 
 | Arbeitskopie | Untersuchte Basis | Rolle |
 | --- | --- | --- |
-| `antigem` | `standalone-dev`, Beta 5 aus `standalone` bei `babd1bba` über Merge `48955951` | Zielprojekt |
+| `antigem` | `standalone-dev`, Beta 7 aus `standalone` bei `a8045999` über Merge `dadcc8e1` | Zielprojekt |
 | `../antigem_plugins` | `toolchain-dev` bei `0eb0d6e` | Setup-Skripte, Befehle und Anleitungen für die Android-Entwicklung |
-| `../antigem_languages` | `languages-dev` bei `717462f` | Eigenes Englisch und deutsche Teilübersetzung |
+| `../antigem_languages` | `languages-dev` bei `568486d` | Eigenes Englisch und deutsche Teilübersetzung |
 | `../termux-x11` | `antigem-x11-dev` bei `991b430` | Separate X11-App für `ai.antidev`, nativer X-Server und optionaler Terminalbefehl |
 | `../termux-ide-wine` | `master-x11-submodule-tmp` bei `bb525314` | IDE, Wine, Desktop und Files als Referenz. Die lokalen Notizen stehen in `docs/antigem-portierung.md` dieses Nachbarprojekts. |
 

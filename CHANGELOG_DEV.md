@@ -15,6 +15,7 @@ Edit `scripts/changelog_dev.json` and run `python3 scripts/changelog_dev.py` to 
 - Add a manual Gitea Actions workflow for ARM64 Debug, Release or both with the Ubuntu bridge, pinned translations, setup scripts and X11. The default check verifies the runner and scripts without signing or publishing.
 - Check each APK, X11 companion and command package together. Upload only matching files and SHA-256 checksums to a draft before publishing a versioned Gitea prerelease for the selected commit.
 - Add a full runner verification mode that builds both variants with separate temporary keys, validates the paired APKs and discards the results without creating a release.
+- Document how to select a command variable, review changes before renaming, check the working directory and choose a Git or SSH destination. Include Gitea setup, package IDs, signing, verification and recovery instructions.
 
 ## 2.0.9-beta.6
 
