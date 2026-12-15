@@ -56,7 +56,12 @@ object ChatTurns {
         val h = TeamTurns.healthy(m)
         if (!h.ok) return Triple(null, null, "can't work: ${h.reason}")
         val place = if (chat.kind == ChatKind.SIDE) Place.SIDE else Place.CHAT
-        var row = c.db.sessions(m.id).firstOrNull { it.chatId == chat.id && !it.archived }
+        val activeSessions = c.db.sessions(m.id).filter { it.chatId == chat.id && !it.archived }
+        activeSessions.filter { it.agent != m.agentKind }.forEach { stale ->
+            c.live.remove(stale.id)?.let { runCatching { it.release() } }
+            c.db.putSession(stale.copy(archived = true))
+        }
+        var row = activeSessions.firstOrNull { it.agent == m.agentKind }
         // fresh chats for chat seats: a new session that starts from our own transcript (no summary turn needed)
         if (row != null) {
             val card = FreshChats.cardFor(c.files.readCompany(), m, h.model)
@@ -77,11 +82,21 @@ object ChatTurns {
             c.db.putSession(row)
             c.refreshHidden()
             s
-        } else c.live[sessionId] ?: c.engine.attach(m.agentKind, row.nativeChatId, setup)
+        } else {
+            val reused = c.live[sessionId]?.takeIf { it.agent == m.agentKind }
+            val s = reused ?: c.engine.attach(m.agentKind, row.nativeChatId, setup)
+            c.engine.sync(s, setup, row.setupHash)
+            s
+        }
         c.live[sessionId] = session
-        val r0 = row!!
+        val r0 = row
         val lines = c.db.lines(chat.id, r0.lastLineSeq, WINDOW + 1)
-        val earlier = if (lines.size > WINDOW) "…(earlier lines left out)\n" else ""
+        val earlier = when {
+            lines.size <= WINDOW -> ""
+            !c.engine.sharedTools(m.agentKind) || c.globalAllowed(m.agentKind) ->
+                "…(earlier lines left out. Use team_history with chat=${chat.id} to look them up.)\n"
+            else -> "…(earlier lines left out)\n"
+        }
         val shown = lines.takeLast(WINDOW)
         val notes = buildString {
             if ((c.engine.personaInMessage(m.agentKind) && r0.setupHash != setup.key) || r0.setupHash.isBlank()) {
@@ -121,8 +136,10 @@ object ChatTurns {
         c.db.addLife(m.id, "chat \"${chat.title.take(40)}\"",
             if (out.status == "done") (if (ChatRouter.isPass(text)) "you stayed silent (PASS)" else "you said: \"${text.take(220)}\"")
             else "your turn ${out.status}: ${out.error.orEmpty().take(100)}", sessionId = r0.id)
-        c.db.putSession(r0.copy(setupHash = setup.key, lastTurnAt = out.endedAt, lastLineSeq = lastSeen, lastLifeSeq = c.db.lastLifeSeq(m.id),
+        val finalNativeId = session.currentNativeId
+        c.db.putSession(r0.copy(nativeChatId = finalNativeId, setupHash = setup.key, lastTurnAt = out.endedAt, lastLineSeq = lastSeen, lastLifeSeq = c.db.lastLifeSeq(m.id),
             contextTokens = if (msgs.isNotEmpty()) FreshChats.estimateTokens(msgs, setup.persona.length) else r0.contextTokens))
+        if (finalNativeId != r0.nativeChatId) c.refreshHidden()
         return if (out.status == "done" && text.isNotBlank()) Triple(text, digestOf(msgs), null)
         else Triple(null, null, out.error ?: "no answer (${out.status})")
     }

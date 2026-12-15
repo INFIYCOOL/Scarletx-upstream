@@ -2,6 +2,7 @@ package ai.antigem.data.agent.local
 
 import android.app.Application
 import android.util.Log
+import ai.antigem.data.agent.queue.QueueDelivery
 import ai.antigem.data.agent.AgentChatBackend
 import ai.antigem.data.agent.ChatSessionStore
 import ai.antigem.data.localllm.LocalLlmBridgeClient
@@ -111,7 +112,9 @@ class LocalChatBackend(
     @Volatile private var streamingId: String? = null
 
     /** "Working" (Stop button, spinner) only for the chat on screen, like the other agents. */
+    internal val engineBusy = MutableStateFlow(false)
     private fun syncStreaming() {
+        engineBusy.value = streamingId != null
         _isStreaming.value = streamingId != null && streamingId == openId
     }
 
@@ -316,11 +319,12 @@ class LocalChatBackend(
 
     // ------------------------------------------------------------------ sending
 
-    override fun sendMessage(content: String) {
+    override fun sendMessage(content: String, delivery: QueueDelivery?) {
         val text = content.trim()
-        val attachments = store.attachments.value
+        val attachments = delivery?.message?.attachments ?: store.attachments.value
         if (text.isEmpty() && attachments.isEmpty()) return
         if (streamingId != null) {
+            delivery?.rejected()
             _conversationError.value = if (streamingId == openId) L.agent.localChatBackend.waitForTheAnswerToFinish
                 else L.agent.localChatBackend.anotherOnDeviceChatIsStill
             return
@@ -330,7 +334,7 @@ class LocalChatBackend(
             val route = trajectoryEngine.autoRouteJev(text)
             if (route != null && route.autoActed) {
                 val conv = store.currentConversation.value?.takeIf { it.agent == AgentKind.LOCAL } ?: return@launch
-                store.attachments.value = emptyList()
+                if (delivery == null) store.attachments.value = emptyList()
                 val base = chat ?: LocalChat(
                     id = if (conv.id.startsWith(NEW_PREFIX)) CHAT_PREFIX + conv.id.removePrefix(NEW_PREFIX) else conv.id,
                     title = text.lineSequence().firstOrNull()?.take(48)?.takeIf { it.isNotBlank() } ?: L.agent.localChatBackend.image,
@@ -346,6 +350,7 @@ class LocalChatBackend(
                 store.currentConversation.value = withJev.toConversation()
                 backendScope.launch(Dispatchers.IO) { chats.save(withJev); reloadList() }
                 emit()
+                delivery?.accepted()
                 return@launch
             }
             // what the model can take: text, and images when it sees them; audio and other files never (the attachments
@@ -374,6 +379,24 @@ class LocalChatBackend(
                 updatedAt = now(), modelId = _selectedModelId.value
             )
             runTurn(withUser, images)
+        }
+            if (problem != null) {
+                delivery?.rejected()
+                _conversationError.value = problem
+                return@launch
+            }
+            val conv = store.currentConversation.value?.takeIf { it.agent == AgentKind.LOCAL } ?: return@launch
+            if (delivery == null) store.attachments.value = emptyList()
+            val base = chat ?: LocalChat(
+                id = if (conv.id.startsWith(NEW_PREFIX)) CHAT_PREFIX + conv.id.removePrefix(NEW_PREFIX) else conv.id,
+                title = text.lineSequence().firstOrNull()?.take(48)?.takeIf { it.isNotBlank() } ?: L.agent.localChatBackend.image,
+                modelId = _selectedModelId.value
+            )
+            val withUser = base.copy(
+                messages = base.messages + LocalMessage(id = UUID.randomUUID().toString(), role = "user", content = text),
+                updatedAt = now(), modelId = _selectedModelId.value
+            )
+            runTurn(withUser, images, delivery)
         }
     }
 
@@ -477,7 +500,7 @@ class LocalChatBackend(
         }
     }
 
-    private fun runTurn(start0: LocalChat, images: List<ai.antigem.domain.model.ChatAttachment> = emptyList()) {
+    private fun runTurn(start0: LocalChat, images: List<ai.antigem.domain.model.ChatAttachment> = emptyList(), delivery: QueueDelivery? = null) {
         var start = start0
         chat = start
         openId = start.id
@@ -490,18 +513,23 @@ class LocalChatBackend(
         emit()
         turnJob = backendScope.launch(Dispatchers.IO) {
             turnLock.withLock {
-                if (images.isNotEmpty()) {
-                    // the images go with the user message: copies the chat keeps (shown again, sent again after a rebuild)
-                    val paths = images.mapNotNull { a -> imageBytes(a)?.let { chats.saveImage(it) } }
-                    val last = start.messages.last()
-                    start = start.copy(messages = start.messages.dropLast(1) + last.copy(images = paths))
-                    chat = start
-                    emit()
-                }
-                chats.save(start)
-                reloadList()
                 try {
+                    if (images.isNotEmpty()) {
+                        // the images go with the user message: copies the chat keeps (shown again, sent again after a rebuild)
+                        val paths = images.mapNotNull { a -> imageBytes(a)?.let { chats.saveImage(it) } }
+                        val last = start.messages.last()
+                        start = start.copy(messages = start.messages.dropLast(1) + last.copy(images = paths))
+                        chat = start
+                        emit()
+                    }
+                    chats.save(start)
+                    delivery?.accepted()
+                    reloadList()
                     answer(start)
+                } catch (e: java.io.IOException) {
+                    delivery?.rejected()
+                    if (openId == start.id) _conversationError.value = e.message ?: L.agent.localChatBackend.theModelFailed
+                    store.onTurnEnded(kind, start.id, true, false)
                 } finally {
                     live = null
                     streamingId = null
@@ -608,6 +636,7 @@ class LocalChatBackend(
             val done = withAnswer.copy(lastTokens = total)
             live = null
             save(done)
+            store.onTurnEnded(kind, c.id, false, false)
             _contextUsed.value = total
             return Outcome.Done
         } catch (e: java.util.concurrent.CancellationException) {
@@ -722,6 +751,7 @@ class LocalChatBackend(
         val msg = LocalMessage(id = live?.id ?: UUID.randomUUID().toString(), role = "assistant", content = partial.trim(), error = true, modelId = _selectedModelId.value)
         live = null
         save(c.copy(messages = c.messages + msg, updatedAt = now()))
+        store.onTurnEnded(kind, c.id, true, false)
         if (openId == c.id) _conversationError.value = message
     }
 

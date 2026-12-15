@@ -346,7 +346,7 @@
             android:permission="${applicationId}.permission.RUN_COMMAND">
             <intent-filter>
                 <action android:name="ai.antigem.app.request_storage_permissions" />
-                <action android:name="ai.antigem.app.reload_style" />
+                <action android:name="${applicationId}.app.reload_style" />
             </intent-filter>
         </receiver>
 
@@ -490,16 +490,6 @@
             <property
                 android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
                 android:value="Network Interceptor: captures the traffic of apps the user picked, for debugging" />
-        </service>
-
-        <!-- Keeps the draggable, resizable floating app window alive while other apps are in front. -->
-        <service
-            android:name=".ui.bubble.FloatingChatOverlayService"
-            android:exported="false"
-            android:foregroundServiceType="specialUse">
-            <property
-                android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
-                android:value="Persistent user-requested floating multitasking window" />
         </service>
 
         <!-- Jarvis Quick Settings tile: tap to talk from anywhere -->
@@ -812,6 +802,13 @@
         <receiver
             android:name="ai.antigem.data.miniapps.MiniAppAlarmReceiver"
             android:exported="false" />
+        <receiver
+            android:name="ai.antigem.data.service.BackgroundRecoveryReceiver"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+            </intent-filter>
+        </receiver>
         <!-- Android drops alarms on reboot (and shifts them on clock / time-zone changes): set them again -->
         <receiver
             android:name="ai.antigem.data.miniapps.MiniAppBootReceiver"

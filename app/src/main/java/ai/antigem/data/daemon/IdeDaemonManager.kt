@@ -10,6 +10,7 @@ import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -99,7 +100,9 @@ object IdeDaemonManager {
 
     private var prefs: android.content.SharedPreferences? = null
 
+    @Synchronized
     fun init(context: Context) {
+        if (prefs != null) return
         prefs = context.applicationContext.getSharedPreferences("termux_ide_prefs", Context.MODE_PRIVATE)
         val savedName = prefs?.getString("active_proj_name", null)
         val savedPath = prefs?.getString("active_proj_path", null)
@@ -340,7 +343,7 @@ object IdeDaemonManager {
     private fun log(message: String) {
         val timestamped = "[${timeFormat.format(Date())}] $message"
         Log.d(TAG, message)
-        _logs.value = _logs.value + timestamped
+        _logs.update { it.takeLast(499) + timestamped }
     }
 
     fun clearLogs() {

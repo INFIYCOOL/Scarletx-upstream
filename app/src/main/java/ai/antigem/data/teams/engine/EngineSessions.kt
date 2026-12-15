@@ -15,6 +15,13 @@ import ai.antigem.ui.chat.ChatViewModel
  * way Jarvis' task chats are (JarvisTasks), but owned by Teams. Each agent's backend instance is used only for this chat.
  */
 abstract class EngineSession(val agent: AgentKind, val nativeId: String) {
+    /** Current native chat id (Codex provider switches rekey the thread to a new id). */
+    open val currentNativeId: String get() = nativeId
+
+    /** Last setup values applied to this live session, so model/effort/persona changes apply immediately. */
+    @Volatile var appliedModel: String = ""
+    @Volatile var appliedEffort: String = ""
+    @Volatile var appliedPersonaKey: String = ""
 
     /** What the turn watcher needs, read cheaply every few hundred ms. */
     data class Snapshot(
@@ -32,6 +39,9 @@ abstract class EngineSession(val agent: AgentKind, val nativeId: String) {
     abstract suspend fun messages(): List<ChatMessage>
 
     abstract suspend fun send(text: String)
+
+    /** Called when a new DM is about to be opened on the screen's separate backend. */
+    open suspend fun sendForDisplay(text: String) = send(text)
 
     abstract suspend fun stop()
 
@@ -70,6 +80,8 @@ class ClaudeSession(val b: ClaudeChatBackend, id: String) : EngineSession(AgentK
 }
 
 class CodexSession(val b: CodexChatBackend, id: String) : EngineSession(AgentKind.CODEX, id) {
+    override val currentNativeId: String
+        get() = b.currentConversation.value?.id?.takeIf { it.isNotBlank() && !it.startsWith("codex-new-") } ?: nativeId
     override fun snapshot(): Snapshot {
         val msgs = b.messages.value
         val running = b.isCurrentChatActivelyRunning.value
@@ -89,6 +101,7 @@ class OpenCodeSession(val b: OpenCodeChatBackend, id: String) : EngineSession(Ag
     }
     override suspend fun messages() = b.messages.value
     override suspend fun send(text: String) = b.sendMessage(text)
+    override suspend fun sendForDisplay(text: String) = b.sendForDisplay(text)
     override suspend fun stop() = b.stopStreaming()
     override fun release() = b.stop()
 }
@@ -111,8 +124,9 @@ class DshSession(val b: DshChatBackend, id: String) : EngineSession(AgentKind.DS
 }
 
 /** Antigravity: chats live in the hub; the app's AGY backend lists them, the hub holds their steps. */
-class AgySession(private val vm: ChatViewModel, private val hub: AgyHubClient, id: String, private val modelEnum: String) :
+class AgySession(private val vm: ChatViewModel, private val hub: AgyHubClient, id: String, @Volatile private var modelEnum: String) :
     EngineSession(AgentKind.AGY, id) {
+    fun updateModelEnum(enum: String) { modelEnum = enum }
     override fun snapshot(): Snapshot {
         val hubOnline = vm.systemConnectionState.value.isHubOnline
         val c = vm.agyBackend.conversations.value.find { it.id == nativeId }

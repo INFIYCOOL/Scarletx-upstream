@@ -53,15 +53,18 @@ class HomeLaunchActivity : SafeActivity() {
                 startActivity(Intent(this, TerminalActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
             HomeLinks.Target.MiniApps ->
                 startActivity(Intent(this, MiniAppsActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
-            HomeLinks.Target.FloatingChat -> if (trusted && appRunning()) openFloating() else openApp(intent)
+            HomeLinks.Target.FloatingChat -> if (trusted) openFloating(intent) else openApp(intent)
             is HomeLinks.Target.Reply -> {
-                // the floating window shows the chat on screen: open this one first (the app opens it instead when it
-                // is not running yet: the floating chat needs its server)
+                // the floating window shows the chat on screen: open this one first, then hand the
+                // deep link to the floating activity (it starts the agents/daemon it needs itself,
+                // so this also works when the full app is not running yet)
                 val vm = ChatViewModelHolder.peek()
-                if (trusted && vm != null && appRunning()) {
-                    vm.openChatFromOutside(target.id, target.agent)
-                    HomeSnapshot.markSeen(target.id)
-                    openFloating()
+                if (trusted) {
+                    if (vm != null) {
+                        vm.openChatFromOutside(target.id, target.agent)
+                        HomeSnapshot.markSeen(target.id)
+                    }
+                    openFloating(intent)
                 } else {
                     openApp(intent)
                 }
@@ -73,15 +76,14 @@ class HomeLaunchActivity : SafeActivity() {
         }
     }
 
-    private fun appRunning(): Boolean = MainActivity.currentInstance != null
-
-    private fun openFloating() {
-        startActivity(
-            Intent(this, FloatingChatActivity::class.java).addFlags(
-                Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP or
-                    Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_EXCLUDE_FROM_RECENTS
-            )
+    private fun openFloating(from: Intent? = null) {
+        val i = Intent(this, FloatingChatActivity::class.java).addFlags(
+            Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP or
+                Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_EXCLUDE_FROM_RECENTS
         )
+        // the floating activity opens the linked chat itself (HomeLinks.Target.Chat)
+        from?.data?.let { i.data = it }
+        startActivity(i)
     }
 
     /** The app, showing the link (MainActivity checks the signature again for scripts and web pages). */

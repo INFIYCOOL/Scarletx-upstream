@@ -40,6 +40,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.FormatQuote
 import androidx.compose.material.icons.automirrored.outlined.InsertDriveFile
 import androidx.compose.material.icons.filled.ArrowUpward
+import androidx.compose.material.icons.automirrored.filled.PlaylistAdd
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
@@ -197,6 +198,7 @@ fun ChatInputBar(
     onOpenThinkingSelector: () -> Unit,
     isStreaming: Boolean,
     isBackgroundActive: Boolean = false,
+    /** Handles the send request and clears [textFieldState] when the draft is consumed. */
     onSendMessage: (String) -> Unit,
     onStopStreaming: () -> Unit,
     attachments: List<ChatAttachment> = emptyList(),
@@ -217,6 +219,8 @@ fun ChatInputBar(
     cascadeId: String = "",
     isOnline: Boolean = true,
     isAuth: Boolean = true,
+    /** A fresh chat has an available API provider, but its current model requires sign-in. */
+    needsApiModel: Boolean = false,
     /** Shown when sending is blocked because [isOnline] is false. */
     offlineMessage: String = L.components.chatInputBar.serverIsOfflineStartTheServer,
     /** The agent cannot read audio (Claude): the mic records and transcribes to text instead of attaching a file. */
@@ -230,6 +234,7 @@ fun ChatInputBar(
     voiceNotesEnabled: Boolean = true,
     focusRequester: FocusRequester = remember { FocusRequester() },
     /** Messages sent while the agent was working, waiting to be delivered (card above the box). */
+    messageQueue: ai.antigem.data.agent.queue.MessageQueueManager? = null,
     queuedMessages: List<ai.antigem.domain.model.QueuedMessage> = emptyList(),
     onSendQueuedNow: (String) -> Unit = {},
     onDeleteQueued: (String) -> Unit = {},
@@ -569,6 +574,12 @@ fun ChatInputBar(
     }
     startAutoTranscribeAction = { startAutoTranscribe() }
 
+    fun checkSendAccess(): Boolean {
+        if (isAuth) return true
+        Toast.makeText(context, L.components.chatInputBar.pleaseSignInFirstToSend, Toast.LENGTH_SHORT).show()
+        return false
+    }
+
     fun stopAudioRecording(andSend: Boolean) {
         val currentMode = recordMode
         val dur = recordingDurationSeconds
@@ -581,13 +592,8 @@ fun ChatInputBar(
                     val sep = if (cur.isNotBlank() && !cur.endsWith(" ")) " " else ""
                     val combined = cur + sep + finalText
                     textFieldState.setTextAndPlaceCursorAtEnd(combined)
-                    if (andSend) {
-                        if (!isAuth) {
-                            Toast.makeText(context, L.components.chatInputBar.pleaseSignInFirstToSend, Toast.LENGTH_SHORT).show()
-                        } else {
-                            onSendMessage(combined.trim())
-                            textFieldState.clearText()
-                        }
+                    if (andSend && checkSendAccess()) {
+                        onSendMessage(combined.trim())
                     }
                 } else {
                     Toast.makeText(context, L.components.chatInputBar.noSpeechRecognized, Toast.LENGTH_SHORT).show()
@@ -628,18 +634,10 @@ fun ChatInputBar(
                 mimeType = "audio/mp4"
             )
 
-            if (andSend) {
-                if (!isAuth) {
-                    Toast.makeText(context, L.components.chatInputBar.pleaseSignInFirstToSend, Toast.LENGTH_SHORT).show()
-                    onAddAttachment(att)
-                } else {
-                    onAddAttachment(att)
-                    val trimmed = textFieldState.text.toString().trim()
-                    onSendMessage(trimmed)
-                    textFieldState.clearText()
-                }
-            } else {
-                onAddAttachment(att)
+            onAddAttachment(att)
+            if (andSend && checkSendAccess()) {
+                val trimmed = textFieldState.text.toString().trim()
+                onSendMessage(trimmed)
             }
         }
     }
@@ -647,6 +645,9 @@ fun ChatInputBar(
     // derived, so the bar redraws only when the box turns empty / non-empty, not on every key press
     val hasText by remember(textFieldState) { derivedStateOf { textFieldState.text.isNotBlank() } }
     val canSend = hasText || attachments.isNotEmpty()
+    val appQueue = messageQueue?.view?.collectAsState()?.value
+    val queueEnabled = messageQueue?.settings?.collectAsState()?.value?.enabled == true
+    val addingToQueue = queueEnabled && (isStreaming || isBackgroundActive || appQueue != null)
     // attachments still being prepared or copied must be ready first (they go with the message)
     val attachmentsBusy = isUploadingAttachment || attachmentProgress.isNotEmpty()
     val familyColor = if (selectedModel.family == ModelFamily.CLAUDE) ClaudeTerracotta else GeminiBlue
@@ -677,6 +678,9 @@ fun ChatInputBar(
                 .then(if (expanded) Modifier.fillMaxHeight() else Modifier)
                 .padding(horizontal = 14.dp, vertical = 6.dp)
         ) {
+            if (messageQueue != null && appQueue != null) {
+                AppQueueCard(messageQueue, appQueue, queueEnabled)
+            }
             QueuedMessagesCard(
                 messages = queuedMessages,
                 onSendNow = onSendQueuedNow,
@@ -1436,9 +1440,8 @@ fun ChatInputBar(
                             Spacer(modifier = Modifier.width(6.dp))
                         }
 
-                        // Action Button (Send / Stop / Voice Recorder). While the agent works, a typed message is
-                        // sent (it is queued, or injected by Claude); Stop shows when the box is empty.
-                        if (isStreaming && !canSend) {
+                        // Keep Stop accessible while composing a follow-up.
+                        if (isStreaming && (!canSend || addingToQueue)) {
                             Surface(
                                 onClick = onStopStreaming,
                                 shape = CircleShape,
@@ -1454,12 +1457,14 @@ fun ChatInputBar(
                                     )
                                 }
                             }
-                        } else if (canSend) {
+                        }
+                        if (canSend) {
                             // can't send yet (signed out, offline, attachments loading): the same faint circle as the inactive
                             // Send, so the arrow (textSecondary) stays visible; it used to be textSecondary on textSecondary
-                            val sendBlocked = !isAuth || !isOnline || attachmentsBusy
+                            val sendBlocked = needsApiModel || !isAuth || !isOnline || attachmentsBusy
                             val sendBtnColor = if (sendBlocked) MaterialTheme.colorScheme.onSurface.copy(alpha = 0.08f) else if (isBackgroundActive) ai.antigem.theme.AppColors.warning else ClaudeTerracotta
                             val sendStateDesc = when {
+                                needsApiModel -> L.chat.screen.chooseApiModel
                                 !isAuth -> L.common.needsSignIn
                                 attachmentsBusy -> L.components.chatInputBar.preparingAttachment
                                 !isOnline -> offlineMessage
@@ -1467,24 +1472,18 @@ fun ChatInputBar(
                             }
                             Surface(
                                 onClick = {
+                                    if (!checkSendAccess()) return@Surface
+                                    if (attachmentsBusy) {
+                                        Toast.makeText(context, L.components.chatInputBar.waitUntilTheAttachmentsAreReady, Toast.LENGTH_SHORT).show()
+                                        return@Surface
+                                    }
+                                    if (!isOnline) {
+                                        Toast.makeText(context, offlineMessage, Toast.LENGTH_SHORT).show()
+                                        return@Surface
+                                    }
                                     val trimmed = textFieldState.text.toString().trim()
-                                        if (!isAuth) {
-                                            Toast.makeText(context, L.components.chatInputBar.pleaseSignInFirstToSend, Toast.LENGTH_SHORT).show()
-                                            return@Surface
-                                        }
-                                        if (attachmentsBusy) {
-                                            Toast.makeText(context, L.components.chatInputBar.waitUntilTheAttachmentsAreReady, Toast.LENGTH_SHORT).show()
-                                            return@Surface
-                                        }
-                                        if (!isOnline) {
-                                            Toast.makeText(context, offlineMessage, Toast.LENGTH_SHORT).show()
-                                            return@Surface
-                                        }
-                                        if (isLiveDictating) {
-                                            stopLiveDictation()
-                                        }
-                                        onSendMessage(trimmed)
-                                        textFieldState.clearText()
+                                    if (isLiveDictating) stopLiveDictation()
+                                    onSendMessage(trimmed)
                                 },
                                 shape = CircleShape,
                                 color = sendBtnColor,
@@ -1494,13 +1493,15 @@ fun ChatInputBar(
                             ) {
                                 Box(contentAlignment = Alignment.Center) {
                                     Icon(
-                                        imageVector = Icons.Default.ArrowUpward,
-                                        contentDescription = L.common.send,
+                                        imageVector = if (addingToQueue) Icons.AutoMirrored.Filled.PlaylistAdd else Icons.Default.ArrowUpward,
+                                        contentDescription = if (addingToQueue) L.queue.add else L.common.send,
                                         tint = if (sendBlocked) ai.antigem.theme.AppColors.textSecondary else if (isBackgroundActive) ai.antigem.theme.AppColors.onBackground else Color.White,
                                         modifier = Modifier.size(19.dp)
                                     )
                                 }
                             }
+                        } else if (isStreaming) {
+                            // Stop is already visible.
                         } else if (!voiceEnabled || !voiceNotesEnabled) {
                             // no voice notes for this agent: an inactive Send until something is typed
                             Surface(

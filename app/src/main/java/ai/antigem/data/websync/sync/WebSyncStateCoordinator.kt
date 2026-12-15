@@ -106,9 +106,11 @@ class WebSyncStateCoordinator(
                 }
             }
             launch {
-                viewModel.queuedMessages.collectLatest { queued ->
-                    broadcastEvent("queued", JSONObject().put("queuedMessages", JSONArray(json.encodeToString(queued))))
-                }
+                // backend-native queues plus the app message queue (Web Sync queued list)
+                combine(viewModel.queuedMessages, viewModel.messageQueue.view) { _, _ -> viewModel.websyncQueuedMessages() }
+                    .collectLatest { queued ->
+                        broadcastEvent("queued", JSONObject().put("queuedMessages", JSONArray(json.encodeToString(queued))))
+                    }
             }
             launch {
                 NotesRepository.notes.collectLatest { notes ->
@@ -206,7 +208,7 @@ class WebSyncStateCoordinator(
                     })
                 }
             })
-            put("queuedMessages", JSONArray(json.encodeToString(vm.queuedMessages.value)))
+            put("queuedMessages", JSONArray(json.encodeToString(vm.websyncQueuedMessages())))
             put("notes", JSONArray().apply { NotesRepository.notes.value.forEach { put(NotesRepository.toJson(it)) } })
             put("projects", JSONArray().apply {
                 IdeDaemonManager.projects.value.forEach { p ->
