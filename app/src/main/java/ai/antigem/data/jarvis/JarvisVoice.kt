@@ -639,7 +639,7 @@ object JarvisVoice {
         val base = baseUrl.trim().trimEnd('/').ifBlank { "https://api.openai.com/v1" }
         val hash = Integer.toHexString("$base|$model|$voice|$text".hashCode())
         // the sample is cached under its format (".mp3", ".wav", ".pcm24000"…), so a replay uses the right player
-        val hit = File(app.cacheDir).listFiles { f -> f.name.startsWith("jarvis_tts_preview_$hash.") }?.firstOrNull()
+        val hit = app.cacheDir.listFiles { f -> f.name.startsWith("jarvis_tts_preview_$hash.") }?.firstOrNull()
         val file = if (hit != null && hit.length() >= 512) hit else {
             val audio = withContext(Dispatchers.IO) { openAiSpeech(text, key, base, model, voice) } ?: error("empty answer")
             val ext = if (audio.format == "pcm") "pcm${audio.pcmRate}" else audio.format
