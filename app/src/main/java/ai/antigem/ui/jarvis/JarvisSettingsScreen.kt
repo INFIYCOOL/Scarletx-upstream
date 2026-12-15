@@ -791,24 +791,26 @@ fun JarvisSettingsSectionPage(page: JarvisSettingsPage, cardBg: Color, cardBorde
                                     }
                                 }
                                 // 2. voice, each with a sample
-                                val voices = remember(currentModel.id) { JarvisVoice.voicesFor(currentModel.id) }
+                                val voices = remember(currentModel.id, models) { JarvisVoice.voicesFor(currentModel) }
+                                val currentVoiceLabel = voices.firstOrNull { it.id == voice }?.label
+                                    ?: voice.ifBlank { voices.firstOrNull()?.label.orEmpty() }
                                 var voiceMenu by remember { mutableStateOf(false) }
                                 Box {
-                                    OutlinedButton(onClick = { voiceMenu = true }) { Text("Voice: ${voice.ifBlank { voices.first() }}") }
+                                    OutlinedButton(onClick = { voiceMenu = true }) { Text("Voice: $currentVoiceLabel") }
                                     DropdownMenu(expanded = voiceMenu, onDismissRequest = { voiceMenu = false }) {
                                         voices.forEach { v ->
                                             DropdownMenuItem(
                                                 text = {
                                                     Row(verticalAlignment = Alignment.CenterVertically) {
-                                                        Text(v, fontSize = 13.sp, modifier = Modifier.weight(1f))
+                                                        Text(v.label, fontSize = 13.sp, modifier = Modifier.weight(1f))
                                                         IconButton(onClick = {
-                                                            scope.launch { JarvisVoice.preview(L.jarvis.settings.helloImJarvisThisIsHow, baseUrl, apiKey, currentModel.id, v) }
+                                                            scope.launch { JarvisVoice.preview(L.jarvis.settings.helloImJarvisThisIsHow, baseUrl, apiKey, currentModel.id, v.id) }
                                                         }) {
                                                             Icon(Icons.Outlined.PlayArrow, contentDescription = L.common.preview, modifier = Modifier.size(18.dp))
                                                         }
                                                     }
                                                 },
-                                                onClick = { P.ttsVoice.set(v); voiceMenu = false }
+                                                onClick = { P.ttsVoice.set(v.id); voiceMenu = false }
                                             )
                                         }
                                     }

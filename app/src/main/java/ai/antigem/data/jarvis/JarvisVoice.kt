@@ -384,7 +384,7 @@ object JarvisVoice {
     private fun openAiSpeech(
         text: String,
         key: String,
-        base: String = JarvisPreferences.ttsBaseUrl.value.trim().trimEnd('/').ifBlank { "https://api.openai.com/v1" },
+        base: String = JarvisPreferences.ttsBaseUrl.value.trim().trimEnd('/').removeSuffix("/audio/speech").ifBlank { "https://api.openai.com/v1" },
         model: String = JarvisPreferences.ttsModel.value.ifBlank { "tts-1" },
         voice: String = JarvisPreferences.ttsVoice.value.ifBlank { "alloy" }
     ): SpeechAudio? {
@@ -547,28 +547,44 @@ object JarvisVoice {
 
     // ---- voice picker: the speech models an API offers, with friendly labels, and a sample per choice
 
-    /** One speech model of an OpenAI-compatible API, with a readable label. */
-    data class VoiceModel(val id: String, val label: String, val free: Boolean)
+    /** One voice option for a speech model ([id] is sent to the API; [label] is shown in the picker). */
+    data class VoiceOption(val id: String, val label: String = id)
 
-    /** A model row while reading {base}/models: whether it speaks and whether it is free. */
-    private data class ModelRow(val id: String, val speaks: Boolean, val free: Boolean)
+    /** One speech model of an OpenAI-compatible API, with a readable label and its known voices. */
+    data class VoiceModel(val id: String, val label: String, val free: Boolean, val voices: List<VoiceOption> = emptyList())
+
+    /** A model row while reading {base}/models or {base}/audio/speech/models. */
+    private data class ModelRow(val id: String, val speaks: Boolean, val free: Boolean, val voices: List<VoiceOption> = emptyList())
 
     /** Voices OpenAI-compatible speech APIs commonly accept; a model may know others (the field is free text too). */
     private val COMMON_VOICES = listOf(
         "alloy", "ash", "ballad", "coral", "echo", "fable", "nova", "onyx", "sage", "shimmer", "verse"
     )
 
-    /** The voices offered for [model] in the picker (the common ones; the user can type another). */
-    fun voicesFor(model: String): List<String> = COMMON_VOICES
+    /** Known public Fish Audio voice IDs for fish-audio models on OpenRouter. */
+    private val FISH_AUDIO_VOICES = listOf(
+        VoiceOption("933563129e564b19a115bedd57b7406a", "Sarah"),
+        VoiceOption("711cf3ed00ab441a8f54a45058047b7a", "Verity"),
+        VoiceOption("8ec9973300874562962bbcb300f82213", "Guyzo")
+    )
+
+    /** The voices offered for [model] in the picker (the model's own, Fish Audio presets, or common OpenAI ones). */
+    fun voicesFor(model: VoiceModel): List<VoiceOption> = model.voices.ifEmpty {
+        if (model.id.startsWith("fish-audio/", ignoreCase = true)) FISH_AUDIO_VOICES
+        else COMMON_VOICES.map { VoiceOption(it) }
+    }
 
     /**
-     * The speech models listed at {base}/models, with friendly labels. Speech models (audio output, or a tts/speech/
-     * voice name) come first; when the API marks none, every model is returned so the user can still choose.
+     * The speech models listed at {base}/models (or {base}/audio/speech/models for OpenRouter), with friendly labels.
+     * Speech models (audio output, or a tts/speech/voice name) come first; when the API marks none, every model is
+     * returned so the user can still choose.
      */
     suspend fun fetchSpeechModels(baseUrl: String, key: String): Result<List<VoiceModel>> = withContext(Dispatchers.IO) {
         runCatching {
-            val base = baseUrl.trim().trimEnd('/').ifBlank { "https://api.openai.com/v1" }
-            val req = Request.Builder().url("$base/models")
+            val base = baseUrl.trim().trimEnd('/').removeSuffix("/audio/speech").ifBlank { "https://api.openai.com/v1" }
+            val isOpenRouter = base.contains("openrouter.ai", ignoreCase = true)
+            val url = if (isOpenRouter) "$base/audio/speech/models" else "$base/models"
+            val req = Request.Builder().url(url)
                 .apply { if (key.isNotBlank()) header("Authorization", "Bearer $key") }
                 .get().build()
             val text = http.newCall(req).execute().use { r ->
@@ -579,18 +595,33 @@ object JarvisVoice {
             val rows = (0 until data.length()).mapNotNull { i ->
                 val o = data.optJSONObject(i) ?: return@mapNotNull null
                 val id = o.optString("id").takeIf { it.isNotBlank() } ?: return@mapNotNull null
-                val speaks = o.optJSONObject("architecture")?.optJSONArray("output_modalities")?.let { arr ->
+                val speaks = isOpenRouter || (o.optJSONObject("architecture")?.optJSONArray("output_modalities")?.let { arr ->
                     (0 until arr.length()).any { arr.optString(it).equals("audio", true) }
-                } ?: false
+                } ?: false)
                 val pricing = o.optJSONObject("pricing")
                 val free = id.contains("free", true) ||
                     (pricing != null && pricing.keys().asSequence().all { pricing.opt(it).toString().toDoubleOrNull() == 0.0 })
-                ModelRow(id, speaks, free)
+                val voices = if (isOpenRouter) parseOpenRouterSpeechVoices(o, id) else emptyList()
+                ModelRow(id, speaks, free, voices)
             }
             fun speechLike(id: String) = listOf("tts", "speech", "audio", "voice").any { id.contains(it, true) }
             val chosen = rows.filter { it.speaks }.ifEmpty { rows.filter { speechLike(it.id) } }.ifEmpty { rows }
-            chosen.map { VoiceModel(it.id, voiceModelLabel(it.id, it.free), it.free) }
+            chosen.map { VoiceModel(it.id, voiceModelLabel(it.id, it.free), it.free, it.voices) }
                 .sortedWith(compareByDescending<VoiceModel> { it.free }.thenBy { it.label })
+        }
+    }
+
+    private fun parseOpenRouterSpeechVoices(o: JSONObject, id: String): List<VoiceOption> {
+        val outMods = o.optJSONArray("output_modalities")
+        val voiceParam = outMods?.optJSONObject(0)?.optJSONObject("supported_parameters")?.optJSONObject("voice")
+        val values = voiceParam?.optJSONArray("values")
+        val list = if (values != null && values.length() > 0) {
+            (0 until values.length()).mapNotNull { idx ->
+                values.optString(idx).takeIf { it.isNotBlank() }?.let { VoiceOption(it) }
+            }
+        } else emptyList()
+        return list.ifEmpty {
+            if (id.startsWith("fish-audio/", ignoreCase = true)) FISH_AUDIO_VOICES else emptyList()
         }
     }
 
