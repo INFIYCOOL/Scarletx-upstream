@@ -24,7 +24,7 @@ Stand 14.12.2026 · [Übersicht](antigem-integration.md) · [Sicherung und Wiede
 
 ## Vorherige Beta 6 mit Git-Übersicht
 
-**`AntiGem-Dev-2.0.9-beta.6-mit-X11.apk`** bleibt als frühere Ausgabe separat gesichert. Der Build verwendet `standalone-dev` bei `7175457e`, `toolchain-dev` bei `0eb0d6e`, `languages-dev` bei `cda7876` und `antigem-x11-dev` bei `991b430`. Im [Änderungsprotokoll](../CHANGELOG.md) stehen die Erweiterungen des Forks für Beta 4, 5 und 6 unter den jeweiligen Originaleinträgen.
+**`AntiGem-Dev-2.0.9-beta.6-mit-X11.apk`** bleibt als frühere Ausgabe separat gesichert. Der Build verwendet `standalone-dev` bei `7175457e`, `toolchain-dev` bei `0eb0d6e`, `languages-dev` bei `cda7876` und `antigem-x11-dev` bei `991b430`. Die Erweiterungen ab Beta 4 stehen im [Dev-Änderungsprotokoll](../CHANGELOG_DEV.md).
 
 1. Offene Dateien speichern und laufende Arbeiten im Ubuntu-Chroot beenden. Das Update kann die Terminalsitzung mit Codex schließen.
 2. Die genannte APK im Android-Dateimanager öffnen und **Aktualisieren** wählen. Die Dev-App bleibt unter `ai.antidev`. Die installierte X11-Dev-App ist bytegleich mit der eingebetteten Version. Bei einem Installationsfehler die vorhandene App und ihre Daten behalten.

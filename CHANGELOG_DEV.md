@@ -1,0 +1,35 @@
+# AntiGem Dev
+
+Changes on `standalone-dev`, grouped by the upstream version they build on.
+See [CHANGELOG.md](CHANGELOG.md) for upstream changes.
+
+Edit `scripts/changelog_dev.json` and run `python3 scripts/changelog_dev.py` to regenerate this file.
+
+## 2.0.9-beta.7
+
+- Integrated the upstream Beta 7 fixes and reconciled the local and GitHub development histories. The fork now keeps its own changelog, including its Beta 4 to Beta 6 notes.
+
+## 2.0.9-beta.6
+
+- Tap the lightning button next to the terminal tabs to search commands by category. Hold it for favorites. Larger touch targets are available in the menu settings.
+- Hold a command to preview its template or hold its icon or description to edit it. Check variables and local Git suggestions before copying or inserting a line. The terminal waits for Enter.
+- Back up the command menu in JSON or XML. Exporting saved variable values is optional. Importing shows a summary and asks before replacing the collection.
+- The IDE's Git overview shows the push destination and compares the active and default branches across the local project, fork, original and mirror. Switching projects in the overview leaves the editor open.
+- Server checks require confirmation. SSH diagnostics distinguish a recognized public key from a successful read. You can connect a terminal agent per project for checks and confirmed pushes.
+- Added separate fork notes to this changelog, including earlier changes based on Beta 4 and Beta 5.
+
+## 2.0.9-beta.5
+
+- Added an IDE start page, a navigation bar, a collapsible project terminal and project search that includes unsaved edits.
+- Shared editable command shortcuts and variables across Terminal, Run and the IDE. Git push confirmation now shows the destination and the bridge's SSH environment.
+- Focused Android tool selection and progress on the requested packages. Build environment can preview and save shell defaults for the current user.
+- Fixed Codex marketplace installation requests to use the remote plugin ID.
+- Added an optional German language pack, an isolated UI test app and backups for the plugin and language repositories.
+
+## 2.0.9-beta.4
+
+- Added build environment checks, Android tool version selection and project-specific SDK, NDK and CMake detection. Improved native build tool checks on ARM64.
+- Shared run profiles across project views. Added navigation from compiler errors, project symbol search and suggestions for open files.
+- Fixed shared folder detection in chroot and avoided changing shell preferences or temporary directory permissions during inspection.
+- Paired AntiGem Dev with its own X11 companion. Desktop setup now copies keyboard data through the Ubuntu XKB directory link.
+- Added offline source backups for the Dev app, tool plugins and X11 dependencies. Excluded private screenshots.

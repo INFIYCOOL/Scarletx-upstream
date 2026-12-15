@@ -15,10 +15,10 @@ class ChangelogHistoryTest(unittest.TestCase):
         self.root = Path(temp.name)
         scripts = self.root / "scripts"
         scripts.mkdir()
-        self.script = scripts / "changelog_history.py"
+        self.script = scripts / "changelog_dev.py"
         shutil.copyfile(Path(__file__).resolve().parents[1] / self.script.name, self.script)
         self.notes = scripts / "changelog_dev.json"
-        self.output = self.root / "CHANGELOG.md"
+        self.output = self.root / "CHANGELOG_DEV.md"
         self.git("init", "--quiet")
         self.release(4)
         self.release(5)
@@ -48,12 +48,13 @@ class ChangelogHistoryTest(unittest.TestCase):
         self.assertEqual(first, self.generate(notes))
         self.release(6)
         next_release = self.generate(notes)
-        self.assertTrue(next_release.endswith(first[first.index("## 1-beta.5"):]))
-        self.assertEqual(next_release.count("\n---\n\n### AntiGem Dev"), 2)
-        self.assertLess(next_release.index("Upstream 6"), next_release.index("Upstream 5"))
-        self.assertLess(next_release.index("Upstream 5"), next_release.index("Fork five"))
-        self.assertLess(next_release.index("Fork five"), next_release.index("Upstream 4"))
-        self.assertLess(next_release.index("Upstream 4"), next_release.index("Fork four"))
+        self.assertEqual(next_release, first)
+        self.assertFalse((self.root / "CHANGELOG.md").exists())
+        self.assertNotIn("Upstream 5", first)
+        self.assertLess(first.index("Fork five"), first.index("Fork four"))
+        subprocess.run([sys.executable, self.script, "--check"], cwd=self.root, check=True)
+        self.assertEqual(subprocess.check_output([sys.executable, self.script, "--version", "1-beta.5"],
+                                                 cwd=self.root, text=True).strip(), "- Fork five")
 
     def test_bad_version_or_entry_never_replaces_the_existing_file(self):
         previous = self.generate({"1-beta.4": ["Fork four"]})

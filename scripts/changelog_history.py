@@ -9,9 +9,6 @@ an uncommitted bump shows up too). Needs the full git history (CI checks out wit
 The release workflow runs this after each release and commits CHANGELOG.md. It is for people and for AI tools that want
 the whole history in one file.
 
-The fork's additional notes live in scripts/changelog_dev.json, keyed by version_name.
-They appear below the corresponding release without changing the app's upstream release notes.
-
 Usage: python3 scripts/changelog_history.py [--out CHANGELOG.md]
 """
 import datetime
@@ -78,18 +75,6 @@ def main(argv):
     entries += [(c, n, d, ch, True) for c, (n, d, ch) in betas.items() if c not in stable]
     entries.sort(key=lambda e: e[0], reverse=True)
 
-    with open(os.path.join(ROOT, "scripts", "changelog_dev.json"), encoding="utf-8") as f:
-        dev = json.load(f)
-    if not isinstance(dev, dict) or any(
-        not isinstance(notes, list) or not notes or
-        any(not isinstance(note, str) or not note.strip() or "\n" in note for note in notes)
-        for notes in dev.values()
-    ):
-        sys.exit("changelog_history: expected a list of non-empty single-line notes for each Dev version")
-    missing = set(dev) - {entry[1] for entry in entries}
-    if missing:
-        sys.exit("changelog_history: missing release history for Dev notes: " + ", ".join(sorted(missing)))
-
     lines = [
         "# AntiGem changelog",
         "",
@@ -106,10 +91,6 @@ def main(argv):
         lines += [title, ""]
         lines += ["%d. %s" % (i, text) for i, text in enumerate(changes, 1)] or ["No changes listed."]
         lines.append("")
-        if name in dev:
-            lines += ["---", "", "### AntiGem Dev · `standalone-dev`", ""]
-            lines += ["- " + note for note in dev[name]]
-            lines.append("")
     text = "\n".join(lines)
     old = open(out_path, encoding="utf-8").read() if os.path.exists(out_path) else None
     if text != old:

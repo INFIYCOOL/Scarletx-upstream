@@ -1,4 +1,7 @@
 {
+  "2.0.9-beta.7": [
+    "Integrated the upstream Beta 7 fixes and reconciled the local and GitHub development histories. The fork now keeps its own changelog, including its Beta 4 to Beta 6 notes."
+  ],
   "2.0.9-beta.6": [
     "Tap the lightning button next to the terminal tabs to search commands by category. Hold it for favorites. Larger touch targets are available in the menu settings.",
     "Hold a command to preview its template or hold its icon or description to edit it. Check variables and local Git suggestions before copying or inserting a line. The terminal waits for Enter.",
