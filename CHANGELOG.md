@@ -7,163 +7,55 @@ edit it by hand.
 For what the app can do today, see the [README](README.md) and the [docs](https://antigem.github.io/docs/). The whole
 documentation as one text file, for AI tools: [llms-full.txt](https://antigem.github.io/llms-full.txt).
 
-## F2.0.8-beta.7 (beta)
+## F2.0.9-beta.7 · 2026-12-15
 
-1. Web Sync security: a browser is only counted as connected after it sends the app's hello message; a connection that starts with anything else is dropped right away
-2. Web Sync: oversized WebSocket frames are rejected (64 MB limit), so a bad client can't fill the app's memory
-3. The browser automation port is now the same in debug and release builds (8767), and the local bridge's MCP port is written back into every harness config (Claude Code, OpenCode, Codex, DeepSeek) on startup
-4. Text selection in chats works across messages again: long-press a word, drag the handles, then Copy or Select all; the chat header menu is also back after the merge
-5. New android_send_file tool: agents can send a file through LocalSend to a chosen device and confirm the transfer automatically
-6. TalkBack: numbered and task list items are read as one item, and switches, checkboxes and radio rows take one stop each
-7. Shizuku support now uses the upstream implementation: it detects a running Shizuku service instead of the installed app, so FolkPatch-style Shizuku forks work
-8. Web Sync fixes: no duplicate prompts in the browser UI, JSON values read correctly through the bridge, and bridge tests no longer fail on optional fields
-9. Updater: the build branch is found even when Gradle runs with configuration cache
-10. Debug builds no longer run on every push: the Debug APK workflow now starts only by hand
+1. Message queue: while any agent is replying, follow-up messages now wait in a proper queue (Settings -> Agents -> Message queue). Edit, reorder, pause or delete them, choose the delay before the next one sends, and keep them (with attachments) after a restart - restored queues start paused for your review. Web Sync shows the same queued messages
+2. Fixed out-of-memory crashes with long Antigravity chats, large images and the browser: chat memory now loads in streamed pages, images load as smaller previews in the background, and previews are freed when a reply finishes
+3. Teams: direct-message chats now show your first message and a working indicator immediately (no more flashes of the previous chat), use the agent and model you pick in New Chat, and members can look up older decisions and exact messages - including earlier DMs and their own work history. Group/team chat got a redesigned picker and more room to type
+4. OpenCode: models now load on their own even when OpenCode is not the selected agent, model switching is synced with the backend and blocked while it is replying, and connected provider accounts can be named or renamed in Custom providers
+5. Terminal: preview and choose a custom font in Settings -> Terminal; the terminal also reads ~/.termux/font.ttf and ~/.termux/colors.properties when Use app theme is off
+6. Floating chat and pets: floating pets now recover after the app or phone restarts, agents can be started from the floating chat, and the virtual-screen preview got a draggable button. Note: the floating chat is now a floating window card - the older draggable/resizable overlay window has been retired
+7. Menus and dialogs follow your app language layout direction (not the phone's), fixed crashes in cloud previews and mini apps in some languages, fixed Teams overflow menus, and restyled the token-usage pill
+8. Codex and Claude Code chats now show when their API is ready to use
 
-## F2.0.8-beta.6 (beta) · 2026-12-07
+## F2.0.9-beta.5 · 2026-12-13
 
-1. Merged the latest standalone branch into the test build: command router, Web Sync phase 4, and the latest Network Interceptor updates
-2. Command router: AI agents can start and stop runs, add or remove projects, open tabs, submit, skip or cancel choices, and set the pinned chat order
-3. Network Interceptor: full import with the APIs workspace, rules, scripts, breakpoints and privacy report
-4. Many small fixes and new translations from the standalone merge
-5. Web Sync settings: commands no longer block the browser (removed the 60 s runBlocking dispatch); snapshot build no longer nests runBlocking
-6. Web Sync settings: fixed parameterized page routing (OPENCODE_PAGE:*, CODEX_PAGE:*, CLAUDE_PAGE:*) so sub-pages open
-7. Web Sync settings: preference reads fall back to defaults instead of blocking forever
-8. Web Sync settings: android-only fallbacks show as info (not warning) and offer "Don't show again"
-9. Web Sync settings: setting changes echo the new value so the browser updates without a full page reload
+1. New way of loading chats, made so long chats open fast and can't crash the app by running out of memory: a chat now opens on its newest messages and loads older ones as you scroll up, for every agent (Antigravity, Claude Code, Codex, OpenCode and DeepSeek Harness). Chats you opened recently show at once while they load, and once you are back at the end of a chat its older part is let go again
+2. Big tool outputs in a chat come in shortened, and the full text loads when you open the tool's card. Opening a chat no longer flashes or jumps up and down while it loads
+3. Chats always open at their end (the remembered scroll position is gone). Whenever you have scrolled up, a ↓ button in the middle takes you back to the end; the ↑ button is gone
+4. Scrolling very far up a huge chat now stops loading older messages before the app could run out of memory, with a note saying so. Going back to the end of the chat frees that memory again
+5. Fixed "Loading earlier messages" spinning forever in some long chats: Claude Code chats whose process is still running (also after Stop), and Claude Code, Codex and OpenCode chats with very big turns (for Claude Code over Connect to PC, the PC side needs updating too)
+6. Custom AntiGem Plugins: a plugin now has a details page before you install it: who made and listed it, its source, license, size and links, and in plain words what it can do (the websites it can act on, its permissions, tools and skills). An update shows what it asks for that is new
+7. Developer options (tap the version in Settings → About 7 times): always get beta updates, the app's live log with a filter (shared logs hide keys, e-mail and IP addresses), runtime info (memory, threads, open ports, folder sizes), a CPU & processes pill, a pseudo-language to check translations, replay the first-run setup, show one-time notices again and restart the app. And a small surprise
+8. TalkBack: small buttons all over the app (chat, agents, Settings, Teams) are at least 48dp while TalkBack is on, every row with a switch, checkbox or radio button is one item with its name and state, and Settings search reads the number of results and keeps your place when you go back
+9. Teams: approvals now judge a member's whole command, not just its first line (a commit message followed by git push on a later line now asks first), the Needs you row shows all of it, and Always remembers chained or multi-line commands exactly
+10. Connect to PC: the PC lists each paired app by phone and app ("… · AntiGem" or "… · AntiGem Dev"), so both apps on one phone can be paired and told apart
+11. Settings search: Clear recent searches
+12. Fixed Jarvis reporting an error after it had changed a setting successfully
+13. Notes: export and import your notes from the Notes menu to back them up or move them to another phone
+14. Terminal: now uses Termux's classic black look by default; turn on Use app theme in Settings → Terminal to use the app's theme colors and wallpaper again
+15. Antigravity: if Google asks to verify your account while chatting (HTTP 403 VALIDATION_REQUIRED), AntiGem now opens the Verify Account dialog to verify in your browser
+16. Teams: Codex members using a custom provider model now run even when signed out of ChatGPT
+17. Voice call: fixed speakerphone echo loops on Qualcomm and other phones by enabling hardware echo cancellation and 48 kHz playback
+18. Terminal: fixed crashes on 16 KB page-size Android devices and emulators with 16 KB-aligned Termux native libraries
+19. Fixed crashes when Android restores screens after the app is killed in the background
+20. Added a Support / Donate page in Settings, and removed TelemetryDeck analytics from the app
 
-## F2.0.7-beta.5 (beta) · 2026-12-05
+## 2.0.9-beta.7 (beta) · 2026-12-15
 
-1. Merged the latest standalone branch into the test build: command router, Web Sync phase 4, and the latest Network Interceptor updates
-2. Command router: AI agents can start and stop runs, add or remove projects, open tabs, submit, skip or cancel choices, and set the pinned chat order
-3. Network Interceptor: full import with the APIs workspace, rules, scripts, breakpoints and privacy report
-4. Many small fixes and new translations from the standalone merge
+1. Fixed crashes that could happen when AntiGem ran out of memory while loading long Antigravity chats, displaying large images or using the browser
+2. Chats now load smaller image previews in the background so scrolling stays responsive. Antigravity shows previews of long notices and task results and frees memory when a reply finishes
+3. Your first message and a working indicator now appear while a Teams DM opens. Fixed missing prompts in OpenCode and brief flashes of the previous conversation when starting a new chat
+4. Queue follow-up messages while any agent is replying. Edit, reorder or remove messages, pause the queue, or send each one manually
+5. In Settings → Agents → Message queue, choose how long to wait before sending the next message and whether to keep queued messages and attachments after a restart. Restored queues start paused for review
+6. Teams members can now look up older decisions and exact messages in chats they have access to, including earlier DMs after a fresh start. They can also check their own work history and read the messages around a match
+7. One-to-one Teams chats now use the agent and model you choose in New Chat. Group chats and tasks keep each member's configured agent and model
+8. Group chats have more space around the text you type. Picking an @mention now places the cursor after the name and a space
+9. You can name an OpenCode provider account when connecting it or rename it later in OpenCode settings under Custom providers
+10. Preview and choose a custom font in Settings → Terminal. The terminal also reads ~/.termux/font.ttf and uses ~/.termux/colors.properties when Use app theme is off
+11. Agent Memory now skips unchanged history and saves only new exchanges. Fixed duplicate saves and cases where an older copy could overwrite newer messages
+12. Menus and dialogs now follow the layout direction of your chosen app language even when your phone uses a different direction. Fixed crashes in cloud previews and mini apps in some languages
 
-## F2.0.7-beta.4 · 2026-12-05
-
-1. Standardized fork package ID to antigem.ai across app, termux-am, and TermuxRelocation
-2. Added Web Sync client, gateway server, and settings UI for controlling chats/agents from desktop browsers
-3. Unified signing key between release (standalone) and debug (merge-test) builds for in-place updates
-4. Separated release (v<version>) and debug (v<version>-debug) GitHub release channels and in-app updater URLs
-5. Synced AGENTS.md and fixed AntiGemService workingLine tracking
-
-## F2.0.7-beta.3 · 2026-12-04
-
-1. Merged upstream standalone through v2.0.7-beta.1 (1b0b6951): pet glance panel & waiting chats, notification system, shared theme wallpaper across pages, Codex 3rd-party API provider, agy version warning, and stability fixes
-2. Recognize custom Shizuku forks (e.g. OmniShizuku) via permission detection and dynamic package resolution
-3. Kept fork features: jev_mcp, 1-shot assistant tools, quote selected text, voice Type input, floating overlay controls, clickable file paths, crash diagnostics, native package installer, and fork release versioning (netcap excluded)
-
-## F2.0.7-beta.2 · 2026-12-04
-
-1. Merged upstream standalone through v2.0.7-beta.1 (1b0b6951): pet glance panel & waiting chats, notification system, shared theme wallpaper across pages, Codex 3rd-party API provider, agy version warning, and stability fixes
-2. Recognize custom Shizuku forks (e.g. OmniShizuku) via permission detection and dynamic package resolution
-3. Kept fork features: jev_mcp, 1-shot assistant tools, quote selected text, voice Type input, floating overlay controls, clickable file paths, crash diagnostics, native package installer, and fork release versioning (netcap excluded)
-
-## F2.0.7-beta.1 · 2026-12-03
-
-1. Merged upstream standalone through v2.0.7-beta.1 (1b0b6951): pet glance panel & waiting chats, notification system, shared theme wallpaper across pages, Codex 3rd-party API provider, agy version warning, and stability fixes
-2. Recognize custom Shizuku forks (e.g. OmniShizuku) via permission detection and dynamic package resolution
-3. Kept fork features: jev_mcp, 1-shot assistant tools, quote selected text, voice Type input, floating overlay controls, clickable file paths, crash diagnostics, native package installer, and fork release versioning (netcap excluded)
-
-## F2.0.6-update8 · 2026-12-01
-
-1. Recognize custom Shizuku forks (e.g. OmniShizuku) via permission detection and dynamic package resolution
-2. Merged upstream through 2.0.6-beta.1: App Text Size, IDE zoom persistence, Network Interceptor (netcap), home-screen scripts & Device controls, terminal extra keys, and stability fixes
-3. Kept fork features: jev_mcp, 1-shot assistant tools, quote selected text, voice Type input, floating overlay controls, clickable file paths, crash diagnostics, native package installer, and fork release versioning
-
-## F2.0.6-update1 · 2026-11-29
-
-1. Recognize custom Shizuku forks (e.g. OmniShizuku) via permission detection and dynamic package resolution
-2. Merged upstream through 2.0.6-beta.1: App Text Size, IDE zoom persistence, Network Interceptor (netcap), home-screen scripts & Device controls, terminal extra keys, and stability fixes
-3. Kept fork features: jev_mcp, 1-shot assistant tools, quote selected text, voice Type input, floating overlay controls, clickable file paths, crash diagnostics, native package installer, and fork release versioning
-
-## F2.0.5-update8 · 2026-11-28
-
-1. Optimize automation assistant: include_tree on actions & add android_run_steps composite tool
-2. Streamline /automation slash command and token efficiency
-3. Merged upstream 2.0.5-beta.10: Private Space, Settings → Troubleshoot, IDE HTML preview and full path bar, provider chips, in-app language updates, TalkBack improvements, and crash/attachment/terminal fixes.
-4. Kept fork features: 1-shot assistant tools, quote selected text, voice Type input, floating overlay controls, clickable file paths, crash diagnostics, native package installer, and fork release versioning.
-
-## F2.0.5-update7 · 2026-11-28
-
-1. Merged upstream 2.0.5-beta.10: Private Space, Settings → Troubleshoot, IDE HTML preview and full path bar, provider chips, in-app language updates, TalkBack improvements, and crash/attachment/terminal fixes.
-2. Kept fork features: 1-shot assistant tools, quote selected text, voice Type input, floating overlay controls, clickable file paths, crash diagnostics, native package installer, and fork release versioning.
-
-## F2.0.5-update6 · 2026-11-26
-
-1. Native Package Installer Support: include Android system package installer in APK chooser alongside third-party installers.
-2. Partial Text Quoting: support quoting highlighted text in Formatted select mode without overriding clipboard.
-3. Clickable File Paths: inline code file paths in chat messages now open files directly on tap.
-4. Crash Diagnostics & Crash Buddy: interactive crash screen with event breadcrumbs and diagnostics.
-5. Submodule Cleanup: removed unused heavy submodules and cleaned up home screen widget overhead.
-
-## F2.0.5-update5 · 2026-11-26
-
-1. Added Settings Search: top-bar icon toggling real-time search across all settings sections and sub-pages.
-2. Added Two-Level Jarvis Voice Selection: choose language/locale first, then pick specific voice models and variants.
-3. Added Background-Only Task Notifications: completion alerts only trigger when app is backgrounded, using the app icon.
-4. Added Expandable Quote Preview: drag handle pill in the chat input bar to expand long quotes up to 220dp.
-
-## F2.0.5-update4 · 2026-11-26
-
-1. Merged upstream 2.0.5-beta.7: background-thread chat list building, scroll/generation lag fixes, Agy profile account switcher, Claude subagent rename/share/delete, and long-chat RAM optimization.
-2. Added Quote Selected Text from the Markdown/Raw Payload dialog into the chat input bar.
-3. Added Type command input to the Agy Voice Call overlay (wired to live UserTranscript) and moved Open to the top-right.
-4. Removed expensive per-frame 16dp shadow on the Floating Chat overlay root for smoother dragging and typing.
-5. Includes F2.0.5-update3 performance improvements (bounded feed cache, search indexing optimization, AOT install compilation).
-
-## F2.0.5-update3 · 2026-11-26
-
-1. Performance: this build is no longer debuggable, so Android compiles it at install; the chat debug log spam, the telemetry retry storm and the slash-suggestion rebuild on every stream frame are gone, making chat scrolling and replies smoother.
-2. Search: the sidebar now finds chats by the prompts you typed, and shows the matching prompt under the chat title. Replies, thinking, tool calls and generated code are never indexed.
-3. Pets: Settings → Pets with Gemmy and 7 friends (Kitsu, Frost, Beep, Mochi, Cinder, Mist, Lotl), each with its own reactions, signature move and favourite treat.
-4. Agent control: on/off switches for each skill, MCP server and plugin of Antigravity, Claude Code, Codex and OpenCode.
-5. Chat pages: web pages in chat can be multi-file sites (HTML, CSS, JS) or a saved page, and the new /playground command makes live HTML/CSS/JS pages.
-6. IDE: Markdown files open as a formatted preview and can switch back to the source; saving keeps file permissions, and moving a folder into its parent no longer deletes it.
-7. Security & stability: plugins ask before install/update, backups and crash reports leave out secrets, added a Phone tools key, fixed SSL errors and crashes on Android 7/7.1, and wireless debugging now turns off after 10 idle minutes.
-8. Fixes carried from upstream: OpenCode chat export/share, Claude Code losing the last reply line, subagent chats grouped under their parent, termux-tts first-text silence, and wrong voice-message playback.
-9. All fork features are preserved: floating system overlay with resize/depth/icon controls, Notes sync protection, Android automation upgrades, jev_mcp and the persistent signed release pipeline.
-
-## F2.0.5-update2 · 2026-11-26
-
-1. Search: the sidebar now finds chats by the prompts you typed, and shows the matching prompt under the chat title. Replies, thinking, tool calls and generated code are never indexed.
-2. Pets: Settings → Pets with Gemmy and 7 friends (Kitsu, Frost, Beep, Mochi, Cinder, Mist, Lotl), each with its own reactions, signature move and favourite treat.
-3. Agent control: on/off switches for each skill, MCP server and plugin of Antigravity, Claude Code, Codex and OpenCode.
-4. Chat pages: web pages in chat can be multi-file sites (HTML, CSS, JS) or a saved page, and the new /playground command makes live HTML/CSS/JS pages.
-5. IDE: Markdown files open as a formatted preview and can switch back to the source; saving keeps file permissions, and moving a folder into its parent no longer deletes it.
-6. Security & stability: plugins ask before install/update, backups and crash reports leave out secrets, added a Phone tools key, fixed SSL errors and crashes on Android 7/7.1, and wireless debugging now turns off after 10 idle minutes.
-7. Fixes carried from upstream: OpenCode chat export/share, Claude Code losing the last reply line, subagent chats grouped under their parent, termux-tts first-text silence, and wrong voice-message playback.
-8. All fork features are preserved: floating system overlay with resize/depth/icon controls, Notes sync protection, Android automation upgrades, jev_mcp and the persistent signed release pipeline.
-
-## F2.0.5-update1 · 2026-11-25
-
-1. Floating Window & Agy Call UI: added depth shadows, crisp gradient edge borders, and compact icon buttons (Aspect Ratio, Max, Open, Min, Close) in FloatingChatActivity.
-2. Automation Upgrade (android_automation_mcp): direct YouTube Music watch URI resolution for modified YT Music builds, AudioManager playback verification, package_name/url parameter aliases, and semantic-first UI instructions.
-3. Foreground Service Fix: AntiGemService notification now counts running chat sessions alongside terminal sessions.
-4. Merged upstream standalone updates and preserved all F2.0.5 features (jev_mcp, 1-shot assistant, NotificationListener, Discord dark theme, and debug update checks).
-
-## F2.0.5 · 2026-11-25
-
-1. Added native jev_mcp backend (jev-1.13-free) with automatic agent registration and Global Context offloading rules for fast batch triage and multi-criteria scoring.
-2. Added 1-shot assistant tools and NotificationListenerService integration to android_automation_mcp.
-3. Merged upstream updates through 2.0.5-beta.5: Discord theme (default dark theme) and custom theme indicator in ThemeGallery.
-4. Added file picker settings for AntiGem and Ubuntu chroot, plus storage management and installation error handling.
-5. Security & SSH: added LocalServerAuth (keeps bridge token and phone tools key out of ps on servers), strict SSH host key checking via SshSessionFactory, and exact host matching for local dev SSL.
-6. Terminal & IDE: improved keyboard focus handling in LocalTerminalDialog, Termux Recents icon, session management, IDE file tree refactor, delayed loading indicators, and FloatingSwitcherWidget press feedback.
-7. Fixes: runtime language-change chat loader crash fix, TTS engine startup fallback, termux-x11 RUN_COMMAND update, and coreLibraryDesugaring 2.1.5.
-8. Preserved AntiGem Fork architecture: persistent WindowManager overlay, 8-way resizing with proportional aspect ratio lock, Notes sync integrity, ai.antidev package ID, and in-app debug update checks.
-
-## F2.0.4 · 2026-11-24
-
-1. Merged upstream 2.0.4/2.0.5 features: Home screen widgets (Chats, Quick actions, One chat, Scripts), Shizuku & Root device access modes, OpenCode model variants and effort controls, Terminal sessions drawer with IME paste fixes, and floating switcher overview.
-2. Page overview: view active pages as cards, tap to open, hold and drag to reorder.
-3. Preserved AntiGem Fork architecture: persistent WindowManager overlay with background touch pass-through, 8-way resizing & proportional aspect ratio lock, and Notes sync integrity.
-
-## F2.0.3-update2 · 2026-11-23
-
-1. Update 2: persistent floating overlay, resizing refinements and Notes sync reliability.
-
-## 2.0.7 · 2026-12-07
 ## 2.0.9-beta.5 (beta) · 2026-12-13
 
 1. Fixed Android foreground service startup crashes affecting the terminal, ADB, Jarvis, Network Interceptor, and voice calls
@@ -309,62 +201,39 @@ documentation as one text file, for AI tools: [llms-full.txt](https://antigem.gi
 ## 2.0.7-beta.4 (beta) · 2026-12-06
 
 1. Added Teams (page switcher → Teams): AI members you work with like colleagues. Each member has a name, a face, a role, a personality, its own agent and model, and its own memory. Members belong to teams, talk with you one to one, in groups and team chats, hand each other work and slowly learn from your feedback. Start from a template (Dev squad, Research desk, Review pair) or make your own. Nothing in Teams runs on its own: members only work when you write to them, give them a task or set up a routine. Its settings are in Settings → Teams
-2. Added DeepSeek Harness (dsh), DeepSeek's coding agent, as a new chat agent. Use DeepSeek or any other provider: 24 are built in, or add your own OpenAI, Anthropic or Gemini compatible endpoint. The app installs it for you (about half a minute, 0.7 GB) in Settings → DeepSeek Harness, which also has providers and models, MCP servers, plugins and skills. For now it is only in the normal build, not yet in the Ubuntu chroot or x86_64 builds
+2. Community plugins, pets and mini apps: Custom AntiGem Plugins, the Pet Store and Get apps can now list items that stay in their makers' GitHub repositories, reviewed and pinned to one version. The app downloads them from the maker's repository and refuses any file that differs from the reviewed one. Community plugins show who made them
+3. DeepSeek Harness now installs with pnpm: installing and updating take about half a minute instead of about 6 minutes, it starts 2 to 2.5 times faster, and it takes 0.7 GB instead of 1.1 GB. If you installed it with the previous beta, the app offers to reinstall it (or later: Settings → DeepSeek Harness → Install & server → Check / repair). Your chats, settings, keys and plugins stay
+4. The banner that tells you a chat needs you can now be swiped away to the left, right or up. A short swipe springs back, and swiping no longer presses its buttons
+5. AntiGem moved to the antigem organization on GitHub (github.com/antigem): the update check, downloads and links in the app now use it. Old links keep working
+6. Fixed a crash on some phones when the app showed a notification
+
+## 2.0.7-beta.3 (beta) · 2026-12-04
+
+1. Added antigravity website mode too to use antigravity in a browser(people who dont like antigem for them
+2. Added DeepSeek Harness (dsh), DeepSeek's coding agent, as a new chat agent. Use DeepSeek or any other provider: 24 are built in, or add your own OpenAI, Anthropic or Gemini compatible endpoint. The app installs it for you (about 6 minutes, 1.1 GB) in Settings → DeepSeek Harness, which also has providers and models, MCP servers, plugins and skills. For now it is only in the normal build, not yet in the Ubuntu chroot or x86_64 builds
 3. Browser access for DeepSeek Harness and Antigravity (off by default): the Browser chip in a chat opens the agent's own web page, with the same chats, in a browser on this phone. For Antigravity, turn it on in Settings → Antigravity → Account & CLI → Browser access. Only a browser that opened the app's one-time link gets in
-4. Chat notifications for all the agents: when a chat needs your approval or an answer (with Approve and Deny right in the notification), and when a chat finishes or stops with an error (with the start of its answer and a Reply field). While AntiGem is open, a small banner at the top shows it instead; swipe it away to the left, right or up. Settings → Agents → Chat notifications turns them on or off
-5. Your pet can now leave the app: Settings → Pets → Outside AntiGem shows it over the home screen and other apps, always or only while an agent works. It needs the "Display over other apps" permission, and Hide on its menu puts it away until you open AntiGem again
-6. Your pet shows how many chats wait for you with a badge, and reacts when another chat needs you, finishes or fails. Over other apps, Settings → Pets → Outside AntiGem → Double-tap can open the chat that needs you most in a floating window or in AntiGem, and its long-press menu has Open chat and Float
-7. Long-press the pet over other apps for a glance panel without leaving the app you are in: the chats that are waiting, working or just finished, with their status, current step or the start of their answer. Approve, Deny or answer a simple question right there, or open, float or stop the chat
-8. Picture pets: import pet packs (dsh-Go zips and Codex pets) or let an AI agent make one, in Settings → Pets → Picture pets. Each pack has its own page to try every state and change its name, looks, colors, speed and size, or export it. While an agent works they can move Full, Calm or Still, and they keep still on Battery Saver
-9. AI agents can create, change and play pets through the new Pets MCP (a Pets preset on every agent's MCP page), from pixel grids, SVG, pictures, sprite sheets, GIF or APNG
-10. Added the Pet Store (Settings → Pets → Pet Store): get community pets from the AntiGem Pets repository on GitHub (6 new pets to start: Pip, Inky, Sprout, Hoot, Capy and Nibble), update them when a new version is out, or add other pet repositories by link. Make your own and share it there
-11. Community plugins, pets and mini apps: Custom AntiGem Plugins, the Pet Store and Get apps can now list items that stay in their makers' GitHub repositories, reviewed and pinned to one version. The app downloads them from the maker's repository and refuses any file that differs from the reviewed one. Community plugins show who made them
-12. Codex: Settings → Codex → Custom providers runs Codex chats on other OpenAI-compatible APIs (Sail, OpenRouter, Ollama, LM Studio or your own endpoint). Their models show in the Codex model picker next to ChatGPT's. Presets, Fetch models, Test connection, and import of a provider set up by hand in config.toml. A chat can also move to another provider. For relays that only accept the official Codex app, turn on Official Codex client identity (edit a provider → Advanced)
-13. Android Automation: added Virtual screen (Settings → Android Automation, Android 11 and newer, needs ADB, Shizuku or root). The AI opens and uses apps on a hidden second screen while you keep using your phone. Watch it live, touch it, type into it, and move an app to your screen or back. Works best on Android 14 and newer
-14. Added a one-time Security Review: a short quiz on the risks of AI agents (destructive commands, secrets and unknown free APIs, untrusted MCP servers, plugins and prompt injection), with a Safety Guide to read if you miss some answers
-15. Added an expand button to the chat's text box: from the third line of text, a button in its top-right corner makes the box fill the screen for long prompts, and shrinks it again
-16. Added a Chat menu (⋮) to the chat header, with the same actions as a long press on the chat in the sidebar (rename, pin, share, export, delete…). Turn it on in Settings → Appearance → Chat Header Icons
-17. Browser: an Automation endpoint in the browser's menu lets Playwright, Puppeteer and other DevTools scripts drive its tabs, in the terminal or from a computer over adb. A secret token in its URL keeps other apps out
-18. Browser MCP: agents can read a page as Markdown (headings, lists, links, tables and code) or as a list of its links, and can skip loading images, media, fonts and trackers on pages they only read
-19. REA: the browser connection for website analysis now uses a secret URL that only the agent gets, so other apps on the phone can no longer reach the browser's tabs through it
-20. REA: installing it can show its terminal (Show terminal), so you can follow each step. A step that hangs is stopped, and its output stays in the terminal
-21. OpenCode: custom providers can use the OpenAI Responses API, for gateways that only serve /responses
-22. OpenCode installed by the app now also runs in the terminal: type opencode
-23. ripgrep (rg) is now installed in the built-in environment, so agents can search code faster. If you remove it, it stays removed
-24. The theme wallpaper now also shows on Notes, Private Space, Files, the Network Interceptor, Settings, the sidebar and the terminal (following Settings → Themes → Chat wallpaper). It is drawn once for the whole app, so it uses less memory
-25. Theme cards in Settings → Themes now show the theme's wallpaper, your own picture too
-26. Floating App Switcher: the first switcher's arrow pill is back as a pill icon, and while you type in a chat the pills stay just above the keyboard again. Keep above the input box (Settings → Appearance → Floating App Switcher) moves them above the input box instead
-27. If the installed agy is older than 1.5.20, AntiGem asks once to update the Antigravity CLI
-28. The Context Memory card (after /compact) has a copy button when it is open
-29. An Antigravity step that read a picture shows the picture badge on its card before you open it
-30. ADB Connect now tells you when the Shizuku app is frozen or disabled, and opens its App info
-31. The app update, Beta off, shared files, settings reset and IDE bridge update dialogs no longer close from a stray tap outside them
-32. If the phone turns off while AntiGem saves its settings and the file gets damaged, the app no longer crashes at every start: it rebuilds the settings, brings back the ones it has a copy of, and tells you which to check
-33. AntiGem moved to the antigem organization on GitHub (github.com/antigem): the update check, downloads and links in the app now use it. Old links keep working
-34. Fixed a crash on some phones when the app showed a notification
-35. Fixed the keyboard closing in chat or Jarvis while an agent or a plugin used the browser in the background
-36. Fixed voice dictation repeating the text twice when you stop it
-37. Fixed a crash in the file explorer when Android lists the same file twice (seen with the Android folder in internal storage)
-38. Fixed a crash when the phone refuses AntiGem's Wi-Fi search for wireless debugging: it now says which permission to allow
-39. Fixed a crash when termux-open or xdg-open opened a file from a folder Android doesn't let AntiGem share: it now says to copy the file to Download first
-40. Fixed On-device models saying a link is invalid when adding your own model, and the Hugging Face token not being saved
-41. Fixed the home-screen Terminal window shortcut doing nothing
-42. Fixed agents failing to run system commands like which, toybox and wm in Termux mode
-43. Search in Settings: find any setting by its name, what it does or another word for it. A result opens its page with the setting scrolled into view and flashed. Works with TalkBack too
-44. Select text across several messages and blocks at once in chats: long-press a word, drag on or move the handles, then Copy or Select all. A selection started in a tool card stays in it, thinking isn't selected, and line numbers are left out when you copy. With a mouse: drag, double or triple click, Shift+click, right-click, Ctrl+C and Ctrl+A
-45. New installs get one full-screen setup (welcome and language, permissions, the Linux environment, agents, the look and the Security Review) instead of separate pop-ups. Other start-up notices now come one at a time after it
-46. Vibrate when a chat needs you (Settings → Agents, on by default): two short buzzes when any agent asks a question or waits for an approval, on any screen
-47. Floating App Switcher: a lock button next to the collapse arrow keeps both pills in place, so dragging them moves nothing. Also in Settings → Appearance → Floating App Switcher → Lock the pills in place
-48. Add to home screen (pages, chats, scripts, browser, mini apps, Jarvis, Voice call) now lets you pick the icon first: the default one, one of 17 built-in icons in a color you choose, or your own picture
-49. Settings → Home screen → Scripts: sort scripts by name, date or size, ascending or descending
-50. Files: add files and folders to Favorites from their menu; they show at the top of Places
-51. termux-toast now supports -b, -c and -g (background color, text color, top / middle / bottom), like Termux:API
-52. Shizuku mode now works when a root manager (like FolkPatch) runs the Shizuku service without the Shizuku app
-53. The Update button of the Antigravity CLI update prompt now starts the update right away
-54. TalkBack: the floating switcher's pill is read as a button, its buttons are big enough to tap, the page under the page overview is hidden, and numbered and task list items in chats are read as one item
-55. Fixed terminal text that was hard to read in some themes: the light themes with a wallpaper now have a light terminal, and ls no longer draws colored boxes behind some folder and file names
-56. Fixed a Claude Code chat staying on "Claude Code is starting…" after the bridge restarted, until the chat was opened again
-57. Ubuntu chroot: fixed internet lookups hanging or failing after switching between Wi-Fi, mobile data and a VPN, until the Linux environment was restarted
+4. Android Automation: added Virtual screen (Settings → Android Automation, Android 11 and newer, needs ADB, Shizuku or root). The AI opens and uses apps on a hidden second screen while you keep using your phone. Watch it live, touch it, type into it, and move an app to your screen or back. Works best on Android 14 and newer
+5. Added a one-time Security Review: a short quiz on the risks of AI agents (destructive commands, secrets and unknown free APIs, untrusted MCP servers, plugins and prompt injection), with a Safety Guide to read if you miss some answers
+6. Codex custom providers: an Official Codex client identity switch (edit a provider → Advanced) for relays that only accept the official Codex app
+7. ADB Connect now tells you when the Shizuku app is frozen or disabled, and opens its App info
+8. The app update, Beta off, shared files, settings reset and IDE bridge update dialogs no longer close from a stray tap outside them
+
+## 2.0.7-beta.2 (beta) · 2026-12-03
+
+1. Chat notifications for all the agents: when a chat needs your approval or an answer (with Approve and Deny right in the notification), and when a chat finishes or stops with an error (with the start of its answer and a Reply field). While AntiGem is open, a small banner at the top shows it instead. Settings → Agents → Chat notifications turns them on or off
+2. Your pet shows how many chats wait for you with a badge, and reacts when another chat needs you, finishes or fails. Over other apps, Settings → Pets → Outside AntiGem → Double-tap can open the chat that needs you most in a floating window or in AntiGem, and its long-press menu has Open chat and Float
+3. Long-press the pet over other apps for a glance panel without leaving the app you are in: the chats that are waiting, working or just finished, with their status, current step or the start of their answer. Approve, Deny or answer a simple question right there, or open, float or stop the chat
+4. Picture pets: import pet packs (dsh-Go zips and Codex pets) or let an AI agent make one, in Settings → Pets → Picture pets. Each pack has its own page to try every state and change its name, looks, colors, speed and size, or export it. While an agent works they can move Full, Calm or Still, and they keep still on Battery Saver
+5. AI agents can create, change and play pets through the new Pets MCP (a Pets preset on every agent's MCP page), from pixel grids, SVG, pictures, sprite sheets, GIF or APNG
+6. Added the Pet Store (Settings → Pets → Pet Store): get community pets from the AntiGem Pets repository on GitHub (6 new pets to start: Pip, Inky, Sprout, Hoot, Capy and Nibble), update them when a new version is out, or add other pet repositories by link. Make your own and share it there
+7. Codex: Settings → Codex → Custom providers runs Codex chats on other OpenAI-compatible APIs (Sail, OpenRouter, Ollama, LM Studio or your own endpoint). Their models show in the Codex model picker next to ChatGPT's. Presets, Fetch models, Test connection, and import of a provider set up by hand in config.toml. A chat can also move to another provider
+8. The theme wallpaper now also shows on Notes, Private Space, Files, the Network Interceptor, Settings, the sidebar and the terminal (following Settings → Themes → Chat wallpaper). It is drawn once for the whole app, so it uses less memory
+9. Theme cards in Settings → Themes now show the theme's wallpaper, your own picture too
+10. If the installed agy is older than 1.5.20, AntiGem asks once to update the Antigravity CLI
+11. The wallpaper themes intro no longer closes from a stray tap outside it
+12. Fixed the keyboard closing in chat or Jarvis while an agent or a plugin used the browser in the background
+13. Fixed a crash when termux-open or xdg-open opened a file from a folder Android doesn't let AntiGem share: it now says to copy the file to Download first
+14. Fixed On-device models saying a link is invalid when adding your own model, and the Hugging Face token not being saved
 
 ## 2.0.7-beta.1 (beta) · 2026-12-02
 
@@ -388,7 +257,7 @@ documentation as one text file, for AI tools: [llms-full.txt](https://antigem.gi
 18. Fixed the home-screen Terminal window shortcut doing nothing
 19. Fixed agents failing to run system commands like which, toybox and wm in Termux mode
 
-## 2.0.6 · 2026-12-07
+## 2.0.6 · 2026-12-05
 
 1. Added themes with a wallpaper, drawn behind the chat, the sidebar and the terminal: 11 dark worlds (Starry Night, Nebula, Moonlit Lake, Ocean Dusk, Firefly Forest, Dune Night, Neon Skyline, Deep Sea, Ember Peaks, Winter Night, Twilight Peaks) and 7 light ones (Mountain Mist, Sunny Sky, Green Meadow, Seaside, Desert Dawn, Lavender Fields, Autumn Leaves). They have a picture badge in Settings → Themes
 2. Use your own picture as the chat wallpaper: Settings → Themes → Chat wallpaper. It is always faded enough for the text to stay readable, and softened by default; a Fade slider and a Soften switch adjust it
