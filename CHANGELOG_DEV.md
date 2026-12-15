@@ -17,6 +17,7 @@ Edit `scripts/changelog_dev.json` and run `python3 scripts/changelog_dev.py` to 
 - Add a full runner verification mode that builds both variants with separate temporary keys, validates the paired APKs and discards the results without creating a release.
 - Document how to select a command variable, review changes before renaming, check the working directory and choose a Git or SSH destination. Include Gitea setup, package IDs, signing, verification and recovery instructions.
 - Raise the in-process Kotlin heap limit to 10 GiB for cold Gitea app builds after a 4 GiB out-of-memory failure. Limit the JVM to four logical processors and keep local and X11 build settings unchanged.
+- Document the Beta 7 update checks, Git and variable examples and local menu timings. The targeted suite passed 88 Android unit tests, 217 bridge tests and six Python tests. All 141 templates passed shell syntax checks, including 53 Git commands also exercised in isolated test repositories.
 
 ## 2.0.9-beta.6
 

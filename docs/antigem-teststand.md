@@ -1,8 +1,27 @@
 # AntiGem Dev ausprobieren und den Build prüfen
 
-Stand 14.12.2026 · [Übersicht](antigem-integration.md) · [Sicherung und Wiederherstellung](antigem-sichern.md)
+Stand 16.12.2026 · [Übersicht](antigem-integration.md) · [Sicherung und Wiederherstellung](antigem-sichern.md) · [Gitea Actions](antigem-gitea.md)
 
-## Beta 6 mit Schnellbefehlen im Terminal
+## Beta 7 mit Variablensuche und erweiterter Befehlssammlung
+
+Vor dem Wechsel von Beta 6 über **Blitz → Zahnrad** die eigenen Befehle exportieren. Den Export mit Klartextwerten nur an einem geschützten Ort ablegen. Offene Dateien und Sitzungen sichern und AntiGem beenden. Im Android-Ordner **Downloads** die Datei **`AntiGem-Dev-2.0.9-beta.7-QuickAccess.apk`** öffnen und das vorhandene Paket `ai.antidev` aktualisieren. Die bisherige X11-Dev-App kann installiert bleiben. Bei einem Fehler die vorhandene App und ihre Daten behalten.
+
+### Bedienprobe auf dem Telefon
+
+1. Im Terminal den Blitz öffnen. In einer frischen Sammlung gibt es 141 Beispiele. Bei einer vorhandenen Sammlung prüfen, dass eigene Befehle, Änderungen, Favoriten und früher entfernte Beispiele ihren Zustand behalten. Das Menü schließen und erneut öffnen. Die neuen Vorlagen sollten jeweils nur einmal vorkommen.
+2. Unter **Variablen** eine globale Variable `MAIL` mit der Beschreibung „Testadresse“ und einem fiktiven Wert anlegen. Beim Anlegen eines Befehls nach der Beschreibung suchen. Langes Drücken oder das Info-Symbol zeigt Beschreibung und Wert, kurzes Tippen fügt `@[$MAIL]` ein.
+3. Die [Testvorlage](antigem-befehle-und-ssh.md#eine-variable-ausprobieren) speichern und `MAIL` zu `CONTACT` umbenennen. Die Anzahl betroffener Vorlagen und die neue Vorschau prüfen. Falls es eine gleichnamige Ordnervariable gibt, im betreffenden Projekt zusätzlich die Werte kontrollieren.
+4. Im richtigen Git-Ordner **git remote -v** und **git push · gitea · dry run** prüfen. Das Terminal wartet nach dem Einfügen auf Enter. Ein Probelauf greift auf den Server zu. Für die QNAP-Einträge zuerst die SSH-Sitzung zum NAS auswählen.
+
+### Lokaler Teststand
+
+- Basis `standalone-dev` mit Beta 7 bei `a8045999`. Der App-Quellstand `9b0656ad` enthält die neuen Schnellbefehle. Sprachpaket `568486d`, Android-Skripte `0eb0d6e` und X11 `991b430`.
+- 88 gezielte Android-Unit-Tests einschließlich 14 Schnellbefehls- und Archivtests, 217 Go-Tests der IDE-Bridge, zwei Changelog-Tests und vier Tests für die Veröffentlichung bestanden. Alle 141 Vorlagen mit Testwerten aufgelöst und mit `bash -n` geprüft. 53 unterschiedliche Git-Vorlagen liefen zusätzlich gegen lokale Test-Repositories. QNAP-Befehle wurden auf dem NAS nicht ausgeführt.
+- Je 500 Messungen mit warmem Dateicache in der Ubuntu-JVM auf dem Telefon. Einlesen, Prüfen und Gruppieren brauchten bei 141 Vorlagen im Median 0,73 ms und beim 95. Perzentil 1,39 ms. Bei 321 Vorlagen waren es 0,95 und 1,41 ms. Die Messung umfasst weder Kaltstart noch Darstellung auf dem Bildschirm.
+- Für den lokalen Kotlin-Schritt zunächst die Ergebnisse des letzten Dev-Builds `011badce` aus dem Gradle-Cache laden und im selben Buildverzeichnis auf den neuen Stand wechseln. Der inkrementelle Build lief mit einem Worker, Kotlin im Gradle-Prozess und `-Xmx2350m`. Die [Einstellungen für Ubuntu ARM64](antigem-ubuntu-arm64-build-tools.md) gelten für die lokale Arbeitskopie.
+- Die Bedienprobe der neuen Version bei 580 dp bleibt offen. Beim Erstellen der APK blieben die installierte App und die laufende Sitzung unverändert.
+
+## Frühere Beta 6 mit Schnellbefehlen im Terminal
 
 **`AntiGem-Dev-2.0.9-beta.6-QuickAccess.apk`** in Android unter **Downloads** auswählen. Der Dateiname unterscheidet den Build vom vorherigen mit gleicher Versionsnummer. Das Paket `ai.antidev` bleibt bei Version 167. Vor dem Aktualisieren offene Arbeiten sichern und die laufende Codex-Sitzung beenden. Die X11-Begleit-App bleibt unverändert. Bei einem Fehler App und Daten behalten.
 
