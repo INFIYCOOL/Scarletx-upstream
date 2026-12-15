@@ -1,0 +1,43 @@
+name: Verify
+
+# Compile check and unit tests for this branch (the Debug APK workflow builds and
+# publishes the APK; this one is the fast feedback that the code compiles and tests pass).
+on:
+  workflow_dispatch:
+  push:
+    branches: [ merge-test ]
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v5
+
+      # termux-am and termux-terminal-emulator are build submodules (see settings.gradle.kts).
+      - name: Fetch Termux build submodules
+        run: git submodule update --init --depth 1 termux-am termux-terminal-emulator
+
+      - name: Set up Java 21
+        uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - name: Set up Go
+        uses: actions/setup-go@v6
+        with:
+          go-version-file: agy_ide_bridge/go.mod
+          cache: true
+          cache-dependency-path: agy_ide_bridge/go.sum
+
+      - name: Setup Gradle
+        uses: gradle/actions/setup-gradle@v5
+
+      # testDebugUnitTest compiles main + test sources and runs the JVM unit tests
+      # (JevMcpTest, JevResultTest, ...), which is exactly what a local check would do.
+      - name: Compile and run unit tests
+        run: ./gradlew :app:testDebugUnitTest --stacktrace

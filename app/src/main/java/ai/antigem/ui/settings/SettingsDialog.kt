@@ -66,6 +66,8 @@ import ai.antigem.domain.model.AiModel
 import ai.antigem.domain.model.AgentKind
 import ai.antigem.domain.model.ModelQuota
 import ai.antigem.data.preferences.AuthPreferences
+import ai.antigem.data.agent.jev.JevEngine.PRESET_NAME as JEV_PRESET_NAME
+import ai.antigem.data.agent.jev.JevEngine.PRESET_SUBTITLE as JEV_PRESET_SUBTITLE
 import ai.antigem.data.local.LocalEnvironmentManager
 import ai.antigem.theme.*
 import kotlin.math.roundToInt
@@ -4186,6 +4188,7 @@ private fun McpSubScreen(
                     localSpec(bridge.ANDROID_AUTOMATION_MCP_NAME, "/android")),
                 McpPreset(L.common.notesToDos, L.settings.dialog.readEditYourNotes, Icons.Outlined.EditNote, ai.antigem.theme.AppColors.warning, localSpec(bridge.NOTES_MCP_NAME, "/notes")),
                 McpPreset(L.common.jarvis, L.settings.dialog.voiceControlOfThisApp, Icons.Outlined.RecordVoiceOver, ai.antigem.theme.AppColors.accentTeal, localSpec(bridge.JARVIS_MCP_NAME, "/jarvis")),
+                McpPreset(JEV_PRESET_NAME, JEV_PRESET_SUBTITLE, Icons.Outlined.FlashOn, ai.antigem.theme.AppColors.accentIndigo, localSpec(bridge.JEV_MCP_NAME, "/jev")),
                 McpPreset(L.common.theme, L.settings.dialog.createSwitchAppThemes, Icons.Outlined.Palette, ai.antigem.theme.AppColors.accentAlt, localSpec(bridge.THEME_MCP_NAME, "/theme")),
                 McpPreset(L.common.language, L.settings.dialog.translateTheAppAddLanguages, Icons.Outlined.Translate, ai.antigem.theme.AppColors.accentTeal, localSpec(bridge.LANGUAGE_MCP_NAME, "/language")),
                 McpPreset(L.pets.packs.mcpTitle, L.pets.packs.mcpSub, Icons.Outlined.Pets, ai.antigem.theme.AppColors.accentPink, localSpec(bridge.PET_MCP_NAME, "/pet")),

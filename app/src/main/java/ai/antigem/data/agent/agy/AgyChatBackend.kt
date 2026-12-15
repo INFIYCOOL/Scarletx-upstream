@@ -3045,47 +3045,8 @@ class AgyChatBackend(
         job.start()
     }
 
-    /** Formats a Jev tool result into human-readable text for display. */
-    private fun jevResultText(result: org.json.JSONObject): String {
-        return try {
-            val tool = result.optString("tool", "")
-            val ok = result.optBoolean("ok", true)
-            val builder = StringBuilder()
-            if (!ok) {
-                builder.append("Jev error: ")
-                builder.append(result.optString("error", "unknown error"))
-            } else {
-                when (tool) {
-                    "jev_yes_no" -> {
-                        builder.append("Decision: ")
-                        builder.append(result.optString("answer", ""))
-                        val reason = result.optString("reason", "")
-                        if (reason.isNotBlank()) builder.append(" (").append(reason).append(")")
-                    }
-                    "jev_choice" -> {
-                        builder.append("Choice: ")
-                        builder.append(result.optString("choice", ""))
-                    }
-                    "jev_rate" -> {
-                        builder.append("Rating: ")
-                        builder.append(result.optInt("score", 0))
-                        builder.append("/")
-                        builder.append(result.optInt("maxScore", 10))
-                    }
-                    "jev_batch" -> {
-                        builder.append("Batch complete: ")
-                        builder.append(result.optInt("done", 0))
-                        builder.append(" / ")
-                        builder.append(result.optInt("total", 0))
-                    }
-                    else -> builder.append(result.toString(2))
-                }
-            }
-            builder.toString()
-        } catch (e: Exception) {
-            result.toString()
-        }
-    }
+    /** Formats a Jev tool result into human-readable text for display (see JevResult). */
+    private fun jevResultText(result: org.json.JSONObject): String = ai.antigem.data.agent.jev.JevResult.summary(result)
 
     fun approveAndExecuteTerminalTool(
         toolCall: ai.antigem.domain.model.ToolCall,

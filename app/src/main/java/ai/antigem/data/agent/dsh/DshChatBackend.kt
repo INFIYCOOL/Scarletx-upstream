@@ -252,6 +252,8 @@ class DshChatBackend(
     /** dsh is enabled: check the server, read the chats, follow the event stream (dsh itself is not started). */
     fun start() {
         if (loopJob?.isActive == true) return
+        // native Jev orchestrator for Type 1 decision tasks (no MCP overhead), as every other tool-backed agent does
+        trajectoryEngine.initJevOrchestrator(backendScope)
         loopJob = backendScope.launch {
             refreshStatus()
             if (_status.value?.installed == true) {

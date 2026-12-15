@@ -2,6 +2,7 @@ package ai.antigem.data.agent.jev
 
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import android.util.Log
 import org.json.JSONArray
 import org.json.JSONObject
 import ai.antigem.data.jev.JevMcp
@@ -24,8 +25,19 @@ import ai.antigem.data.jev.JevMcp
  */
 object JevEngine {
 
+    /** The MCP server name jev is registered under (AndroidLocalBridgeServer's JEV_MCP_NAME is the same). */
+    const val MCP_NAME = "jev_mcp"
+
+    /** The preset tile's title and subtitle in every agent's MCP settings. */
+    const val PRESET_NAME = "Jev"
+    const val PRESET_SUBTITLE = "Fast batch triage, tagging and scoring decisions"
+
     /** Whether Jev is available (network reachable, not rate-limited). */
     var isAvailable: Boolean = true
+
+    /** Consecutive failed calls; after [UNAVAILABLE_AFTER] the engine is marked unavailable until a health check passes. */
+    private var consecutiveFailures: Int = 0
+    private const val UNAVAILABLE_AFTER = 3
 
     /** Last Jev call latency in milliseconds, for observability. */
     var lastLatencyMs: Long = 0
@@ -45,11 +57,14 @@ object JevEngine {
             val result = JevMcp.call("jev_health", JSONObject())
             lastLatencyMs = System.currentTimeMillis() - start
             isAvailable = true
+            consecutiveFailures = 0
             successCount++
+            Log.d("Jev", "health ok (${lastLatencyMs}ms)")
             result
         } catch (e: Exception) {
             isAvailable = false
             lastLatencyMs = System.currentTimeMillis() - start
+            Log.w("Jev", "health failed: ${e.message}")
             JevMcp.err(e.message ?: e.javaClass.simpleName)
         }
     }
@@ -218,9 +233,14 @@ object JevEngine {
             val result = JevMcp.call(toolName, args)
             lastLatencyMs = System.currentTimeMillis() - start
             successCount++
+            consecutiveFailures = 0
+            Log.d("Jev", "$toolName ok (${lastLatencyMs}ms)")
             return result
         } catch (e: Exception) {
             lastLatencyMs = System.currentTimeMillis() - start
+            consecutiveFailures++
+            if (consecutiveFailures >= UNAVAILABLE_AFTER) isAvailable = false
+            Log.w("Jev", "$toolName failed (${consecutiveFailures}x): ${e.message}")
             return JevMcp.err(e.message ?: e.javaClass.simpleName)
         }
     }

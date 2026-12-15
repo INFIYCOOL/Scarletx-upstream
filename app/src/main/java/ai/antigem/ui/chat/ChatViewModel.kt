@@ -110,6 +110,13 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
             store.currentConversation.map { it?.agent?.name ?: "none" }.distinctUntilChanged()
                 .collect { ai.antigem.crash.CrashBreadcrumbs.chatAgent = it }
         }
+        // jev is offered to every agent once (it was only ever wired into Antigravity's config)
+        viewModelScope.launch {
+            runCatching {
+                val headers = mapOf(ai.antigem.data.remote.McpDeviceId.HEADER to ai.antigem.data.remote.LocalServerAuth.key(application))
+                ai.antigem.data.agent.jev.JevMcpSeeder.seedOnce(application, headers, claudeConfig, codexBackend, openCodeBackend, dshBackend)
+            }.onFailure { android.util.Log.w("Jev", "seed failed: ${it.message}") }
+        }
     }
 
     private val isClaudeActive get() = store.currentConversation.value?.agent == AgentKind.CLAUDE

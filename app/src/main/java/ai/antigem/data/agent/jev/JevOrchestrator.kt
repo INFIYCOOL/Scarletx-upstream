@@ -2,6 +2,7 @@ package ai.antigem.data.agent.jev
 
 import ai.antigem.domain.chat.TrajectoryEngine
 import ai.antigem.data.jev.JevMcp
+import android.util.Log
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -44,6 +45,13 @@ class JevOrchestrator private constructor(
 
     /** Confidence threshold for auto-acting on Jev results (default 0.75). */
     var confidenceThreshold: Double = 0.75
+
+    /**
+     * Confidence a routing decision itself needs before jev is tried (default 0.5).
+     * Kept separate from [confidenceThreshold]: routing decisions score 0.6-0.8, while auto-acting needs
+     * a much higher confidence in jev's answer. Using one threshold for both meant only batch could ever route.
+     */
+    var routingThreshold: Double = 0.5
 
     /** Minimum items for automatic jev_batch routing (default 5). */
     var minBatchItems: Int = 5
@@ -241,9 +249,12 @@ class JevOrchestrator private constructor(
         if (!autoRouteEnabled || !isAvailable) return null
 
         val decision = shouldUseJev(userPrompt, context)
-        if (!decision.shouldUse || decision.confidence < confidenceThreshold) return null
+        if (!decision.shouldUse || decision.confidence < routingThreshold) {
+            Log.d("Jev", "autoRoute: no route (tool=${decision.recommendedTool}, confidence=${decision.confidence})")
+            return null
+        }
 
-        return when (decision.recommendedTool) {
+        val routed = when (decision.recommendedTool) {
             "jev_yes_no" -> {
                 // Extract a yes/no question from the prompt
                 val question = extractYesNoQuestion(userPrompt)
@@ -277,25 +288,15 @@ class JevOrchestrator private constructor(
             "jev_rate" -> null // Requires explicit levels - don't auto-route
             else -> null
         }
+        Log.d("Jev", "autoRoute: tool=${decision.recommendedTool} routed=${routed != null} autoActed=${routed?.autoActed}")
+        return routed
     }
 
     /**
      * Check if a Jev result indicates high confidence (auto-act threshold met).
+     * Reads the real answer shapes through JevResult (the result is an MCP envelope, not the answers themselves).
      */
-    private fun isAutoAct(result: JSONObject): Boolean {
-        val answers = result.optJSONObject("answers") ?: return false
-        val keys = answers.keys()
-        while (keys.hasNext()) {
-            val id = keys.next()
-            val ans = answers.optJSONObject(id) ?: continue
-            val noul = ans.optDouble("noul", -1.0)
-            val confidence = ans.optDouble("confidence", -1.0)
-            if (noul >= 0.85 || noul <= 0.15 || confidence >= confidenceThreshold) {
-                return true
-            }
-        }
-        return false
-    }
+    private fun isAutoAct(result: JSONObject): Boolean = JevResult.isConfident(result, confidenceThreshold)
 
     /**
      * Extract a yes/no question from a user prompt (simple heuristic).
@@ -319,6 +320,7 @@ class JevOrchestrator private constructor(
     private fun extractItems(prompt: String): List<JSONObject> {
         val items = mutableListOf<JSONObject>()
         val lines = prompt.split("\n").filter { it.trim().isNotEmpty() }
+        val numbered = Regex("^\\d+[.)]\\s+(.+)$")
         for ((i, line) in lines.withIndex()) {
             val trimmed = line.trim()
             if (trimmed.startsWith("-") || trimmed.startsWith("•") || trimmed.startsWith("*")) {
@@ -326,10 +328,14 @@ class JevOrchestrator private constructor(
                 if (itemText.isNotEmpty()) {
                     items.add(JSONObject().put("id", "item_$i").put("state", itemText))
                 }
-            } else if (trimmed.matches(Regex("\\d+[.]"))) {
-                val itemText = trimmed.dropWhile { it.isDigit() || it == '.' || it == ')' || it == ' ' }.trim()
-                if (itemText.isNotEmpty()) {
-                    items.add(JSONObject().put("id", "item_$i").put("state", itemText))
+            } else {
+                // "1. text" / "1) text": the number is a marker, not part of the item
+                val m = numbered.find(trimmed)
+                if (m != null) {
+                    val itemText = m.groupValues[1].trim()
+                    if (itemText.isNotEmpty()) {
+                        items.add(JSONObject().put("id", "item_$i").put("state", itemText))
+                    }
                 }
             }
         }

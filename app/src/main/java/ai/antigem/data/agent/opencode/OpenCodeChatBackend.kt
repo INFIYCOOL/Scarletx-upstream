@@ -952,16 +952,6 @@ class OpenCodeChatBackend(
         }
         if (delivery == null) store.attachments.value = emptyList()
         val text = content.trim()
-        // Jev auto-route: deterministic tasks are handled natively (or Jev tools offered) without the LLM agent
-        backendScope.launch(Dispatchers.Main) {
-            val route = trajectoryEngine.autoRouteJev(text)
-            if (route != null && route.autoActed) {
-                ai.antigem.ui.components.AppToastHelper.showToast(
-                    "Jev: ${jevResultText(route.result)}", ai.antigem.ui.components.ChatToastType.INFO
-                )
-                return@launch
-            }
-        }
         val title = if (conv.title == "New Chat" || conv.title.isBlank()) {
             val first = ai.antigem.data.remote.PromptExpansion.collapse(text.ifBlank { L.agent.openCodeChatBackend.attachment }).lines().firstOrNull { it.isNotBlank() } ?: L.agent.openCodeChatBackend.chat
             first.take(40) + if (first.length > 40) "..." else ""
@@ -973,6 +963,15 @@ class OpenCodeChatBackend(
         val msgId = newId("msg", descending = false)
         val variant = _variant.value
         return backendScope.launch(worker) {
+            // Jev auto-route: deterministic tasks are handled natively without the LLM agent, in this same
+            // coroutine so the message is never sent after a route already answered it.
+            val route = trajectoryEngine.autoRouteJev(text)
+            if (route != null && route.autoActed) {
+                _toasts.tryEmit("Jev: ${jevResultText(route.result)}")
+                delivery?.accepted()
+                onAccepted?.invoke()
+                return@launch
+            }
             if (attachedId != conv.id) attachTranscript(conv.id)
             // OpenCode was still replying in this chat: the message waits in its queue (its checkpoint is mid-turn)
             val busy = transcript.isTurnActive || conv.id in activeTurns
@@ -1078,47 +1077,8 @@ class OpenCodeChatBackend(
         }
     }
 
-    /** Formats a Jev tool result into human-readable text for display. */
-    private fun jevResultText(result: org.json.JSONObject): String {
-        return try {
-            val tool = result.optString("tool", "")
-            val ok = result.optBoolean("ok", true)
-            val builder = StringBuilder()
-            if (!ok) {
-                builder.append("Jev error: ")
-                builder.append(result.optString("error", "unknown error"))
-            } else {
-                when (tool) {
-                    "jev_yes_no" -> {
-                        builder.append("Decision: ")
-                        builder.append(result.optString("answer", ""))
-                        val reason = result.optString("reason", "")
-                        if (reason.isNotBlank()) builder.append(" (").append(reason).append(")")
-                    }
-                    "jev_choice" -> {
-                        builder.append("Choice: ")
-                        builder.append(result.optString("choice", ""))
-                    }
-                    "jev_rate" -> {
-                        builder.append("Rating: ")
-                        builder.append(result.optInt("score", 0))
-                        builder.append("/")
-                        builder.append(result.optInt("maxScore", 10))
-                    }
-                    "jev_batch" -> {
-                        builder.append("Batch complete: ")
-                        builder.append(result.optInt("done", 0))
-                        builder.append(" / ")
-                        builder.append(result.optInt("total", 0))
-                    }
-                    else -> builder.append(result.toString(2))
-                }
-            }
-            builder.toString()
-        } catch (e: Exception) {
-            result.toString()
-        }
-    }
+    /** Formats a Jev tool result into human-readable text for display (see JevResult). */
+    private fun jevResultText(result: org.json.JSONObject): String = ai.antigem.data.agent.jev.JevResult.summary(result)
 
     private fun attachmentPart(a: ChatAttachment, files: MutableList<JsonObject>, notes: MutableList<String>) {
         // its own data, or (a picture shown from a saved file) the file's

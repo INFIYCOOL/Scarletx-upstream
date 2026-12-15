@@ -171,10 +171,14 @@ object GlobalContext {
         append("$h Asking the user\n")
         append("Request vague or ambiguous? Don't guess: ask with your question tool (e.g. AskUserQuestion), all at once, with a few options.\n\n")
         append("$h Node projects\n")
-        append("New projects: use pnpm (faster, less disk) unless the user says otherwise. Existing npm projects (package-lock.json) stay on npm.\n\n")
-        append("$h Fast decisions (Jev)\n")
-        append("- For batch classification/triage (5+ items) or 2+ criteria on one record, call `jev_batch` or `jev_ask` (`compact: true`) instead of writing per-item prose; auto-act at `confidence >= 0.75` (`noul >= 0.85` / `<= 0.15`).\n")
-        append("- Keep regex/dedup in code; never use Jev for prose, code, or trivial single checks.")
+        append("New projects: use pnpm (faster, less disk) unless the user says otherwise. Existing npm projects (package-lock.json) stay on npm.\n")
+        // Only when an agent can actually reach jev: telling agents to call jev_batch without the tool made
+        // them improvise the work item by item. JevEngine is available once any harness seeded jev_mcp.
+        if (ai.antigem.data.agent.jev.JevEngine.isAvailable) {
+            append("\n$h Fast decisions (Jev)\n")
+            append("- If a jev_batch / jev_ask tool is available, use it for batch classification/triage (5+ items) or 2+ criteria on one record instead of writing per-item prose; auto-act at `confidence >= 0.75` (`noul >= 0.85` / `<= 0.15`).\n")
+            append("- Keep regex/dedup in code; never use Jev for prose, code, or trivial single checks.")
+        }
     }.trimEnd()
 
     // ------------------------------------------------------------------ what goes where
