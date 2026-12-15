@@ -12,6 +12,8 @@ Im privaten Repository **kriz/antigem → Actions → AntiGem Dev APKs → Workf
 
 `check` und `verify` brauchen keine hinterlegten Signierschlüssel. Für den ersten Versuch `check` auswählen. `verify` benötigt mehrere GB für Android SDK, zwei NDKs, Go, Gradle und die Quellen. Nur auf einem vertrauenswürdigen Runner starten. Der Job verwendet das Label `ubuntu-latest` und benötigt Linux x86_64, Internetzugang und Zugriff auf die interne Gitea-Adresse. Die Pakete werden im kurzlebigen Job-Container installiert.
 
+Der Android-Build auf dem Runner erlaubt dem Gradle-Prozess bis zu 10 GiB Java-Heap und vier logische Prozessoren. Kotlin läuft in diesem Prozess. Ein vollständiger Neubau hat die früheren 4 GiB beim Kompilieren überschritten. Der Container braucht zusätzlich Platz für native Bibliotheken und andere Prozesse. Der lokale Build auf dem Telefon behält seine eigenen Speichergrenzen.
+
 ## Paketnamen
 
 Unter **Einstellungen → Actions → Variablen** sind zwei optionale Einträge möglich. Ein separates Environment ist unnötig.
@@ -24,6 +26,8 @@ Unter **Einstellungen → Actions → Variablen** sind zwei optionale Einträge 
 Beide IDs müssen verschieden sein und je genau zehn ASCII-Zeichen enthalten. AntiGem ersetzt `com.termux` in bestehenden Binärdateien byteweise. Die Bestandteile beginnen mit einem Kleinbuchstaben, danach sind Kleinbuchstaben, Ziffern und Unterstriche zulässig. Mindestens ein Punkt trennt die Bestandteile. `ai.antigem` und `com.termux` sind reserviert. `ai.antidev` bleibt Debug vorbehalten.
 
 Ein anderer Paketname legt eine getrennte App mit eigenen Daten an. Für ein Update der vorhandenen Dev-App die Debug-ID beibehalten. Die passende X11-App verwendet dieselbe Signatur und gemeinsame Android-UID. [Android beschreibt die Anforderungen an die Signatur](https://developer.android.com/studio/publish/app-signing).
+
+Die Paketwahl ändert die Standardports der lokalen Dienste nicht. Debug und Release verwenden verschiedene Ports. Bei gleichzeitigem Betrieb von zwei Release-Apps, etwa dem Original und dem Fork, können sich die lokalen Dienste in die Quere kommen. Vor dem Wechsel aktive Arbeit sichern und den anderen lokalen Server beenden.
 
 ## Einmalig die Schlüssel hinterlegen
 

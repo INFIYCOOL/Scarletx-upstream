@@ -41,7 +41,10 @@ x11="$BUILD_ROOT/termux-x11"
 server="$x11/lorie-app/build/outputs/apk/sharedUid/$variant/termux-x11-universal-sharedUid-$variant.apk"
 debs=("$x11"/shell-loader/build/outputs/companion/antigem-termux-x11-dev-*-all.deb)
 [[ -s $server && ${#debs[@]} == 1 && -s ${debs[0]} ]]
-"${gradle[@]}" -Pchroot=true -Pnetcap=bundle -Pabi=arm64 \
+# A cold build compiles all Compose sources in this JVM. Keep the higher limit
+# local to the CI app invocation so X11 and phone builds keep their own budgets.
+"${gradle[@]}" "-Dorg.gradle.jvmargs=-Xmx10240m -XX:ActiveProcessorCount=4 -XX:+UseG1GC -Dfile.encoding=UTF-8" \
+    -Pchroot=true -Pnetcap=bundle -Pabi=arm64 \
     "-PforkVariant=$variant" "-PforkApplicationId=$owner" \
     "-PandroidDevScriptsDir=$BUILD_ROOT/antigem_plugins/android-dev/skills/android-dev/scripts" \
     "-PdevGermanPack=$BUILD_ROOT/antigem_languages/languages/de/de.json" \
