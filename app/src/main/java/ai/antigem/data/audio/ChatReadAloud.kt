@@ -526,7 +526,10 @@ object ChatReadAloud {
             return
         }
 
-        runCatching { engine.setSpeechRate(plan.speed) }
+        runCatching {
+            JarvisVoice.applyTtsPreferences(engine, applyRate = false)
+            engine.setSpeechRate(plan.speed)
+        }
         val firstResult = runCatching {
             engine.speak(plan.firstSlice, TextToSpeech.QUEUE_FLUSH, null, utteranceId(token, plan.firstIdx, plan.firstOffset))
         }.getOrDefault(TextToSpeech.ERROR)

@@ -247,16 +247,23 @@ object JarvisVoice {
         d?.complete(Unit)
     }
 
+    /** Applies the user's Jarvis TTS voice, language, pitch, and (optionally) speech rate to [engine]. */
+    fun applyTtsPreferences(engine: TextToSpeech, applyRate: Boolean = true) {
+        if (applyRate) {
+            engine.setSpeechRate(JarvisPreferences.ttsRate.value.coerceIn(0.4f, 2.5f))
+        }
+        engine.setPitch(JarvisPreferences.ttsPitch.value.coerceIn(0.4f, 2f))
+        val voiceName = JarvisPreferences.ttsVoice.value
+        val lang = JarvisPreferences.ttsLanguage.value
+        val chosen = if (voiceName.isNotBlank()) engine.voices?.firstOrNull { it.name == voiceName } else null
+        if (chosen != null) engine.voice = chosen
+        else if (lang.isNotBlank()) engine.language = Locale.forLanguageTag(lang)
+    }
+
     private suspend fun speakAndroid(text: String) {
         val engine = ensureTts() ?: return
         withContext(Dispatchers.Main) {
-            engine.setSpeechRate(JarvisPreferences.ttsRate.value.coerceIn(0.4f, 2.5f))
-            engine.setPitch(JarvisPreferences.ttsPitch.value.coerceIn(0.4f, 2f))
-            val voiceName = JarvisPreferences.ttsVoice.value
-            val lang = JarvisPreferences.ttsLanguage.value
-            val chosen = if (voiceName.isNotBlank()) engine.voices?.firstOrNull { it.name == voiceName } else null
-            if (chosen != null) engine.voice = chosen
-            else if (lang.isNotBlank()) engine.language = Locale.forLanguageTag(lang)
+            applyTtsPreferences(engine)
         }
         val id = "jarvis-" + System.nanoTime()
         val done = CompletableDeferred<Unit>()
