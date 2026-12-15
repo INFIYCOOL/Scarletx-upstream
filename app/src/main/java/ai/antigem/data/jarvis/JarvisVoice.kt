@@ -3,7 +3,9 @@ package ai.antigem.data.jarvis
 import android.content.Context
 import android.media.AudioAttributes
 import android.media.AudioFocusRequest
+import android.media.AudioFormat
 import android.media.AudioManager
+import android.media.AudioTrack
 import android.media.MediaPlayer
 import android.os.Build
 import android.speech.tts.TextToSpeech
@@ -336,12 +338,12 @@ object JarvisVoice {
             return false
         }
         return try {
-            val bytes = withContext(Dispatchers.IO) {
-                if (engine == "google_cloud") googleCloud(text, key) else openAiSpeech(text, key)
+            val audio = withContext(Dispatchers.IO) {
+                if (engine == "google_cloud") googleCloud(text, key)?.let { SpeechAudio(it, "audio/mpeg") } else openAiSpeech(text, key)
             }
-            if (bytes == null || bytes.isEmpty()) return false
+            if (audio == null || audio.bytes.isEmpty()) return false
             _lastError.value = null
-            playBytes(bytes)
+            playSpeech(audio)
             true
         } catch (e: kotlinx.coroutines.CancellationException) {
             throw e
@@ -385,7 +387,7 @@ object JarvisVoice {
         base: String = JarvisPreferences.ttsBaseUrl.value.trim().trimEnd('/').ifBlank { "https://api.openai.com/v1" },
         model: String = JarvisPreferences.ttsModel.value.ifBlank { "tts-1" },
         voice: String = JarvisPreferences.ttsVoice.value.ifBlank { "alloy" }
-    ): ByteArray? {
+    ): SpeechAudio? {
         val body = JSONObject().apply {
             put("model", model)
             put("input", text)
@@ -400,17 +402,106 @@ object JarvisVoice {
             .build()
         http.newCall(req).execute().use { resp ->
             if (!resp.isSuccessful) error("HTTP ${resp.code} ${resp.body?.string().orEmpty().take(160)}")
-            return resp.body?.bytes()
+            val bytes = resp.body?.bytes() ?: return null
+            // the API may send MP3 (what we ask), or WAV/OGG/FLAC/raw PCM whatever it has: keep its type
+            return SpeechAudio(bytes, resp.header("Content-Type").orEmpty())
         }
     }
 
-    private suspend fun playBytes(bytes: ByteArray) {
-        val file = File(app.cacheDir, "jarvis_tts_${System.nanoTime()}.mp3")
-        withContext(Dispatchers.IO) { file.writeBytes(bytes) }
-        try {
-            playFile(file)
-        } finally {
-            file.delete()
+    // ---- TTS answers: an API may send MP3, WAV, OGG, FLAC or raw PCM, whatever format it has
+
+    /** One TTS answer: its bytes and the Content-Type the API gave (empty when none). */
+    data class SpeechAudio(val bytes: ByteArray, val contentType: String = "") {
+        /** "mp3", "wav", "ogg", "flac" or "pcm": read from the bytes' header, else from the content type. */
+        val format: String get() = speechFormat(bytes, contentType)
+        /** Raw PCM's sample rate: the content type's rate, else 24 kHz (what OpenAI-style TTS returns). */
+        val pcmRate: Int get() = Regex("rate=(\\d+)", RegexOption.IGNORE_CASE).find(contentType)?.groupValues?.get(1)?.toIntOrNull() ?: 24_000
+    }
+
+    private fun speechFormat(bytes: ByteArray, contentType: String): String {
+        if (bytes.size >= 4) {
+            val b0 = bytes[0].toInt() and 0xff
+            val b1 = bytes[1].toInt() and 0xff
+            val b2 = bytes[2].toInt() and 0xff
+            val b3 = bytes[3].toInt() and 0xff
+            when {
+                b0 == 'R'.code && b1 == 'I'.code && b2 == 'F'.code && b3 == 'F'.code -> return "wav"
+                b0 == 'O'.code && b1 == 'g'.code && b2 == 'g'.code && b3 == 'S'.code -> return "ogg"
+                b0 == 'f'.code && b1 == 'L'.code && b2 == 'a'.code && b3 == 'C'.code -> return "flac"
+                b0 == 'I'.code && b1 == 'D'.code && b2 == '3'.code -> return "mp3"
+                // MP3 frame sync: 11 set bits
+                b0 == 0xff && (b1 and 0xe0) == 0xe0 -> return "mp3"
+            }
+        }
+        val ct = contentType.lowercase()
+        return when {
+            "mpeg" in ct || "mp3" in ct -> "mp3"
+            "wav" in ct -> "wav"
+            "ogg" in ct -> "ogg"
+            "flac" in ct -> "flac"
+            "pcm" in ct || "l16" in ct -> "pcm"
+            else -> "mp3" // what we asked for
+        }
+    }
+
+    private suspend fun playSpeech(audio: SpeechAudio) {
+        if (audio.format == "pcm") {
+            playPcm(audio.bytes, audio.pcmRate)
+        } else {
+            val file = File(app.cacheDir, "jarvis_tts_${System.nanoTime()}.${audio.format}")
+            withContext(Dispatchers.IO) { file.writeBytes(audio.bytes) }
+            try {
+                playFile(file)
+            } finally {
+                file.delete()
+            }
+        }
+    }
+
+    /** Raw PCM (16-bit mono) through AudioTrack: MediaPlayer cannot play a stream without a header. */
+    private suspend fun playPcm(bytes: ByteArray, rate: Int) {
+        if (bytes.isEmpty()) return
+        withContext(Dispatchers.IO) {
+            val minBuf = AudioTrack.getMinBufferSize(rate, AudioFormat.CHANNEL_OUT_MONO, AudioFormat.ENCODING_PCM_16BIT)
+            val track = try {
+                AudioTrack.Builder()
+                    .setAudioAttributes(
+                        AudioAttributes.Builder()
+                            .setUsage(AudioAttributes.USAGE_ASSISTANT)
+                            .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
+                            .build()
+                    )
+                    .setAudioFormat(
+                        AudioFormat.Builder()
+                            .setSampleRate(rate)
+                            .setEncoding(AudioFormat.ENCODING_PCM_16BIT)
+                            .setChannelMask(AudioFormat.CHANNEL_OUT_MONO)
+                            .build()
+                    )
+                    .setTransferMode(AudioTrack.MODE_STREAM)
+                    .setBufferSizeInBytes(maxOf(minBuf, rate))
+                    .build()
+            } catch (e: Exception) {
+                Log.w(TAG, "PCM AudioTrack: ${e.message}")
+                return@withContext
+            }
+            try {
+                track.play()
+                var off = 0
+                while (off < bytes.size) {
+                    val w = track.write(bytes, off, bytes.size - off)
+                    if (w <= 0) break
+                    off += w
+                }
+                // wait for the buffered tail to be heard (the head position counts played frames)
+                val frames = off / 2
+                val started = System.currentTimeMillis()
+                val cap = 5_000L + frames * 1000L / rate
+                while (track.playbackHeadPosition < frames && System.currentTimeMillis() - started < cap) delay(50)
+            } finally {
+                runCatching { track.stop() }
+                runCatching { track.release() }
+            }
         }
     }
 
@@ -546,13 +637,20 @@ object JarvisVoice {
     suspend fun preview(text: String, baseUrl: String, key: String, model: String, voice: String): Result<Unit> = runCatching {
         if (key.isBlank()) { _lastError.value = L.jarvis.voice.noApiKeySetForThe; error("no API key") }
         val base = baseUrl.trim().trimEnd('/').ifBlank { "https://api.openai.com/v1" }
-        val cached = File(app.cacheDir, "jarvis_tts_preview_${Integer.toHexString("$base|$model|$voice|$text".hashCode())}.mp3")
-        if (!cached.exists() || cached.length() < 512) {
-            val bytes = withContext(Dispatchers.IO) { openAiSpeech(text, key, base, model, voice) } ?: error("empty answer")
-            withContext(Dispatchers.IO) { cached.writeBytes(bytes) }
+        val hash = Integer.toHexString("$base|$model|$voice|$text".hashCode())
+        // the sample is cached under its format (".mp3", ".wav", ".pcm24000"…), so a replay uses the right player
+        val hit = File(app.cacheDir).listFiles { f -> f.name.startsWith("jarvis_tts_preview_$hash.") }?.firstOrNull()
+        val file = if (hit != null && hit.length() >= 512) hit else {
+            val audio = withContext(Dispatchers.IO) { openAiSpeech(text, key, base, model, voice) } ?: error("empty answer")
+            val ext = if (audio.format == "pcm") "pcm${audio.pcmRate}" else audio.format
+            File(app.cacheDir, "jarvis_tts_preview_$hash.$ext").also { f ->
+                withContext(Dispatchers.IO) { f.writeBytes(audio.bytes) }
+            }
         }
         _lastError.value = null
-        playFile(cached)
+        val ext = file.extension
+        if (ext.startsWith("pcm")) playPcm(file.readBytes(), ext.removePrefix("pcm").toIntOrNull() ?: 24_000)
+        else playFile(file)
     }.onFailure { e ->
         if (e !is kotlinx.coroutines.CancellationException) {
             Log.w(TAG, "preview failed: ${e.message}")
