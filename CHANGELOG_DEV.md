@@ -14,6 +14,7 @@ Edit `scripts/changelog_dev.json` and run `python3 scripts/changelog_dev.py` to 
 - Add configurable ten-character Android package names and isolated signing settings for ARM fork builds. Keep the companion, Termux commands, German pack and setup assets aligned with the selected variant.
 - Add a manual Gitea Actions workflow for ARM64 Debug, Release or both with the Ubuntu bridge, pinned translations, setup scripts and X11. The default check verifies the runner and scripts without signing or publishing.
 - Check each APK, X11 companion and command package together. Upload only matching files and SHA-256 checksums to a draft before publishing a versioned Gitea prerelease for the selected commit.
+- Add a full runner verification mode that builds both variants with separate temporary keys, validates the paired APKs and discards the results without creating a release.
 
 ## 2.0.9-beta.6
 

@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-case "$VARIANT" in check|debug|release|both) ;; *) echo "Invalid build selection" >&2; exit 1 ;; esac
+case "$VARIANT" in check|verify|debug|release|both) ;; *) echo "Invalid build selection" >&2; exit 1 ;; esac
 [[ $(uname -sm) == 'Linux x86_64' ]] || { echo "Use a Linux x86_64 runner for the Android NDK"; exit 1; }
 export LC_ALL=C
 for id in "$DEBUG_ID" "$RELEASE_ID"; do

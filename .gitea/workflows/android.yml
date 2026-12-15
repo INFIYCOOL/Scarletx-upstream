@@ -3,12 +3,13 @@ on:
   workflow_dispatch:
     inputs:
       variant:
-        description: ARM64 build with Ubuntu and X11
+        description: ARM64 · check scripts, verify both locally on runner, or publish selected builds
         type: choice
         required: true
         default: check
         options:
           - check
+          - verify
           - debug
           - release
           - both
@@ -63,6 +64,14 @@ jobs:
         if: env.VARIANT != 'check'
         run: bash scripts/gitea/prepare.sh
 
+      - name: Test both variants with disposable keys and no publication
+        if: env.VARIANT == 'verify'
+        shell: bash
+        run: |
+          for variant in debug release; do
+            bash scripts/gitea/build.sh "$variant"
+          done
+
       - name: Build and verify signed Debug pair
         if: env.VARIANT == 'debug' || env.VARIANT == 'both'
         env:
@@ -82,7 +91,7 @@ jobs:
         run: bash scripts/gitea/build.sh release
 
       - name: Publish verified files to Gitea Releases
-        if: env.VARIANT != 'check'
+        if: env.VARIANT == 'debug' || env.VARIANT == 'release' || env.VARIANT == 'both'
         env:
           API_TOKEN: ${{ secrets.GITEA_TOKEN }}
           SERVER: ${{ github.server_url }}

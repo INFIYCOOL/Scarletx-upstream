@@ -7,14 +7,23 @@ case "$variant" in
   release) owner=$RELEASE_ID ;;
   *) exit 1 ;;
 esac
-: "${BUILD_ROOT:?}" "${ANDROID_HOME:?}" "${KEYSTORE_BASE64:?Missing signing keystore for this variant}"
-: "${ANTIGEM_STORE_PASSWORD:?}" "${ANTIGEM_KEY_ALIAS:?}" "${ANTIGEM_KEY_PASSWORD:?}"
+: "${BUILD_ROOT:?}" "${ANDROID_HOME:?}"
 export ANTIGEM_TEST_OWNER="$owner" ANTIGEM_TEST_VARIANT="$variant"
 ANTIGEM_STORE_FILE=$(mktemp "$BUILD_ROOT/keystore-XXXXXXXX")
 export ANTIGEM_STORE_FILE
 trap 'rm -f -- "$ANTIGEM_STORE_FILE"' EXIT
-printf '%s' "$KEYSTORE_BASE64" | base64 --decode > "$ANTIGEM_STORE_FILE"
-unset KEYSTORE_BASE64
+if [[ $VARIANT == verify ]]; then
+    rm -f -- "$ANTIGEM_STORE_FILE"
+    ANTIGEM_STORE_PASSWORD=$(openssl rand -hex 20)
+    export ANTIGEM_STORE_PASSWORD ANTIGEM_KEY_PASSWORD="$ANTIGEM_STORE_PASSWORD" ANTIGEM_KEY_ALIAS=test
+    keytool -genkeypair -keystore "$ANTIGEM_STORE_FILE" -storepass:env ANTIGEM_STORE_PASSWORD \
+      -keypass:env ANTIGEM_KEY_PASSWORD -alias test -keyalg RSA -keysize 2048 -validity 2 -dname "CN=CI Test"
+else
+    : "${KEYSTORE_BASE64:?Missing signing keystore for this variant}"
+    : "${ANTIGEM_STORE_PASSWORD:?}" "${ANTIGEM_KEY_ALIAS:?}" "${ANTIGEM_KEY_PASSWORD:?}"
+    printf '%s' "$KEYSTORE_BASE64" | base64 --decode > "$ANTIGEM_STORE_FILE"
+    unset KEYSTORE_BASE64
+fi
 keytool -list -keystore "$ANTIGEM_STORE_FILE" -storepass:env ANTIGEM_STORE_PASSWORD \
   -alias "$ANTIGEM_KEY_ALIAS" >/dev/null
 
