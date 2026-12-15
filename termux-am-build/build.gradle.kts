@@ -20,7 +20,9 @@ android {
         targetSdk = 27
         versionCode = 2
         versionName = "0.8.1"
-        buildConfigField("String", "TERMUX_PACKAGE_NAME", "\"ai.antigem\"")
+        val caller = providers.gradleProperty("forkApplicationId").getOrElse("ai.antigem")
+        require(caller.matches(Regex("[a-z][a-z0-9_.]{9}")))
+        buildConfigField("String", "TERMUX_PACKAGE_NAME", "\"$caller\"")
     }
     buildFeatures {
         buildConfig = true

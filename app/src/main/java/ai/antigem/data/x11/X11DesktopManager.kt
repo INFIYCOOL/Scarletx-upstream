@@ -65,7 +65,7 @@ object X11DesktopManager {
     private const val COMPANION_DEV = "antigem-termux-x11-dev"
     private const val DEV_APK = "termux-x11-dev.apk"
     private const val DEV_DEB = "$COMPANION_DEV.deb"
-    val devBuild = BuildConfig.DEBUG && BuildConfig.APPLICATION_ID == "ai.antidev"
+    val devBuild = BuildConfig.APPLICATION_ID != "ai.antigem"
     private val devAssets by lazy {
         if (devBuild) appContext.assets.list("x11-dev").orEmpty().toSet() else emptySet()
     }

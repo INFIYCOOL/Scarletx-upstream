@@ -10,7 +10,7 @@ import tarfile
 import zipfile
 from pathlib import Path
 
-OWNER = "ai.antidev"
+OWNER = os.environ.get("ANTIGEM_TEST_OWNER", "ai.antidev")
 SERVER = OWNER + ".x11"
 PERMISSION = OWNER + ".permission.RUN_COMMAND"
 DEV_ASSETS = "assets/x11-dev/"
@@ -36,6 +36,8 @@ def attrs(tree, name):
 
 def verify(apk, package):
     manifest = xml(apk, "AndroidManifest.xml")
+    if os.getenv("ANTIGEM_TEST_VARIANT") == "release":
+        require(all(v in ("false", "0") for v in attrs(manifest, "debuggable")), f"{apk.name} must not be debuggable")
     require(attrs(manifest, "package") == [package], f"{apk.name} package should be {package}")
     require(attrs(manifest, "sharedUserId") == [OWNER], f"{apk.name} sharedUserId must be {OWNER}")
     require(all(v in ("false", "0") for v in attrs(manifest, "testOnly")), f"{apk.name} is testOnly")
