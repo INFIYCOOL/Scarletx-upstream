@@ -1,5 +1,6 @@
 package ai.antigem.data.audio
 
+import ai.antigem.data.jarvis.JarvisPreferences
 import ai.antigem.data.jarvis.JarvisText
 import ai.antigem.data.jarvis.JarvisVoice
 import ai.antigem.i18n.L
@@ -101,7 +102,7 @@ object ChatReadAloud {
 
     private var focusRequest: AudioFocusRequest? = null
 
-    private val _state = MutableStateFlow(ReadAloudState())
+    private val _state = MutableStateFlow(ReadAloudState(speed = JarvisPreferences.ttsRate.value.coerceIn(0.4f, 2.5f)))
     val state: StateFlow<ReadAloudState> = _state.asStateFlow()
 
     private val _progress = MutableStateFlow(ReadAloudProgress())
@@ -527,7 +528,8 @@ object ChatReadAloud {
         }
 
         runCatching {
-            JarvisVoice.applyTtsPreferences(engine)
+            JarvisVoice.applyTtsPreferences(engine, applyRate = false)
+            engine.setSpeechRate(plan.speed)
         }
         val firstResult = runCatching {
             engine.speak(plan.firstSlice, TextToSpeech.QUEUE_FLUSH, null, utteranceId(token, plan.firstIdx, plan.firstOffset))
