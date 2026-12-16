@@ -1,5 +1,6 @@
 package ai.antigem.ui.jarvis
 
+import ai.antigem.theme.AppColors
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
@@ -36,7 +37,7 @@ fun DrawScope.drawJarvisBot(
     lookX: Float = 0f,
     mouth: Float = 0f,
     eyeGrow: Float = 1f,
-    visor: Color = Color(0xFF07101C)
+    visor: Color = AppColors.card
 ) {
     val hw = box * 0.70f
     val hh = box * 0.52f
@@ -97,7 +98,7 @@ fun DrawScope.drawJarvisBot(
  * idle picture while the custom avatar is on (still, faded by [color]'s alpha like the robot).
  */
 @Composable
-fun JarvisBotIcon(size: Dp, color: Color = Cyan, modifier: Modifier = Modifier, animated: Boolean = false, visor: Color = Color(0xFF07101C)) {
+fun JarvisBotIcon(size: Dp, color: Color = AppColors.primary, modifier: Modifier = Modifier, animated: Boolean = false, visor: Color = AppColors.card) {
     val avatar = jarvisAvatar()?.get(ai.antigem.data.jarvis.JarvisAvatar.Slot.IDLE)
     if (avatar != null) {
         Canvas(modifier.size(size)) { drawAvatar(avatar, Offset(this.size.width / 2, this.size.height / 2), this.size.minDimension * 0.46f, color.alpha) }
@@ -121,14 +122,14 @@ fun JarvisBotIcon(size: Dp, color: Color = Cyan, modifier: Modifier = Modifier, 
 
 /** The bot on a round glass badge (headers, the event card); the user's banner picture while the custom avatar is on. */
 @Composable
-fun JarvisBotBadge(size: Dp, color: Color = Cyan, animated: Boolean = false) {
+fun JarvisBotBadge(size: Dp, color: Color = AppColors.primary, animated: Boolean = false) {
     val avatar = jarvisAvatar()?.get(ai.antigem.data.jarvis.JarvisAvatar.Slot.BANNER)
     val fill = if (avatar != null) ai.antigem.data.jarvis.JarvisPreferences.avatarScale.state.collectAsState().value else 1f
     androidx.compose.foundation.layout.Box(Modifier.size(size), contentAlignment = androidx.compose.ui.Alignment.Center) {
         Canvas(Modifier.size(size)) {
             val c = Offset(this.size.width / 2, this.size.height / 2)
             val r = this.size.minDimension / 2
-            drawCircle(Brush.radialGradient(listOf(Color(0xFF16233A), Color(0xFF0A0F1C)), c, r), radius = r, center = c)
+            drawCircle(Brush.radialGradient(listOf(AppColors.surface.copy(alpha = 0.8f), AppColors.card.copy(alpha = 0.6f)), c, r), radius = r, center = c)
             drawCircle(color.copy(alpha = 0.55f), radius = r * 0.94f, center = c, style = Stroke(width = r * 0.07f))
             if (avatar != null) drawAvatar(avatar, c, r * 0.88f * fill.coerceIn(0.6f, 1f))
         }

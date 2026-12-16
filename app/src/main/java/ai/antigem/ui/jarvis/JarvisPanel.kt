@@ -52,6 +52,7 @@ import ai.antigem.data.jarvis.JarvisPreferences
 import ai.antigem.data.jarvis.JarvisTasks
 import kotlinx.coroutines.launch
 import ai.antigem.i18n.L
+import ai.antigem.theme.AppColors
 
 /**
  * The Jarvis panel (long-press the orb): the quick switches the user pinned (the tune icon opens all quick settings),
@@ -96,8 +97,8 @@ fun JarvisPanel(onTalk: () -> Unit, onNoticeAction: (String) -> Unit, floating: 
                 .widthIn(max = 600.dp)
                 .fillMaxHeight(if (floating) 1f else 0.88f)
                 .clip(RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp))
-                .background(Brush.verticalGradient(listOf(Color(0xFA111A2C), Color(0xFC070B14))))
-                .border(1.dp, Brush.verticalGradient(listOf(Cyan.copy(alpha = 0.5f), Color.Transparent)), RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp))
+                .background(Brush.verticalGradient(listOf(AppColors.surface.copy(alpha = 0.98f), AppColors.card.copy(alpha = 0.95f))))
+                .border(1.dp, Brush.verticalGradient(listOf(AppColors.primary.copy(alpha = 0.5f), Color.Transparent)), RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp))
                 // taps inside the sheet stay inside (not a clickable: that would make the whole sheet one TalkBack item)
                 .pointerInput(Unit) { detectTapGestures { } }
                 .navigationBarsPadding()
@@ -130,7 +131,7 @@ fun JarvisPanel(onTalk: () -> Unit, onNoticeAction: (String) -> Unit, floating: 
                     }
                     Text(sub, color = Color.White.copy(alpha = 0.55f), fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
-                RoundIcon(Icons.Filled.Tune, L.common.quickSettings, Cyan) { JarvisController.quickSettingsOpen.value = true }
+                RoundIcon(Icons.Filled.Tune, L.common.quickSettings, AppColors.primary) { JarvisController.quickSettingsOpen.value = true }
                 RoundIcon(Icons.Filled.Close, L.common.close, Color.White.copy(alpha = 0.7f)) { close() }
             }
             Spacer(Modifier.height(12.dp))
@@ -153,7 +154,7 @@ fun JarvisPanel(onTalk: () -> Unit, onNoticeAction: (String) -> Unit, floating: 
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             SectionTitle(L.jarvis.panel.tasks, Modifier.weight(1f))
                             if (shownTasks.any { !it.active }) {
-                                Text(L.jarvis.panel.clearFinished, color = Cyan, fontSize = 12.sp, modifier = Modifier.clip(RoundedCornerShape(50)).clickable(role = Role.Button) { JarvisTasks.clearFinished() }.padding(horizontal = 8.dp, vertical = 4.dp))
+                                Text(L.jarvis.panel.clearFinished, color = AppColors.primary, fontSize = 12.sp, modifier = Modifier.clip(RoundedCornerShape(50)).clickable(role = Role.Button) { JarvisTasks.clearFinished() }.padding(horizontal = 8.dp, vertical = 4.dp))
                             }
                         }
                     }
@@ -171,7 +172,7 @@ fun JarvisPanel(onTalk: () -> Unit, onNoticeAction: (String) -> Unit, floating: 
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             SectionTitle(L.jarvis.panel.conversation, Modifier.weight(1f))
                             if (voiceChat.isNotBlank()) {
-                                Text(L.jarvis.panel.openChat, color = Cyan, fontSize = 12.sp, modifier = Modifier.clip(RoundedCornerShape(50)).clickable(role = Role.Button) {
+                                Text(L.jarvis.panel.openChat, color = AppColors.primary, fontSize = 12.sp, modifier = Modifier.clip(RoundedCornerShape(50)).clickable(role = Role.Button) {
                                     close()
                                     JarvisController.vm.selectConversation(voiceChat)
                                     JarvisController.vm.requestViewMode("CHAT")
@@ -209,16 +210,16 @@ fun JarvisPanel(onTalk: () -> Unit, onNoticeAction: (String) -> Unit, floating: 
                     keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
                     keyboardActions = KeyboardActions(onSend = { if (input.isNotBlank()) { JarvisController.submitText(input); input = "" } }),
                     colors = OutlinedTextFieldDefaults.colors(
-                        focusedTextColor = Color.White, unfocusedTextColor = Color.White, cursorColor = Cyan,
-                        focusedBorderColor = Cyan.copy(alpha = 0.7f), unfocusedBorderColor = Color.White.copy(alpha = 0.16f),
-                        focusedContainerColor = Color.White.copy(alpha = 0.04f), unfocusedContainerColor = Color.White.copy(alpha = 0.03f)
+                        focusedTextColor = AppColors.onSurface, unfocusedTextColor = AppColors.onSurface, cursorColor = AppColors.primary,
+                        focusedBorderColor = AppColors.primary.copy(alpha = 0.7f), unfocusedBorderColor = AppColors.onSurface.copy(alpha = 0.16f),
+                        focusedContainerColor = AppColors.onSurface.copy(alpha = 0.04f), unfocusedContainerColor = AppColors.onSurface.copy(alpha = 0.03f)
                     )
                 )
                 Spacer(Modifier.width(8.dp))
                 if (input.isNotBlank()) {
-                    RoundIcon(Icons.Filled.Send, L.common.send, Cyan, filled = true) { JarvisController.submitText(input); input = "" }
+                    RoundIcon(Icons.Filled.Send, L.common.send, AppColors.primary, filled = true) { JarvisController.submitText(input); input = "" }
                 } else {
-                    RoundIcon(Icons.Filled.Mic, L.jarvis.panel.talk, Cyan, filled = true) { close(); onTalk() }
+                    RoundIcon(Icons.Filled.Mic, L.jarvis.panel.talk, AppColors.primary, filled = true) { close(); onTalk() }
                 }
             }
             Spacer(Modifier.height(8.dp))
@@ -231,7 +232,7 @@ fun JarvisPanel(onTalk: () -> Unit, onNoticeAction: (String) -> Unit, floating: 
                 }
                 FooterButton(L.jarvis.panel.jarvisSettings) { JarvisController.requestSettings("JARVIS") }
                 FooterButton(L.jarvis.panel.newSession) { JarvisController.newSession(carry = true) }
-                FooterButton(L.jarvis.panel.stopAll, Danger) { JarvisController.stopEverything() }
+                FooterButton(L.jarvis.panel.stopAll, AppColors.danger) { JarvisController.stopEverything() }
             }
         }
     }
@@ -239,7 +240,7 @@ fun JarvisPanel(onTalk: () -> Unit, onNoticeAction: (String) -> Unit, floating: 
 
 @Composable
 private fun SectionTitle(text: String, modifier: Modifier = Modifier) {
-    Text(text.uppercase(), color = Cyan.copy(alpha = 0.85f), fontSize = 11.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 1.2.sp, modifier = modifier.padding(bottom = 6.dp).semantics { heading() })
+                    Text(text.uppercase(), color = AppColors.primary.copy(alpha = 0.85f), fontSize = 11.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 1.2.sp, modifier = modifier.padding(bottom = 6.dp).semantics { heading() })
 }
 
 @Composable
@@ -267,7 +268,7 @@ private fun TaskRow(t: JarvisTasks.Task, onOpen: () -> Unit, onStop: () -> Unit,
             )
         }
         RoundIcon(Icons.Filled.OpenInNew, L.common.open, Color.White.copy(alpha = 0.7f), small = true) { onOpen() }
-        if (t.active) RoundIcon(Icons.Filled.Stop, L.common.stop, Danger, small = true) { onStop() }
+        if (t.active) RoundIcon(Icons.Filled.Stop, L.common.stop, AppColors.danger, small = true) { onStop() }
         else RoundIcon(Icons.Filled.Close, L.common.dismiss, Color.White.copy(alpha = 0.5f), small = true) { onDismiss() }
     }
 }
@@ -281,7 +282,7 @@ private fun LogBubble(mine: Boolean, text: String) {
                 modifier = Modifier
                     .widthIn(max = 300.dp)
                     .clip(RoundedCornerShape(16.dp, 16.dp, if (mine) 4.dp else 16.dp, if (mine) 16.dp else 4.dp))
-                    .background(if (mine) Cyan.copy(alpha = 0.16f) else Color.White.copy(alpha = 0.06f))
+                    .background(if (mine) AppColors.primary.copy(alpha = 0.16f) else AppColors.onSurface.copy(alpha = 0.06f))
                     .padding(horizontal = 12.dp, vertical = 7.dp)
             )
         }
@@ -311,7 +312,7 @@ private fun RoundIcon(icon: ImageVector, label: String, tint: Color, filled: Boo
 }
 
 @Composable
-private fun FooterButton(label: String, color: Color = Cyan, onClick: () -> Unit) {
+private fun FooterButton(label: String, color: Color = AppColors.primary, onClick: () -> Unit) {
     Text(
         label, color = color, fontSize = 13.sp, fontWeight = FontWeight.Medium,
         modifier = Modifier

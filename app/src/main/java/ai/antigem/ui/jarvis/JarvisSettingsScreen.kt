@@ -41,11 +41,11 @@ import ai.antigem.domain.model.AgentKind
 import ai.antigem.domain.model.McpServerSpec
 import kotlinx.coroutines.launch
 import ai.antigem.i18n.L
+import ai.antigem.theme.AppColors
 import ai.antigem.ui.settings.SettingsSection
 import ai.antigem.ui.settings.search.SearchableSetting
 import ai.antigem.ui.settings.search.searchableSetting
 
-private val JarvisCyan = Color(0xFF22D3EE)
 
 /** The sections of Settings → Jarvis: each opens on its own page (Settings → Jarvis → section). */
 enum class JarvisSettingsPage { AGENT, PERSONALITY, SETUP, WAKE, LISTEN, VOICE, TASKS, APPROVALS, SCREEN, CHAT, IN_CHAT }
@@ -154,7 +154,7 @@ fun JarvisSettingsScreen(cardBg: Color, cardBorder: BorderStroke, onOpen: (Jarvi
                     else -> L.jarvis.settings.askEachTime
                 }),
                 row(JarvisSettingsPage.SCREEN, I.Visibility, c.info, L.jarvis.settings.screenLook),
-                row(JarvisSettingsPage.CHAT, I.ChatBubbleOutline, JarvisCyan, L.jarvis.settings.jarvisChat),
+                row(JarvisSettingsPage.CHAT, I.ChatBubbleOutline, c.primary, L.jarvis.settings.jarvisChat),
                 row(JarvisSettingsPage.IN_CHAT, I.QuestionAnswer, c.accentTeal, L.jarvis.settings.jarvisInChat, if (inChat) L.common.on else L.common.off)
             )
         ).filter { it.isNotEmpty() }.forEach { ai.antigem.ui.settings.SettingsRowGroup(it, cardBg) }
@@ -199,9 +199,9 @@ fun JarvisSettingsSectionPage(page: JarvisSettingsPage, cardBg: Color, cardBorde
                         agentName
                     ) { P.agent.set(it); P.modelId.set("") }
                     if (agent == null) {
-                        Text(L.jarvis.settings.pickTheAgentJarvisTalksTo, fontSize = 12.5.sp, color = Color(0xFFF59E0B))
+                        Text(L.jarvis.settings.pickTheAgentJarvisTalksTo, fontSize = 12.5.sp, color = c.warning)
                     } else if (agent !in enabledAgents) {
-                        Text(L.jarvis.settings.agenttitleIsTurnedOffInSettings(agentTitle), fontSize = 12.5.sp, color = Color(0xFFF59E0B))
+                        Text(L.jarvis.settings.agenttitleIsTurnedOffInSettings(agentTitle), fontSize = 12.5.sp, color = c.warning)
                     }
                     val models by (when (agent) {
                         AgentKind.CLAUDE -> vm.claudeBackend.availableModels
@@ -267,7 +267,7 @@ fun JarvisSettingsSectionPage(page: JarvisSettingsPage, cardBg: Color, cardBorde
                         if (mcpProblem) {
                             Text(
                                 L.jarvis.settings.jarvisReportedThatItsAppTools(agentTitle),
-                                fontSize = 12.5.sp, color = Color(0xFFF59E0B)
+                                fontSize = 12.5.sp, color = c.warning
                             )
                         }
 
@@ -1262,7 +1262,7 @@ private fun PhraseEditor(phrases: List<String>, other: List<String>, otherName: 
         Spacer(Modifier.width(8.dp))
         OutlinedButton(onClick = { add() }, enabled = input.isNotBlank()) { Text(L.common.add, fontSize = 12.sp) }
     }
-    note?.let { Text(it, fontSize = 12.sp, color = Color(0xFFF59E0B)) }
+    note?.let { Text(it, fontSize = 12.sp, color = c.warning) }
     // nothing is active until added: suggestions are offered, never applied by themselves
     val missing = defaults.map { J.normalize(it) }.filter { it !in phrases && it !in other }
     Row {
@@ -1344,13 +1344,13 @@ private fun JarvisAvatarSection(cardBg: Color, cardBorder: BorderStroke) {
                     Box {
                         Box(
                             Modifier.size(52.dp).clip(androidx.compose.foundation.shape.CircleShape)
-                                .background(Color(0xFF0D1422))
-                                .border(1.dp, if (img != null) JarvisCyan else Color.White.copy(alpha = 0.2f), androidx.compose.foundation.shape.CircleShape)
+                                .background(AppColors.surface)
+                                .border(1.dp, if (img != null) c.primary else AppColors.onSurface.copy(alpha = 0.2f), androidx.compose.foundation.shape.CircleShape)
                                 .clickable(enabled = !busy) { if (img != null) menuFor = slot else pick(slot) },
                             contentAlignment = Alignment.Center
                         ) {
                             if (img != null) androidx.compose.foundation.Image(img, label(slot), Modifier.fillMaxSize())
-                            else Text("+", fontSize = 20.sp, color = Color.White.copy(alpha = 0.5f))
+                            else Text("+", fontSize = 20.sp, color = AppColors.onSurface.copy(alpha = 0.5f))
                         }
                         DropdownMenu(expanded = menuFor == slot, onDismissRequest = { menuFor = null }) {
                             DropdownMenuItem(text = { Text(L.common.change) }, onClick = { menuFor = null; pick(slot) })
@@ -1416,7 +1416,7 @@ private fun JCard(bg: Color, border: BorderStroke, title: String, content: @Comp
         border = border
     ) {
         Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            if (title.isNotBlank()) Text(title, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = JarvisCyan)
+            if (title.isNotBlank()) Text(title, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = c.primary)
             content()
         }
     }
@@ -1473,10 +1473,10 @@ private fun JStep(title: String, subtitle: String, done: Boolean, button: String
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f)) {
             Text(title, fontSize = 14.sp, fontWeight = FontWeight.Medium)
-            Text(subtitle, fontSize = 12.sp, color = if (done) Color(0xFF22C55E) else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f))
+            Text(subtitle, fontSize = 12.sp, color = if (done) AppColors.success else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f))
         }
         Spacer(Modifier.width(8.dp))
-        if (done && button == L.common.allow) Text("✓", color = Color(0xFF22C55E), fontSize = 18.sp)
+        if (done && button == L.common.allow) Text("✓", color = AppColors.success, fontSize = 18.sp)
         else OutlinedButton(onClick = onClick) { Text(button, fontSize = 12.sp) }
     }
 }

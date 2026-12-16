@@ -63,6 +63,7 @@ import ai.antigem.data.jarvis.JarvisManagers
 import ai.antigem.data.jarvis.JarvisTasks
 import kotlinx.coroutines.launch
 import ai.antigem.i18n.L
+import ai.antigem.theme.AppColors
 import ai.antigem.ui.components.LocalTalkBackOn
 import ai.antigem.ui.components.a11yMinTouchTarget
 
@@ -99,7 +100,7 @@ fun JarvisCommandStrip(chatId: String, onOpenChat: (String) -> Unit, toolsMissin
     val status = statuses[key]
     var expanded by remember(chatId) { mutableStateOf(false) }
     val onSurface = MaterialTheme.colorScheme.onSurface
-    val accent = Cyan
+    val accent = AppColors.primary
 
     val title = when {
         !mission.isEmpty -> mission.goal
@@ -147,7 +148,7 @@ fun JarvisCommandStrip(chatId: String, onOpenChat: (String) -> Unit, toolsMissin
         if (mission.steps.isNotEmpty()) {
             val p = mission.doneCount.toFloat() / mission.steps.size
             Box(Modifier.padding(horizontal = 12.dp).fillMaxWidth().height(3.dp).clip(RoundedCornerShape(50)).background(onSurface.copy(alpha = 0.08f))) {
-                Box(Modifier.fillMaxWidth(p).fillMaxHeight().clip(RoundedCornerShape(50)).background(if (mission.status == "done") Green else accent))
+                Box(Modifier.fillMaxWidth(p).fillMaxHeight().clip(RoundedCornerShape(50)).background(if (mission.status == "done") AppColors.success else accent))
             }
             Spacer(Modifier.height(4.dp))
         }
@@ -176,7 +177,7 @@ fun JarvisCommandStrip(chatId: String, onOpenChat: (String) -> Unit, toolsMissin
             // the chat's agent answered that it has no jarvis_mcp tools
             Row(
                 Modifier.fillMaxWidth().padding(start = 12.dp, end = 10.dp, bottom = 8.dp)
-                    .clip(RoundedCornerShape(10.dp)).background(Amber.copy(alpha = 0.12f))
+                    .clip(RoundedCornerShape(10.dp)).background(AppColors.warning.copy(alpha = 0.12f))
                     .clickable(role = Role.Button) { ai.antigem.data.jarvis.JarvisController.requestSettings("JARVIS_SETUP") }
                     .padding(horizontal = 10.dp, vertical = 7.dp),
                 verticalAlignment = Alignment.CenterVertically
@@ -208,12 +209,12 @@ fun JarvisInChatStrip(chatId: String, modifier: Modifier = Modifier) {
             .fillMaxWidth()
             .padding(horizontal = 10.dp, vertical = 4.dp)
             .clip(RoundedCornerShape(14.dp))
-            .background(Cyan.copy(alpha = 0.08f))
-            .border(1.dp, Cyan.copy(alpha = 0.28f), RoundedCornerShape(14.dp))
+            .background(AppColors.primary.copy(alpha = 0.08f))
+            .border(1.dp, AppColors.primary.copy(alpha = 0.28f), RoundedCornerShape(14.dp))
             .padding(start = 11.dp, end = 6.dp, top = 6.dp, bottom = 6.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        JarvisBotIcon(22.dp, Cyan, animated = working)
+        JarvisBotIcon(22.dp, AppColors.primary, animated = working)
         Spacer(Modifier.width(8.dp))
         Column(Modifier.weight(1f)) {
             Text(
@@ -227,7 +228,7 @@ fun JarvisInChatStrip(chatId: String, modifier: Modifier = Modifier) {
         }
         if (working) {
             Text(
-                L.common.stop, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = Cyan,
+                L.common.stop, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = AppColors.primary,
                 modifier = Modifier
                     .clip(RoundedCornerShape(50))
                     .clickable(role = Role.Button) { JarvisGuest.stop(chatId) }
@@ -239,11 +240,11 @@ fun JarvisInChatStrip(chatId: String, modifier: Modifier = Modifier) {
 
 @Composable
 private fun ToggleChip(label: String, icon: ImageVector, on: Boolean, onClick: () -> Unit) {
-    val c = if (on) Cyan else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.55f)
+    val c = if (on) AppColors.primary else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.55f)
     Row(
         Modifier
             .clip(RoundedCornerShape(50))
-            .background(if (on) Cyan.copy(alpha = 0.14f) else Color.Transparent)
+            .background(if (on) AppColors.primary.copy(alpha = 0.14f) else Color.Transparent)
             .border(1.dp, c.copy(alpha = if (on) 0.6f else 0.3f), RoundedCornerShape(50))
             .toggleable(value = on, role = Role.Switch) { onClick() }
             .padding(horizontal = 9.dp, vertical = 4.dp),
@@ -298,9 +299,9 @@ private fun Board(key: String, m: JarvisManagers.Manager, mine: List<JarvisTasks
             mi.steps.forEach { s ->
                 Row(Modifier.padding(top = 4.dp), verticalAlignment = Alignment.Top) {
                     val (mark, c) = when (s.status) {
-                        "done" -> "✓" to Green
-                        "doing" -> "▶" to Cyan
-                        "blocked" -> "!" to Danger
+                        "done" -> "✓" to AppColors.success
+                        "doing" -> "▶" to AppColors.primary
+                        "blocked" -> "!" to AppColors.danger
                         else -> "○" to onSurface.copy(alpha = 0.4f)
                     }
                     Text(
@@ -323,9 +324,9 @@ private fun Board(key: String, m: JarvisManagers.Manager, mine: List<JarvisTasks
             }
             if (mi.notes.isNotBlank()) Text(L.jarvis.commandCenter.notesNotes(mi.notes), fontSize = 11.5.sp, color = onSurface.copy(alpha = 0.6f), modifier = Modifier.padding(top = 6.dp))
             Row(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                SmallAction(L.jarvis.commandCenter.clearMission, Danger) { JarvisManagers.clearMission(key) }
-                if (mi.status != "active") SmallAction(L.jarvis.commandCenter.resume, Cyan) { JarvisManagers.updateMission(key, null, null, null, emptyList(), "active", null, null) }
-                else SmallAction(L.common.pause, Amber) { JarvisManagers.updateMission(key, null, null, null, emptyList(), "paused", null, null) }
+                SmallAction(L.jarvis.commandCenter.clearMission, AppColors.danger) { JarvisManagers.clearMission(key) }
+                if (mi.status != "active") SmallAction(L.jarvis.commandCenter.resume, AppColors.primary) { JarvisManagers.updateMission(key, null, null, null, emptyList(), "active", null, null) }
+                else SmallAction(L.common.pause, AppColors.warning) { JarvisManagers.updateMission(key, null, null, null, emptyList(), "paused", null, null) }
             }
         }
         if (m.teams.isNotEmpty()) {
@@ -340,7 +341,7 @@ private fun Board(key: String, m: JarvisManagers.Manager, mine: List<JarvisTasks
                         )
                         if (t.role.isNotBlank()) Text(t.role, fontSize = 11.sp, color = onSurface.copy(alpha = 0.55f), maxLines = 2, overflow = TextOverflow.Ellipsis)
                     }
-                    if (running > 0) Text(L.jarvis.commandCenter.runningWorking(running), fontSize = 11.sp, color = Violet)
+                    if (running > 0) Text(L.jarvis.commandCenter.runningWorking(running), fontSize = 11.sp, color = AppColors.primary)
                     IconMini(Icons.Filled.Close, L.jarvis.commandCenter.removeTeam, onSurface.copy(alpha = 0.45f)) { JarvisManagers.removeTeam(key, t.name) }
                 }
             }
@@ -363,7 +364,7 @@ private fun Board(key: String, m: JarvisManagers.Manager, mine: List<JarvisTasks
                     )
                 }
                 IconMini(Icons.AutoMirrored.Filled.OpenInNew, L.common.open, onSurface.copy(alpha = 0.6f)) { onOpenChat(t.id) }
-                if (t.active) IconMini(Icons.Filled.Stop, L.common.stop, Danger) { scope.launch { JarvisTasks.stop(t.id) } }
+                if (t.active) IconMini(Icons.Filled.Stop, L.common.stop, AppColors.danger) { scope.launch { JarvisTasks.stop(t.id) } }
                 else IconMini(Icons.Filled.Close, L.common.dismiss, onSurface.copy(alpha = 0.45f)) { JarvisTasks.close(t.id) }
             }
         }
@@ -373,7 +374,7 @@ private fun Board(key: String, m: JarvisManagers.Manager, mine: List<JarvisTasks
 @Composable
 private fun BoardTitle(text: String) {
     Text(
-        text.uppercase(), fontSize = 10.5.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 1.1.sp, color = Cyan.copy(alpha = 0.9f),
+        text.uppercase(), fontSize = 10.5.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 1.1.sp, color = AppColors.primary.copy(alpha = 0.9f),
         modifier = Modifier.padding(top = 10.dp, bottom = 2.dp).semantics { heading() }
     )
 }
@@ -396,12 +397,12 @@ private fun IconMini(icon: ImageVector, label: String, tint: Color, onClick: () 
 // ------------------------------------------------------------------------------------------------ the event card
 
 private fun eventColor(kind: String): Color = when (kind) {
-    "task_done" -> Green
-    "task_failed" -> Danger
-    "task_stalled" -> Color(0xFFF97316)
-    "task_approval", "task_question", "autopilot_paused" -> Amber
-    "nudge" -> Violet
-    else -> Cyan
+    "task_done" -> AppColors.success
+    "task_failed" -> AppColors.danger
+    "task_stalled" -> AppColors.warning
+    "task_approval", "task_question", "autopilot_paused" -> AppColors.warning
+    "nudge" -> AppColors.accentAlt
+    else -> AppColors.primary
 }
 
 private fun eventWord(kind: String): String = when (kind) {
@@ -431,19 +432,19 @@ fun JarvisEventCard(raw: String, onOpenChat: (String) -> Unit) {
             .fillMaxWidth()
             .padding(horizontal = 16.dp, vertical = 6.dp)
             .clip(RoundedCornerShape(14.dp))
-            .background(Cyan.copy(alpha = 0.05f))
-            .border(1.dp, Cyan.copy(alpha = 0.2f), RoundedCornerShape(14.dp))
+            .background(AppColors.primary.copy(alpha = 0.05f))
+            .border(1.dp, AppColors.primary.copy(alpha = 0.2f), RoundedCornerShape(14.dp))
             .semantics { if (hasDetails) stateDescription = if (open) L.components.a11y.expanded else L.components.a11y.collapsed }
             .clickable(enabled = hasDetails, role = if (hasDetails) Role.Button else null) { open = !open }
             .padding(horizontal = 12.dp, vertical = 9.dp)
             .animateContentSize()
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            JarvisBotIcon(18.dp, Cyan)
+            JarvisBotIcon(18.dp, AppColors.primary)
             Spacer(Modifier.width(7.dp))
             Text(
                 if (events.size == 1) L.jarvis.commandCenter.teamUpdate else L.jarvis.commandCenter.eventscountTeamUpdates(events.size),
-                fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = Cyan, modifier = Modifier.weight(1f)
+                fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = AppColors.primary, modifier = Modifier.weight(1f)
             )
             if (hasDetails) Text(if (open) L.jarvis.commandCenter.hideReports else L.jarvis.commandCenter.showReports, fontSize = 11.sp, color = onSurface.copy(alpha = 0.5f))
         }
@@ -483,7 +484,7 @@ fun JarvisEventCard(raw: String, onOpenChat: (String) -> Unit) {
 fun JarvisChatWelcome(onExample: (String) -> Unit) {
     val onSurface = MaterialTheme.colorScheme.onSurface
     Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.widthIn(max = 520.dp)) {
-        JarvisBotBadge(72.dp, Cyan, animated = true)
+        JarvisBotBadge(72.dp, AppColors.primary, animated = true)
         Spacer(Modifier.height(14.dp))
         Text(L.jarvis.commandCenter.jarvisCommandCenter, fontSize = 21.sp, fontWeight = FontWeight.SemiBold, color = onSurface, modifier = Modifier.semantics { heading() })
         Spacer(Modifier.height(6.dp))
@@ -504,8 +505,8 @@ fun JarvisChatWelcome(onExample: (String) -> Unit) {
                     .fillMaxWidth()
                     .padding(vertical = 4.dp)
                     .clip(RoundedCornerShape(14.dp))
-                    .background(Cyan.copy(alpha = 0.06f))
-                    .border(1.dp, Cyan.copy(alpha = 0.22f), RoundedCornerShape(14.dp))
+                    .background(AppColors.primary.copy(alpha = 0.06f))
+                    .border(1.dp, AppColors.primary.copy(alpha = 0.22f), RoundedCornerShape(14.dp))
                     .clickable(role = Role.Button) { onExample(ex) }
                     .padding(horizontal = 12.dp, vertical = 10.dp)
             )
