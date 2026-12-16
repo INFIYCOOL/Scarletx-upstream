@@ -5,8 +5,8 @@ import ai.antigem.data.local.LocalTerminalManager
 import ai.antigem.data.local.droidspaces.Droidspaces
 import ai.antigem.data.local.droidspaces.DroidspacesTab
 import ai.antigem.i18n.L
-import android.content.Intent
-import android.widget.Toast
+import ai.antigem.data.local.droidspaces.Engine
+import ai.antigem.data.local.droidspaces.EngineStatus
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
@@ -15,7 +15,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
-import androidx.compose.material.icons.automirrored.outlined.OpenInNew
 import androidx.compose.material.icons.outlined.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -37,6 +36,9 @@ internal fun DroidspacesDialog(onClose: () -> Unit) {
     val context = LocalContext.current
     val t = L.droidspaces
     val client = remember { Droidspaces() }
+    val engine = remember(context) { Engine(context) }
+    var status by remember { mutableStateOf<EngineStatus?>(null) }
+    var confirmModule by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     var containers by remember { mutableStateOf(emptyList<Droidspaces.Container>()) }
     var selected by remember { mutableStateOf<Droidspaces.Container?>(null) }
@@ -73,8 +75,11 @@ internal fun DroidspacesDialog(onClose: () -> Unit) {
         }
     }
 
-    suspend fun refresh(name: String?) {
+    suspend fun refresh(name: String?, load: suspend () -> EngineStatus = engine::status) {
         select(null)
+        status = null
+        containers = emptyList()
+        status = load()
         containers = client.containers()
         if (name != null) {
             val next = containers.find { it.name == name } ?: throw Droidspaces.Failure(Droidspaces.Problem.CHANGED)
@@ -83,7 +88,8 @@ internal fun DroidspacesDialog(onClose: () -> Unit) {
     }
 
     fun back() {
-        if (busy != null || selected == null) onClose()
+        if (busy != null) return
+        if (selected == null) onClose()
         else {
             selected = null
             details = null
@@ -93,6 +99,20 @@ internal fun DroidspacesDialog(onClose: () -> Unit) {
     }
 
     LaunchedEffect(Unit) { perform(t.loading) { refresh(null) } }
+    if (confirmModule) {
+        AlertDialog(
+            onDismissRequest = { confirmModule = false },
+            title = { Text(t.moduleTitle) },
+            text = { Text(t.moduleConsent) },
+            dismissButton = { TextButton(onClick = { confirmModule = false }) { Text(L.common.cancel) } },
+            confirmButton = {
+                Button(onClick = {
+                    confirmModule = false
+                    perform(t.installing) { refresh(null, engine::installConfirmedModule) }
+                }) { Text(t.installModule) }
+            }
+        )
+    }
     Dialog(onDismissRequest = ::back, properties = DialogProperties(usePlatformDefaultWidth = false)) {
         Surface(Modifier.widthIn(max = 540.dp).fillMaxWidth(.94f).fillMaxHeight(.85f),
             shape = RoundedCornerShape(22.dp)) {
@@ -111,15 +131,23 @@ internal fun DroidspacesDialog(onClose: () -> Unit) {
                     IconButton(onClick = { perform(t.loading) { refresh(guest?.name) } }, enabled = ready) {
                         Icon(Icons.Outlined.Refresh, t.refresh)
                     }
-                    IconButton(onClick = onClose) { Icon(Icons.Outlined.Close, L.common.close) }
+                    IconButton(onClick = onClose, enabled = ready) { Icon(Icons.Outlined.Close, L.common.close) }
                 }
                 HorizontalDivider()
                 key(guest?.name, problem) {
                     Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()),
                         verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                        if (problem != null) {
+                        if (problem == Droidspaces.Problem.MISSING || problem == Droidspaces.Problem.OUTDATED) {
+                            Text(if (problem == Droidspaces.Problem.MISSING) t.missing else t.updateHint,
+                                style = MaterialTheme.typography.titleMedium)
+                            Text(t.deployHint)
+                            Text(t.probeHint, style = MaterialTheme.typography.bodySmall)
+                        } else if (problem != null) {
                             Text(when (problem) {
-                                Droidspaces.Problem.MISSING -> t.missing
+                                Droidspaces.Problem.MISSING, Droidspaces.Problem.OUTDATED -> t.missing
+                                Droidspaces.Problem.UNBUNDLED -> t.unbundled
+                                Droidspaces.Problem.CONFLICT -> t.conflict
+                                Droidspaces.Problem.IN_USE -> t.inUse
                                 Droidspaces.Problem.DENIED -> t.denied
                                 Droidspaces.Problem.CHANGED -> t.changed
                                 Droidspaces.Problem.TIMEOUT -> t.timeout
@@ -127,8 +155,12 @@ internal fun DroidspacesDialog(onClose: () -> Unit) {
                                 Droidspaces.Problem.FAILED -> t.failed
                             }, color = MaterialTheme.colorScheme.error)
                         } else if (guest == null) {
-                            Text(t.hint, style = MaterialTheme.typography.bodyMedium)
-                            if (ready && containers.isEmpty()) Text(t.empty)
+                            status?.let { current ->
+                                EnginePanel(current, ready,
+                                    onProbe = { perform(t.checking) { refresh(null, engine::check) } },
+                                    onModule = { confirmModule = true })
+                            }
+                            if (ready) Text(if (containers.isEmpty()) t.empty else t.hint)
                             for (item in containers) {
                                 OutlinedCard(onClick = { perform(t.loading) { select(item) } }, enabled = ready,
                                     modifier = Modifier.fillMaxWidth()) {
@@ -184,7 +216,12 @@ internal fun DroidspacesDialog(onClose: () -> Unit) {
                     Text(it, style = MaterialTheme.typography.bodyMedium)
                 }
                 if (ready) {
-                    if (problem != null) {
+                    if (problem == Droidspaces.Problem.MISSING || problem == Droidspaces.Problem.OUTDATED) {
+                        Button(onClick = { perform(t.installing) { refresh(null, engine::deploy) } },
+                            modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp)) {
+                            Text(if (problem == Droidspaces.Problem.MISSING) t.deploy else t.update)
+                        }
+                    } else if (problem != null) {
                         Button(onClick = { perform(t.loading) { refresh(guest?.name) } }, modifier = Modifier.fillMaxWidth()) {
                             Text(t.refresh)
                         }
@@ -212,18 +249,6 @@ internal fun DroidspacesDialog(onClose: () -> Unit) {
                             Icon(Icons.Outlined.Terminal, null)
                             Text(t.open, Modifier.padding(start = 8.dp))
                         }
-                    }
-                    TextButton(onClick = {
-                        try {
-                            context.startActivity(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
-                                .setClassName("com.droidspaces.app", "com.droidspaces.app.MainActivity")
-                                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
-                        } catch (_: Exception) {
-                            Toast.makeText(context, t.appMissing, Toast.LENGTH_SHORT).show()
-                        }
-                    }, modifier = Modifier.fillMaxWidth()) {
-                        Icon(Icons.AutoMirrored.Outlined.OpenInNew, null, Modifier.size(18.dp))
-                        Text(t.manage, Modifier.padding(start = 8.dp))
                     }
                 }
             }

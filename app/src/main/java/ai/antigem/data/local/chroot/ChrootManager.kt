@@ -233,7 +233,8 @@ object ChrootManager {
             !isPlainPath(p) -> L.local.chrootManager.useOnlyLettersDigitsAndIn
             !p.startsWith("/data/") -> L.local.chrootManager.theRootfsMustBeOnData
             p.split('/').size < 4 -> L.local.chrootManager.pickAFolderOfItsOwn(BASE_DIR)
-            p == BASE_DIR || p.startsWith("/data/media") || p.startsWith("/data/local/tmp") || p.startsWith("/data/adb") ->
+            p == "$BASE_DIR/droidspaces" || p.startsWith("$BASE_DIR/droidspaces/") ||
+                p == BASE_DIR || p.startsWith("/data/media") || p.startsWith("/data/local/tmp") || p.startsWith("/data/adb") ->
                 L.local.chrootManager.thatFolderIsUsedByAndroid
             else -> null
         }

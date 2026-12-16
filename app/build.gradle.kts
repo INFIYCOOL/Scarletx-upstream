@@ -622,6 +622,23 @@ providers.gradleProperty("androidDevScriptsDir").orNull?.let { source ->
     tasks.matching { it.name == companionPreBuild }.configureEach { dependsOn(bundleAndroidDevSetup) }
 }
 
+// Only the selected ARM64 variant receives the two static, independently executed programs.
+providers.gradleProperty("droidspacesAssetsDir").orNull?.let { path ->
+    require(!isX86) { "The Canary engine currently targets ARM64" }
+    val source = rootProject.file(path)
+    val files = setOf("busybox", "droidspaces", "module.prop", "service.sh", "rootfs_jail.sh",
+        "post_extract_fixes.sh", "validate_rootfs.sh", "sparsemgr.sh")
+    val names = files + setOf("Droidspaces.LICENSE", "BusyBox.LICENSE", "SHA256SUMS", "sources.txt")
+    require(names.all { source.resolve(it).isFile }) { "Build the complete engine with scripts/droidspaces/build.sh" }
+    val output = layout.buildDirectory.dir("generated/droidspacesAssets")
+    val bundleDroidspaces by tasks.registering(Sync::class) {
+        from(source) { include(names) }
+        into(output.map { it.dir("droidspaces") })
+    }
+    android.sourceSets.getByName(companionVariant).assets.srcDir(output.get().asFile)
+    tasks.matching { it.name == companionPreBuild }.configureEach { dependsOn(bundleDroidspaces) }
+}
+
 // Optional local companions for AntiGem Dev. The Android installer is opened only on explicit request.
 val x11DevFiles = mapOf("x11DevApk" to "termux-x11-dev.apk", "x11DevDeb" to "antigem-termux-x11-dev.deb")
     .mapNotNull { (key, name) ->

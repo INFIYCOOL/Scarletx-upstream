@@ -30,9 +30,11 @@ class DroidspacesTab internal constructor(
 
 /** Host metadata and the guest login are separate. No config is sourced and no image is mounted here. */
 internal class Droidspaces(
-    private val execute: suspend (String, Long) -> String = ::rootCommand
+    private val execute: suspend (String, Long) -> String = { command, timeout ->
+        rootCommand("[ -x $BINARY ] || exit 44; $command", timeout)
+    }
 ) {
-    enum class Problem { MISSING, DENIED, TIMEOUT, FAILED, CHANGED, START_FAILED }
+    enum class Problem { UNBUNDLED, MISSING, OUTDATED, CONFLICT, IN_USE, DENIED, TIMEOUT, FAILED, CHANGED, START_FAILED }
     class Failure(val problem: Problem) : Exception(problem.name)
 
     data class Container(val name: String, val pid: Int? = null, val os: String = "") {
@@ -82,14 +84,15 @@ internal class Droidspaces(
     }
 
     companion object {
-        const val BINARY = "/data/local/Droidspaces/bin/droidspaces"
+        const val BASE = "/data/local/antigem/droidspaces"
+        const val BINARY = "$BASE/bin/droidspaces"
         // Droidspaces dev validate_container_name() uses a 256-byte buffer including the final NUL.
         private val containerName = Regex("[A-Za-z0-9._ -]{1,255}")
         private val username = Regex("[a-zA-Z_][a-zA-Z0-9_.-]{0,63}")
         private val shellPath = Regex("/(?:usr/)?(?:local/)?bin/(?:ba|da|a|z|fi|k|tc|c)?sh")
         private val inventory = $$"""
             $$BINARY --json show || exit 1
-            for dir in /data/local/Droidspaces/Containers/*; do
+            for dir in $$BASE/Containers/*; do
                 [ -d "$dir" ] && [ ! -L "$dir" ] || continue
                 cfg="$dir/container.config"
                 [ -f "$cfg" ] && [ ! -L "$cfg" ] || continue
@@ -164,9 +167,9 @@ internal class Droidspaces(
     }
 }
 
-private suspend fun rootCommand(command: String, timeout: Long): String = runInterruptible(Dispatchers.IO) {
+internal suspend fun rootCommand(command: String, timeout: Long): String = runInterruptible(Dispatchers.IO) {
     // Keep su denials visible to the classifier, but keep CLI diagnostics out of structured stdout.
-    val script = "[ \"\$(id -u)\" = 0 ] || exit 43; [ -x ${Droidspaces.BINARY} ] || exit 44; exec 2>/dev/null; $command"
+    val script = "[ \"\$(id -u)\" = 0 ] || exit 43; exec 2>/dev/null; $command"
     val process = try {
         ProcessBuilder("su", "-c", script).redirectErrorStream(true).start()
     } catch (_: IOException) {
@@ -203,6 +206,9 @@ private suspend fun rootCommand(command: String, timeout: Long): String = runInt
             43 -> throw Droidspaces.Failure(Droidspaces.Problem.DENIED)
             44 -> throw Droidspaces.Failure(Droidspaces.Problem.MISSING)
             45 -> throw Droidspaces.Failure(Droidspaces.Problem.CHANGED)
+            46 -> throw Droidspaces.Failure(Droidspaces.Problem.CONFLICT)
+            47 -> throw Droidspaces.Failure(Droidspaces.Problem.OUTDATED)
+            48 -> throw Droidspaces.Failure(Droidspaces.Problem.IN_USE)
             else -> throw Droidspaces.Failure(if (result.contains("denied", true))
                 Droidspaces.Problem.DENIED else Droidspaces.Problem.FAILED)
         }

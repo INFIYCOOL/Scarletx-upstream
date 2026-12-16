@@ -89,6 +89,7 @@ check_root_path() {
     [ -n "$R" ] || die "no --root given"
     plain "$R" || die "unsupported characters in the path: $R"
     case "$R" in
+        "$BASE_DIR/droidspaces"|"$BASE_DIR/droidspaces/"*) die "reserved AntiGem container storage";;
         */../*|*/..|*/./*|*/.|*//*) die "the path must be normalized: $R";;
         /data/*) ;;
         *) die "the rootfs must be on /data: $R";;
