@@ -91,6 +91,9 @@ import ai.antigem.theme.AppColors
 import ai.antigem.ui.components.LocalTalkBackOn
 import ai.antigem.ui.components.a11yMinTouchTarget
 
+/** Theme-driven alias of the old hardcoded Cyan, kept for files outside ui/jarvis that import it. */
+internal val Cyan: Color get() = AppColors.primary
+
 internal fun accentOf(p: Phase) = when (p) {
     Phase.THINKING -> AppColors.accentAlt
     Phase.SPEAKING -> AppColors.success
