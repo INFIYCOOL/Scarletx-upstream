@@ -18,6 +18,7 @@ Edit `scripts/changelog_dev.json` and run `python3 scripts/changelog_dev.py` to 
 - Document how to select a command variable, review changes before renaming, check the working directory and choose a Git or SSH destination. Include Gitea setup, package IDs, signing, verification and recovery instructions.
 - Raise the in-process Kotlin heap limit to 10 GiB for cold Gitea app builds after a 4 GiB out-of-memory failure. Limit the JVM to four logical processors and keep local and X11 build settings unchanged.
 - Document the Beta 7 update checks, Git and variable examples and local menu timings. The targeted suite passed 88 Android unit tests, 217 bridge tests and six Python tests. All 141 templates passed shell syntax checks, including 53 Git commands also exercised in isolated test repositories.
+- Follow the manifest resource ID to verify the X11 shortcut target in optimized Release APKs. Cover shortened resource paths, missing entries and multiple configurations in two additional tests. Record the verified Beta 7 APK checksum and signing checks.
 
 ## 2.0.9-beta.6
 

@@ -9,7 +9,32 @@ import unittest
 from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "gitea"))
+sys.path.insert(0, str(Path(__file__).resolve().parent))
 import publish
+from test_x11_pair import shortcut_paths
+
+
+class ShortcutTest(unittest.TestCase):
+    manifest = """E: meta-data (line=70)
+        A: android:name(0x01010003)="android.app.shortcuts"
+        A: android:resource(0x01010025)=@0x7f120002
+      E: meta-data (line=71)
+        A: android:name(0x01010003)="other"
+        A: android:resource(0x01010025)=@0x7f120003"""
+    table = """resource 0x7f120002 xml/lorie_shortcuts
+      () (file) res/Xn.xml type=XML
+      (de) (file) res/4e.xml type=XML
+    resource 0x7f120003 xml/preferences
+      () (file) res/xml/lorie_shortcuts.xml type=XML"""
+
+    def test_follow_actual_shortcuts_in_all_configurations(self):
+        self.assertEqual(shortcut_paths(self.manifest, self.table), ["res/4e.xml", "res/Xn.xml"])
+
+    def test_missing_manifest_or_resource_reference_fails(self):
+        with self.assertRaises(SystemExit):
+            shortcut_paths(self.manifest.replace("android.app.shortcuts", "other"), self.table)
+        with self.assertRaises(SystemExit):
+            shortcut_paths(self.manifest, self.table.replace("0x7f120002", "0x7f120004"))
 
 
 class ReleaseTest(unittest.TestCase):

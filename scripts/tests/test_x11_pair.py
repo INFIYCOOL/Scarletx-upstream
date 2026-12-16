@@ -34,6 +34,23 @@ def attrs(tree, name):
     return re.findall(r"A: (?:\S+:)?" + name + r'(?:\(0x\w+\))?="?([^"\s]+)', tree)
 
 
+def shortcut_paths(manifest, resources):
+    # Release builds can shorten res/xml/lorie_shortcuts.xml to e.g. res/Xn.xml.
+    # Follow Android's manifest reference, including every resource configuration.
+    refs = {ref for node in re.split(r"(?m)^\s*E: ", manifest)
+            if node.startswith("meta-data ") and "android.app.shortcuts" in attrs(node, "name")
+            for ref in attrs(node, "resource")}
+    require(len(refs) == 1, "Expected one X11 shortcut resource reference")
+    ref = refs.pop()
+    require(re.fullmatch(r"@0x[0-9a-fA-F]+", ref), "Invalid X11 shortcut resource reference")
+    paths = set()
+    for entry in re.split(r"(?m)^\s*resource ", resources):
+        if entry.startswith(ref[1:] + " "):
+            paths.update(re.findall(r"\(file\) (res/\S+)", entry))
+    require(paths, "Missing X11 shortcut XML in the resource table")
+    return sorted(paths)
+
+
 def verify(apk, package):
     manifest = xml(apk, "AndroidManifest.xml")
     if os.getenv("ANTIGEM_TEST_VARIANT") == "release":
@@ -46,8 +63,10 @@ def verify(apk, package):
     if package == SERVER:
         require(set(attrs(manifest, "process")) == {OWNER}, "X11 must use the host process")
         require(PERMISSION in attrs(manifest, "permission"), "Missing X11 receiver permission")
-        shortcuts = xml(apk, "res/xml/lorie_shortcuts.xml")
-        require(set(attrs(shortcuts, "targetPackage")) == {SERVER}, "Shortcut targets the wrong app")
+        resources = output(os.getenv("AAPT2", "aapt2"), "dump", "resources", apk)
+        for path in shortcut_paths(manifest, resources):
+            shortcuts = xml(apk, path)
+            require(set(attrs(shortcuts, "targetPackage")) == {SERVER}, "Shortcut targets the wrong app")
     else:
         require(OWNER + ".fileprovider" in attrs(manifest, "authorities"), "Missing Dev FileProvider")
     certs = output(os.getenv("APKSIGNER", "apksigner"), "verify", "--verbose", "--print-certs", apk)
