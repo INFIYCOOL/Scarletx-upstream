@@ -2,7 +2,26 @@
 
 Stand 16.12.2026 · [Übersicht](antigem-integration.md) · [Sicherung und Wiederherstellung](antigem-sichern.md) · [Gitea Actions](antigem-gitea.md)
 
-## Canary mit Ubuntu und gemeinsamer Projektablage
+## Canary mit separater Build-Diagnose und Jobsteuerung
+
+**AntiGem-Canary-2.0.9-beta.7-Environments.apk** aus `b33f7e04` aktualisiert `ai.antidev` mit Versionscode 168 und derselben Debug-Signatur wie die Ubuntu-APK. Das Ubuntu-Abbild und der X11-Begleiter können weiterverwendet werden. Vor dem Update Arbeit sichern und laufende Sitzungen beenden. Die Installation und die Bedienprobe der neuen Oberfläche auf dem Telefon stehen noch aus.
+
+| Prüfung | Ergebnis |
+| --- | --- |
+| APK | 94.256.051 Bytes, SHA-256 `42fe2321935bf2ee3ec569ea38106f744bad2007236dea1fb541f8b74caef1e3` |
+| Tests | 125 ausgewählte Android-Unit-Tests in 22 Gruppen bestanden, davon 21 für Droidspaces, 3 für die Laufzeit und 5 für die neue Umgebungsabfrage. Alle 29 ausgewählten Python-Tests bestanden. |
+| Paketinhalt | Beide IDE-Bridges, Android-Setup, X11-Paar, Engine, Prüfskript und beide Sprachdateien geprüft. Lokales Sprachpaket aus `bf88b70` mit 11 neuen englischen und deutschen Texten. |
+| Laufendes Ubuntu-Chroot | Benutzer-Shell und `adev` lieferten auf dem Telefon Ubuntu 26.04.1, acht SDK-Pakete und `ANDROID_HOME=/opt/antigem/android-sdk`. Bei Build-Tools 36.0.0 war `zipalign` für eine andere CPU gebaut. Der frühere allgemeine Abfragefehler ließ sich bei der Wiederholung nicht auslösen. |
+| Laufender Gast | Ubuntu 24.04.5 mit systemd als PID 1, UID 1000, NAT, funktionierendem DNS und HTTPS. Die Diagnose meldete null SDK-Pakete und ein ungesetztes `ANDROID_HOME`. Das ganze Projektverzeichnis war mit Besitzerzuordnung eingebunden, Android-Speicher nur lesbar. |
+| Jobsteuerung | In einer separaten Testsitzung im Gast beide Bash-Warnungen reproduziert. Der kompilierte Login-Befehl lieferte bei simulierter Trennung `monitor on`, funktionierendes Anhalten, `bg`, `fg`, die vorgegebene Terminalgröße und registrierte Funktionen für `/git` und `/q`. Ein vorhandenes steuerndes Terminal blieb direkt verbunden. |
+
+**Bedienprobe nach dem Update**
+
+1. Je einen normalen und einen [Droidspaces-Tab](antigem-droidspaces.md#das-richtige-ubuntu-finden) öffnen. Die Umgebung muss auch nach dem Umbenennen eines Tabs im Sitzungsmenü erkennbar bleiben. Im Gast `set -o | grep monitor` ausführen und die Bildschirmgröße ändern.
+2. In **Build-Umgebung** zwischen Chroot und Gast wechseln. Benutzer, Version und `ANDROID_HOME` mit der jeweiligen Shell vergleichen. Mehrmals rasch wechseln und auf veraltete Einträge achten. Unter **Werkzeuge** im Chroot den betroffenen Dateinamen prüfen.
+3. Das Ziel in den Codex-Einstellungen ablesen. Ein Wechsel der Diagnose darf keine Installation starten oder das Ziel ändern. Der [weitere Ausbau](antigem-droidspaces-plan.md) umfasst die IDE-Bridge und die gemeinsame Umgebungswahl.
+
+## Frühere Canary mit Ubuntu und gemeinsamer Projektablage
 
 **AntiGem-Canary-2.0.9-beta.7-Ubuntu.apk** aus `61afc193` enthält die eigene Droidspaces-Engine und ersetzt die frühere Engine-APK. Nur diese neue APK ist für den Versuch erforderlich. Sie aktualisiert die Dev-App `ai.antidev` mit Versionscode 168 und derselben Debug-Signatur. Die eigenständige App `ai.antigem` und der X11-Begleiter bleiben separat. Die APK wurde gebaut und geprüft. Es wurde kein Gast auf dem Telefon eingerichtet.
 

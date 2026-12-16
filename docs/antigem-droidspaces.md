@@ -2,7 +2,25 @@
 
 Stand 16.12.2026 · [Übersicht](antigem-integration.md) · [Teststand](antigem-teststand.md) · [Schnellbefehle](antigem-befehle-und-ssh.md)
 
-Im Zweig `antigem-canary` enthält die ARM64-Test-APK eine **eigene Droidspaces-Engine**. Die separate Droidspaces-App kann deinstalliert bleiben. Ihre Container und ihr Boot-Modul werden weder gesucht noch verändert. Der [Neun-Schritte-Plan](antigem-droidspaces-plan.md) beschreibt den Weg zur gemeinsamen Umgebung. Die Canary-APK mit dem Zusatz **Ubuntu** enthält die Engine und den Installer. Man kann den eigenen Gast in einem Terminal-Tab erproben. IDE, Agenten, Dateiansicht und Build-Werkzeuge verwenden weiterhin ihre bisherige Umgebung.
+Im Zweig `antigem-canary` enthält die ARM64-Test-APK eine **eigene Droidspaces-Engine**. Die separate Droidspaces-App kann deinstalliert bleiben. Ihre Container und ihr Boot-Modul werden weder gesucht noch verändert. Der [Neun-Schritte-Plan](antigem-droidspaces-plan.md) beschreibt den Weg zur gemeinsamen Umgebung. Die Canary-APK **Environments** enthält auch den Ubuntu-Installer. Wer bereits einen Gast hat, kann ihn weiterverwenden. IDE, Agenten, Dateiansicht und Builds verwenden weiterhin ihre bisherige Umgebung.
+
+## Das richtige Ubuntu finden
+
+Das normale **Plus** öffnet die eingestellte Standardumgebung. Für einen weiteren Gast-Tab im Sitzungsmenü **Droidspaces-Engine → ubuntu-2404 → Tab öffnen** wählen. Das Präfix **DS** oder **Chroot** bleibt auch dann sichtbar, wenn Codex den Fenstertitel ändert. Die folgenden Werte stammen vom Testgerät. Die Benutzerkennung im Chroot kann auf einem anderen Gerät abweichen.
+
+| Merkmal | Ubuntu-Chroot | Droidspaces |
+| --- | --- | --- |
+| Anzeige in der Shell | `ubuntu@localhost` | `ubuntu@antigem-ubuntu` |
+| `grep ^PRETTY_NAME= /etc/os-release` | Ubuntu 26.04.1 LTS | Ubuntu 24.04.5 LTS |
+| `cat /proc/1/comm` | `init` | `systemd` |
+| `id -u` | 10459 | 1000 |
+| `ANDROID_HOME` beim Test | `/opt/antigem/android-sdk` | ungesetzt |
+
+`localhost` ist hier der Rechnername. Anhand der Ausgabe allein lässt sich keine SSH-Verbindung erkennen. Beide Shells sehen dieselben Projekte. Programme, Shell-Profile und SDK-Verzeichnisse liegen getrennt.
+
+**Build-Umgebung** schlägt in der lokalen ARM64-Version den aktiven Tab vor. Zwischen **Ubuntu-Chroot** und **Droidspaces** kann man direkt wechseln. Benutzer, Systemversion und Zeitpunkt stehen über dem Ergebnis. Im Chroot sind Benutzer-Shell, `adev` und IDE-Bridge eigene Quellen. Die Gradle-Projektdaten werden erst beim Öffnen der Gradle-Ansicht abgefragt. Für den Gast wird ausschließlich seine Benutzer-Shell untersucht. Bei gestopptem Container erscheint ein Hinweis. Das Öffnen des Dialogs startet ihn nicht.
+
+Die Auswahl gilt nur für die Diagnose. Die Codex-Einstellungen zeigen an, wo eine Installation oder ein Update ankommt. Ein Gast-Tab überträgt weder das Chroot-SDK noch eine bestehende Codex-Installation in den Gast. Eine erfolgreiche Abfrage von null SDK-Paketen ist bei einem frisch installierten Ubuntu zu erwarten.
 
 ## Engine auf dem Gerät testen
 
@@ -77,6 +95,12 @@ Diese Bedienfolge gilt für Container, die AntiGem selbst eingerichtet hat. Ein 
 2. Bei laufendem Gast System, PID 1, Netzwerk und Containertyp prüfen. Normalen Linux-Benutzer auswählen und **Tab öffnen** antippen.
 3. Mit `id`, `pwd`, `tty` und `cat /proc/1/comm` Benutzer, Arbeitsordner, Terminal und Init-Prozess prüfen. Bei systemd zeigt `systemctl --failed` fehlgeschlagene Dienste. Nach `exit` läuft der Container weiter.
 4. In Bash öffnen `/git push` und `/q Speicherplatz` die Suche. Auch ein Alias mit aktiviertem Direktstart öffnet im Gast die Vorschau. **Einfügen** überträgt die geprüfte Zeile, Enter startet sie.
+
+### Bash meldet „no job control in this shell“
+
+Beim Benutzerwechsel über `su -c` kann Bash den Zugriff auf das steuernde Terminal verlieren, obwohl Ein- und Ausgabe weiterhin funktionieren. Dann erscheint häufig auch `cannot set terminal process group (-1)`. In der aktualisierten APK prüft AntiGem nach dem Benutzerwechsel den Zugriff auf `/dev/tty`. Fehlt er, startet das in Ubuntu enthaltene `/usr/bin/script` die interaktive Bash in einem eigenen Pseudoterminal. Die Ausgabe des Protokolls geht nach `/dev/null`. Eine bereits verbundene Bash braucht diesen Zwischenschritt nicht.
+
+Nach dem Update einen **neuen** DS-Tab öffnen. Mit `set -o | grep monitor` sollte `on` erscheinen. Für einen Funktionstest `sleep 30` starten, mit Strg+Z anhalten, mit `bg` fortsetzen, mit `fg` zurückholen und mit Strg+C beenden. Bestehende Tabs übernehmen einen geänderten Startbefehl erst beim nächsten Öffnen. Das Systemabbild bleibt erhalten.
 
 ### Was AntiGem überprüft
 
