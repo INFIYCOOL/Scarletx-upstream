@@ -104,6 +104,31 @@ class QuickCommandsTest {
         assertEquals("MyTab", terminal.title)
     }
 
+    @Test fun previewOptInOnlyChangesTheSelectedAliasAndRejectsStaleReviews() = runBlocking {
+        val store = QuickCommandStore(folder.root)
+        val before = store.load()
+        val first = QuickCommand(name = "Where", body = "pwd", alias = "here")
+        val second = QuickCommand(name = "List", body = "ls", alias = "list")
+        val review = store.save(before, before.put(first).put(second))
+        val table = File(folder.root, "quick-bash-v1")
+        val original = table.readText()
+        assertTrue("here\n" in original && "list\n" in original)
+        val enabled = first.copy(direct = true)
+        val after = store.save(review, review.put(enabled))
+        assertEquals(review.commands.map { it.id }, after.commands.map { it.id })
+        assertEquals(review.recent, after.recent)
+        assertEquals(original.replace("here\n", "here\tpwd\n"), table.readText())
+        assertEquals(after, store.load())
+        store.recordUse(enabled)
+        val off = store.save(after, after.put(first))
+        assertEquals(listOf(first.id), off.recent)
+        assertEquals(original, table.readText())
+        val edited = store.save(off, off.put(first.copy(body = "whoami")))
+        assertTrue(runCatching { store.save(off, off.put(enabled)) }.isFailure)
+        assertEquals(edited, store.load())
+        assertEquals(original, table.readText())
+    }
+
     @Test fun editableSlashesAreUniqueAndImportsNeverAuthorizeDirectExecution() = runBlocking {
         val store = QuickCommandStore(folder.root)
         val before = store.load()

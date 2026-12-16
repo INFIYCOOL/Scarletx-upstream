@@ -12283,7 +12283,9 @@
     "quick.aliasDirectLabel": "Direct",
     "quick.aliasExample": "Open a new Bash tab and enter {example} to search. In other shells, enter the shortcut in the quick menu.",
     "quick.aliasCustom": "For a named category, try {example}.",
-    "quick.aliasImport": "Aliases are imported in preview mode. Activate direct execution separately for trusted commands."
+    "quick.aliasImport": "Aliases are imported in preview mode. Activate direct execution separately for trusted commands.",
+    "quick.aliasSkipPrompt": "Run {alias} without confirmation in new Bash tabs",
+    "quick.aliasSaved": "Saved for new Bash tabs. This tab keeps its current setting."
   },
   "notes": {
     "settings.language.aiOff": "Segmented button: the agent picks its reply language",

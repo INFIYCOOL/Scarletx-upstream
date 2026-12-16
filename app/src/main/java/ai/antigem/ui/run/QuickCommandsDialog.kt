@@ -165,6 +165,13 @@ internal fun QuickCommandsDialog(
                             onSave = { save(book.put(it)) { nav.editor = null } })
                         preview != null -> CommandReview(preview, book, project, folder, activeFile, onInsert, onRun,
                             sessionFolder, writing, persist = { next, done -> save(next, done = done) },
+                            onDirectChange = { enabled ->
+                                val updated = preview.copy(direct = enabled)
+                                save(book.put(updated)) {
+                                    nav.review = updated
+                                    Toast.makeText(context, t.aliasSaved, Toast.LENGTH_SHORT).show()
+                                }
+                            },
                             onEdit = { nav.review = null; nav.editor = preview },
                             onUsed = { used(preview) }, onClose = onClose)
                         page == QuickPage.Settings -> QuickMenuSettings(book, writing, { save(it) }) { newBook ->
@@ -416,7 +423,7 @@ private fun ColumnScope.CommandReview(
     item: QuickCommand, book: QuickLibrary, project: String, folder: String, activeFile: String?,
     onInsert: ((String) -> Boolean)?, onRun: ((String, RunCommand) -> Boolean)?,
     sessionFolder: (() -> String?)?, writing: Boolean, persist: (QuickLibrary, () -> Unit) -> Unit,
-    onEdit: () -> Unit, onUsed: () -> Unit, onClose: () -> Unit
+    onDirectChange: (Boolean) -> Unit, onEdit: () -> Unit, onUsed: () -> Unit, onClose: () -> Unit
 ) {
     val context = LocalContext.current
     val t = L.quick
@@ -485,6 +492,16 @@ private fun ColumnScope.CommandReview(
                 Text(line ?: command?.let { it.exports + it.executable } ?: item.body,
                     Modifier.fillMaxWidth().padding(12.dp), fontFamily = FontFamily.Monospace)
             }
+        }
+        // Only a deliberate tap can change future Bash tabs. Never submit the preview to the live shell.
+        if (terminal && item.alias.isNotEmpty()) {
+            if (QuickAliases.canRun(item)) {
+                Row(Modifier.fillMaxWidth().toggleable(item.direct, enabled = !writing, role = Role.Checkbox,
+                    onValueChange = onDirectChange).heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Checkbox(item.direct, onCheckedChange = null, enabled = !writing, modifier = Modifier.padding(end = 10.dp))
+                    Text(t.aliasSkipPrompt("/${item.alias}"), style = MaterialTheme.typography.bodyMedium)
+                }
+            } else Note(t.aliasLimited)
         }
         Note(if (terminal) t.terminalHint else t.runHint)
         if (terminal && line == null && values.values.none { it.isEmpty() }) Note(t.tooLong, true)

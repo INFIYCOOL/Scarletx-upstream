@@ -2,6 +2,14 @@
 
 Stand 16.12.2026 · [Übersicht](antigem-integration.md) · [Sicherung und Wiederherstellung](antigem-sichern.md) · [Gitea Actions](antigem-gitea.md)
 
+## Beta 7 mit Direktstart aus der Vorschau
+
+Für diesen Test `AntiGem-Dev-2.0.9-beta.7-AliasCheck.apk` verwenden. Vor dem Aktualisieren Befehle exportieren, Arbeit sichern und laufende Sitzungen beenden. X11 bleibt unverändert.
+
+1. Dem globalen Befehl `pwd` den Alias `wo` geben und den Direktstart ausgeschaltet lassen. In einem neuen Bash-Tab `/wo` eingeben. Unter der Vorschau den Haken setzen. Dabei darf kein Befehl ins Terminal geschrieben werden.
+2. In einem neuen Tab muss `/wo` den Pfad ohne Dialog ausgeben. Über das Blitzmenü den Befehl öffnen und den Haken entfernen. Ein weiterer neuer Tab muss wieder die Vorschau öffnen.
+3. Ein Alias mit einer Eingabevariable oder einer Ordnerbindung muss weiter die Vorschau anzeigen. Der Hinweis erklärt, warum der Haken dort fehlt. Ein Import setzt den Direktstart zurück.
+
 ## Beta 7 mit Bash-Kürzeln und korrigiertem Ziehen
 
 Für diesen Stand `AntiGem-Dev-2.0.9-beta.7-Aliases.apk` aus **Downloads** verwenden. Vorher Befehle exportieren, die Arbeit speichern und die Sitzungen schließen. Paket `ai.antidev`, Versionscode 168 und X11 bleiben gleich.

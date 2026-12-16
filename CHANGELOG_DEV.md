@@ -31,6 +31,7 @@ Edit `scripts/changelog_dev.json` and run `python3 scripts/changelog_dev.py` to 
 - Set the global search shortcut in the quick menu settings and assign editable shortcuts to built-in and custom categories. Suggest a short name for new categories, validate names across the collection and show shortcuts beside entries.
 - Add optional command aliases such as /ssh_nas. By default an alias opens review. A user can opt a fixed global one-line command into execution in a new Bash tab. Folder commands and variable templates stay in review. JSON and XML retain shortcuts and reset execution permissions on import.
 - Keep the dragged row under the same finger across direction changes. Animate the gap, scroll at the edges and change the draft list only on release. Add regression tests and German instructions for the Aliases APK.
+- Let users turn direct Bash execution on or off for one fixed global alias in the terminal preview. Save the choice immediately for new tabs without sending input to the current shell. Explain ineligible commands, update English and German, and test opt-in, revocation and stale previews.
 
 ## 2.0.9-beta.6
 
