@@ -88,6 +88,7 @@ object JarvisEvents {
                 }
             }
         }
+    }
 
     fun pending(owner: String): Int = queues[owner]?.size ?: 0
 
