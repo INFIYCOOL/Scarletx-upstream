@@ -138,6 +138,7 @@ enum class SettingsSection(private val titleText: () -> String, private val subt
     SERVERS({ L.settings.dialog.whereAgentsRun }, { L.settings.dialog.thisPhoneAntigemOrUbuntuChroot }),
     CONNECT_PC({ L.settings.dialog.connectToPc }, { L.settings.dialog.useTheAgentsOnYourPc }),
     WEB_SYNC({ "Web Sync" }, { "Control this phone's chats and agents from a desktop browser" }),
+    EDITIONS({ "Editions" }, { "What each combined AntiGem edition brought into this app" }),
     NETWORK_INTERCEPTOR({ L.settings.dialog.networkInterceptor }, { L.settings.dialog.networkInterceptorSubtitle }),
     WEBVIEW_EXTENSIONS({ L.settings.dialog.customAntigemPlugins }, { L.settings.dialog.installAndManagePluginsMcpTools }),
     SLASH_COMMANDS({ L.settings.dialog.slashCommands }, { L.settings.dialog.yourOwnCommandsAndWhatThey }),
@@ -867,6 +868,8 @@ fun SettingsDialog(
 
                     SettingsSection.WEB_SYNC -> ai.antigem.ui.websync.WebSyncScreen(cardBg = cardBg, cardBorder = cardBorder)
 
+                    SettingsSection.EDITIONS -> ai.antigem.ui.edition.EditionsScreen(cardBg = cardBg, cardBorder = cardBorder)
+
                     SettingsSection.NETWORK_INTERCEPTOR -> ai.antigem.ui.settings.NetcapSettingsScreen(
                         cardBg = cardBg,
                         cardBorder = cardBorder
@@ -1338,6 +1341,11 @@ private fun MainSettingsMenu(
 
     val netcapRow = row(SettingsSection.NETWORK_INTERCEPTOR, Icons.Outlined.NetworkCheck, c.accentIndigo)
 
+    val editionsRow = row(
+        SettingsSection.EDITIONS, Icons.Outlined.Layers, c.accentTeal,
+        "${ai.antigem.data.edition.Editions.mergedCount}/${ai.antigem.data.edition.Editions.all.size} merged"
+    )
+
     // STEM & diagrams: whether the render bundle is installed
     val stemContext = LocalContext.current
     remember { ai.antigem.data.render.RenderBundle.init(stemContext) }
@@ -1394,6 +1402,7 @@ private fun MainSettingsMenu(
                     } + if (serverColor == QuotaGreen) "" else " · $serverValue", serverColor),
                 pcRow,
                 webSyncRow,
+                editionsRow,
                 netcapRow
             ),
             listOfNotNull(

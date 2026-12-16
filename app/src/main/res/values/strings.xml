@@ -1,5 +1,5 @@
 <resources>
-    <string name="app_name">AntiGem Fork</string>
+    <string name="app_name">AntiGem Unified</string>
     <string name="interceptor_name">Interceptor</string>
     <string name="anti_term_name">AntiTerm</string>
     <string name="termux_name">Termux</string>
