@@ -147,7 +147,7 @@ object JarvisManagers {
         if (prev != null && prev != key) { sessionOwner.remove(session); sharedSessions += session }
     }
 
-    private fun known(key: String) = key == VOICE || isTextManager(key)
+    private fun known(key: String) = key == VOICE || isTextManager(key) || isGuest(key) // [FORK-UNSHACKLE] guests too
 
     /**
      * Which Jarvis chat is calling a tool: the manager_id it passed (every message tells it its id), else the one its MCP
@@ -160,6 +160,7 @@ object JarvisManagers {
             val key = when {
                 a.equals(VOICE, ignoreCase = true) -> VOICE
                 isTextManager(a) -> a
+                isGuest(a) -> a // [FORK-UNSHACKLE] a guest manager may act for its chat
                 a.length >= 6 -> textKeys().firstOrNull { it.startsWith(a) }
                 else -> null
             }

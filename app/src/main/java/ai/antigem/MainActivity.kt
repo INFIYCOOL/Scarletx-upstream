@@ -117,6 +117,7 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
         instanceRef = java.lang.ref.WeakReference(this)
         ai.antigem.data.jarvis.JarvisPreferences.init(this)
+        ai.antigem.data.jarvis.fork.JarvisForkDefaults.apply(this) // [FORK-UNSHACKLE]
         // new user (the first-launch setup shows) or not: read before the first frame
         ai.antigem.ui.onboarding.FirstSetup.init(this)
         ai.antigem.data.context.GlobalContext.init(this)

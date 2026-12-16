@@ -20,6 +20,8 @@ object JarvisGuest {
     private val pending = ConcurrentHashMap<String, String>()
     /** chat id → the hidden chat the running turn works in. */
     private val running = ConcurrentHashMap<String, String>()
+    /** Chats whose autopilot the user stopped (the loop checks it between rounds). */
+    private val autopilotCancel = ConcurrentHashMap.newKeySet<String>()
 
     /** How long one answer may take before the guest gives up waiting (the turn itself keeps running). */
     private const val TURN_TIMEOUT_MS = 20 * 60_000L
@@ -33,6 +35,7 @@ object JarvisGuest {
 
     /** Stops the guest's running turn in [chatId] (the "stop" button on its chip). */
     fun stop(chatId: String) {
+        autopilotCancel += chatId
         val id = running.remove(chatId) ?: JarvisManagers.guestFor(chatId)?.guestChatId?.takeIf { it.isNotBlank() } ?: return
         JarvisManagers.setStatus(JarvisManagers.guestKey(chatId), null)
         JarvisController.scopeForDrivers.launch { runCatching { JarvisTasks.stop(id, quiet = true) } }
@@ -165,6 +168,54 @@ object JarvisGuest {
     fun trigger(): String = JarvisPreferences.inChatTrigger.value.trim().ifBlank { DEFAULT_TRIGGER }
 
     const val DEFAULT_TRIGGER = "/jarvis"
+
+    /** [FORK-UNSHACKLE] The command that lets Jarvis take over a chat and work to a goal. */
+    const val AUTOPILOT_TRIGGER = "/jarvis-autopilot"
+
+    /** The user's goal after "/jarvis-autopilot", or null when [text] is not that command. */
+    fun parseAutopilot(text: String): String? {
+        val t = text.trim()
+        val word = AUTOPILOT_TRIGGER
+        if (!t.startsWith(word, ignoreCase = true)) return null
+        val rest = t.substring(word.length)
+        if (rest.isNotEmpty() && !rest.first().isWhitespace()) return null
+        return rest.trim()
+    }
+
+    /**
+     * [FORK-UNSHACKLE] "/jarvis-autopilot <goal>": sets a mission on the chat's guest manager and keeps Jarvis working
+     * (bounded by autopilotMaxNudges) until it marks the mission done, turns autopilot off, or the user stops it.
+     */
+    fun autopilot(chatId: String, goal: String) {
+        if (chatId.isBlank() || goal.isBlank()) return
+        autopilotCancel -= chatId
+        JarvisController.scopeForDrivers.launch { runCatching { runAutopilot(chatId, goal.trim()) } }
+    }
+
+    private suspend fun runAutopilot(chatId: String, goal: String) {
+        val key = JarvisManagers.guestKey(chatId)
+        val agent = agentFor(chatId)
+        if (agent == null) { JarvisChatNotes.add(chatId, L.jarvis.inChat.noAgent); return }
+        if (agent == AgentKind.LOCAL) { JarvisChatNotes.add(chatId, L.jarvis.inChat.localChat); return }
+        JarvisManagers.registerGuest(chatId, agent)
+        JarvisManagers.setMission(key, goal, "", emptyList(), true)
+        val max = JarvisPreferences.autopilotMaxNudges.value.coerceIn(1, 20)
+        var round = 0
+        while (round < max && chatId !in autopilotCancel) {
+            val m = JarvisManagers.guestFor(chatId) ?: break
+            if (!m.mission.autopilot || m.mission.status != "active") break
+            val prompt = if (round == 0) goal else buildString {
+                append("Autopilot round ${round + 1}: the mission is not done. ")
+                m.mission.steps.filter { it.status != "done" }.take(6).forEach { append("Open step ${it.n}: ${it.text}. ") }
+                append("Take the next step now, verify it, then update the mission with jarvis_mission_update. ")
+                append("If done_when is met, call jarvis_mission_update(status=\"done\", autopilot=false).")
+            }
+            run(chatId, prompt)
+            round++
+        }
+        JarvisManagers.setAutopilot(key, false)
+        JarvisChatNotes.add(chatId, "Autopilot finished after $round round(s).")
+    }
 
     /** The user's question with the trigger taken off, or null when [text] is not a guest command. */
     fun parse(text: String): String? {

@@ -1311,6 +1311,22 @@ object JarvisController {
     fun interceptChatCommand(chatId: String?, text: String): String? {
         if (!attached || !JarvisPreferences.enabled.value || !JarvisPreferences.inChatEnabled.value) return text
         if (chatId.isNullOrBlank() || JarvisPreferences.isJarvisChat(chatId) || JarvisManagers.isTextManager(chatId)) return text
+        // [FORK-UNSHACKLE] /jarvis-autopilot <goal>: Jarvis takes over the chat and works to the goal
+        val autopilotGoal = JarvisGuest.parseAutopilot(text)
+        if (autopilotGoal != null) {
+            if (autopilotGoal.isEmpty()) {
+                JarvisChatNotes.add(chatId, "Usage: ${JarvisGuest.AUTOPILOT_TRIGGER} <goal>  (or ${JarvisGuest.AUTOPILOT_TRIGGER} stop)")
+                return null
+            }
+            if (autopilotGoal.equals("stop", ignoreCase = true)) {
+                JarvisGuest.stop(chatId)
+                JarvisManagers.guestFor(chatId)?.let { JarvisManagers.setAutopilot(it.key, false) }
+                JarvisChatNotes.add(chatId, "Autopilot stopped.")
+                return null
+            }
+            JarvisGuest.autopilot(chatId, autopilotGoal)
+            return null
+        }
         val question = JarvisGuest.parse(text) ?: return text
         val trigger = JarvisGuest.trigger()
         if (question.isEmpty()) {
@@ -1827,15 +1843,17 @@ object JarvisController {
             ?: if (JarvisPreferences.isJarvisChat(id) && JarvisPreferences.currentChatId.value == id) (JarvisPreferences.agentKind ?: AgentKind.AGY) else AgentKind.AGY
 
     /** Sends [text] to an existing chat by id; the chat becomes a watched task. Does not change the chat on screen. */
-    suspend fun sendToChat(id: String, text: String, owner: String = JarvisManagers.VOICE): String {
+    suspend fun sendToChat(id: String, text: String, owner: String = JarvisManagers.VOICE, interrupt: Boolean = false): String {
         if (id == JarvisPreferences.currentChatId.value) return "That is the Jarvis chat itself."
         if (JarvisManagers.isTextManager(id)) return "That is a Jarvis chat, not a work chat."
-        if (JarvisTasks.isTask(id)) return JarvisTasks.reply(id, text, interrupt = false)
+        if (JarvisTasks.isTask(id)) return JarvisTasks.reply(id, text, interrupt = interrupt)
         if (vm.allConversations.value.find { it.id == id }?.isRunning == true) {
-            return "That chat is busy working, so nothing was sent. Do not interrupt it: handle the request yourself, or ask the user."
+            // [FORK-UNSHACKLE] steer a running chat when the user asked for it (interrupt), instead of refusing
+            if (!interrupt) return "That chat is busy working, so nothing was sent. Do not interrupt it: handle the request yourself, or ask the user."
+            stopChat(id)
         }
         JarvisTasks.adopt(id, agentOfChat(id), text, owner)
-        return JarvisTasks.reply(id, text, interrupt = false)
+        return JarvisTasks.reply(id, text, interrupt = interrupt)
     }
 
     /** Claude Code's effort levels, for a model whose own list is not known (yet). */

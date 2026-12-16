@@ -135,6 +135,16 @@ object JarvisMcp {
             "id" to prop("string", "The item id from jarvis_teams"),
             "action" to prop("string", "approve, deny, always, accept, no or answer"),
             "text" to prop("string", "The answer or a note (optional)")))
+        // [FORK-UNSHACKLE] Jarvis controls Teams (thin wrapper over TeamCore)
+        put(tool("jarvis_team_manage",
+            "Control the user's Teams: create or delete a team, assign work to it, steer or message it, stop or resume it, add or remove members, " +
+                "set its lead. Destructive actions (delete, remove members, stop) need the user's clear yes: ask with jarvis_ask first.",
+            listOf("action", "team"),
+            "action" to prop("string", "What to do", listOf("create", "delete", "assign", "steer", "message", "stop", "resume", "add_members", "remove_members", "set_lead")),
+            "team" to prop("string", "Team name"),
+            "members" to prop("string", "Member names, comma-separated (create / add_members / remove_members)"),
+            "text" to prop("string", "Purpose (create), the work to assign, or the message to steer with"),
+            "lead" to prop("string", "A member's name (create or set_lead)")))
         // ---- tasks (Jarvis as a manager)
         put(tool("jarvis_task_start",
             "Start a big, independent job as a TASK in its own new chat that the phone watches for you (a build, a refactor, a bug fix, a long " +
@@ -280,11 +290,12 @@ object JarvisMcp {
             "open" to prop("boolean", "Also show the chat on screen (default false)")))
         put(tool("jarvis_send_to_chat",
             "Send a message to ANOTHER existing chat (it then becomes a watched task). Use it ONLY when the user told you to (\"tell the build chat to run the tests\") " +
-                "or the request clearly continues exactly what that chat is working on. NEVER for general questions or anything you can do yourself, " +
-                "and never for a chat that is running.",
+                "or the request clearly continues exactly what that chat is working on. NEVER for general questions or anything you can do yourself. " +
+                "A running chat is only interrupted with interrupt=true and the user's clear yes.",
             listOf("id", "message", "reason"),
             chatId, "message" to prop("string", "The message"),
-            "reason" to prop("string", "Why this goes to that chat", listOf("user_named_this_chat", "continues_that_chats_work")), managerId))
+            "reason" to prop("string", "Why this goes to that chat", listOf("user_named_this_chat", "continues_that_chats_work")),
+            "interrupt" to prop("boolean", "Stop the chat's current turn first (only with the user's yes)"), managerId))
         put(tool("jarvis_stop_chat", "Stop what a chat is doing right now.", emptyList(), chatId))
         put(tool("jarvis_open_chat", "Show a chat on screen (switches to the chat screen).", listOf("id"), chatId))
         put(tool("jarvis_rename_chat", "Rename a Claude Code chat.", listOf("id", "title"), chatId, "title" to prop("string", "New title")))
@@ -452,6 +463,17 @@ object JarvisMcp {
                     .fold({ text(it) }, { error(it.message ?: "failed") })
                 "jarvis_teams_answer" -> ai.antigem.data.teams.JarvisTeams.answer(args.optString("id"), args.optString("action"), args.optString("text"))
                     .fold({ text(it) }, { error(it.message ?: "failed") })
+                // [FORK-UNSHACKLE] Jarvis controls Teams
+                "jarvis_team_manage" -> {
+                    val members = args.optString("members").split(",").map { it.trim() }.filter { it.isNotEmpty() }
+                    ai.antigem.data.teams.JarvisTeams.manage(
+                        action = args.optString("action"),
+                        team = args.optString("team").ifBlank { null },
+                        members = members,
+                        text = args.optString("text").ifBlank { null },
+                        lead = args.optString("lead").ifBlank { null }
+                    ).fold({ text(it) }, { error(it.message ?: "failed") })
+                }
                 "jarvis_help" -> text((if (textChat) JarvisSkill.commandGuide() else JarvisSkill.guide()) + "\n\n## jarvis_mcp tools\n" + JarvisSkill.catalog())
                 "jarvis_task_start" -> taskStart(args, caller)
                 "jarvis_task_list" -> taskList(args, caller)
@@ -544,7 +566,7 @@ object JarvisMcp {
                         return error("Do it yourself unless the user named that chat or the request continues its work. Pass reason if one of those is true.")
                     }
                     foreign(id, caller)?.let { return error(it) }
-                    text(JarvisController.sendToChat(id, m, caller))
+                    text(JarvisController.sendToChat(id, m, caller, interrupt = args.optBoolean("interrupt")))
                 }
                 "jarvis_stop_chat" -> {
                     val id = resolveId(args) ?: return error("No chat. Give an id.")
