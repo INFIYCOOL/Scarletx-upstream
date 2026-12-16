@@ -83,7 +83,7 @@ object JarvisEvents {
             JarvisManagers.resetNudges(key)
             val taskId = e.taskId
             if (taskId.isNotBlank()) {
-                JarvisManagers.scope.launch {
+                JarvisManagers.scopeForDrivers.launch {
                     MissionExecutor.onTaskResult(key, taskId, e.kind == "task_done")
                 }
             }
@@ -351,7 +351,7 @@ object JarvisEvents {
         if (m.mission.isActive && m.mission.autopilot && !busy && queued.isEmpty() && !active && inFlight[owner] == null && !JarvisDriver.isInFlight(owner)) {
             lastNudgeAt[owner] = now
             if (waitingForUser(owner)) return
-            JarvisManagers.scope.launch {
+            JarvisManagers.scopeForDrivers.launch {
                 if (MissionExecutor.tryExecuteNextStep(owner)) {
                     JarvisManagers.resetNudges(owner)
                 } else {
