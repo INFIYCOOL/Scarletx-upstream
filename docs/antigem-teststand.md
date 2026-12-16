@@ -2,7 +2,21 @@
 
 Stand 16.12.2026 · [Übersicht](antigem-integration.md) · [Sicherung und Wiederherstellung](antigem-sichern.md) · [Gitea Actions](antigem-gitea.md)
 
-## Canary mit eigener Droidspaces-Engine
+## Canary mit Ubuntu und gemeinsamer Projektablage
+
+**AntiGem-Canary-2.0.9-beta.7-Ubuntu.apk** aus `61afc193` enthält die eigene Droidspaces-Engine und ersetzt die frühere Engine-APK. Nur diese neue APK ist für den Versuch erforderlich. Sie aktualisiert die Dev-App `ai.antidev` mit Versionscode 168 und derselben Debug-Signatur. Die eigenständige App `ai.antigem` und der X11-Begleiter bleiben separat. Die APK wurde gebaut und geprüft. Es wurde kein Gast auf dem Telefon eingerichtet.
+
+| Prüfung | Ergebnis |
+| --- | --- |
+| APK | 99.204.860 Bytes, SHA-256 `e68c0f67214a883e58f6b9d8602a724db28b921a203537df79e68f08d01560a8` |
+| Tests | 118 ausgewählte Android-Unit-Tests in 21 Gruppen, davon 20 für Droidspaces und 2 für die Laufzeitkennungen. 29 Python-Tests, davon 8 für den Controller und 7 für den Installer. |
+| Archiv und Benutzer | SHA-256 des Ubuntu-Archivs und alle 10.062 Einträge kontrolliert. Mit der statischen BusyBox den Benutzer in einem temporären Verzeichnis für UID 1000 und 10459 eingerichtet. Die Benutzer- und Gruppendateien stammen aus dem Archiv. Der Test verwendet relative Pfade und überspringt `chown`. |
+| Schreibtest | Im Testverzeichnis wurden ein schreibbarer gemeinsamer Ordner, ein getrenntes Verzeichnis und ein geänderter Isolationsmodus geprüft. Ein echter Bind-Mount auf Android bleibt zu testen. |
+| Paketinhalt | Beide IDE-Bridges, Android-Setup, X11-Paar, 88 Droidspaces-Texte je Sprache, 120 ausgewählte Klassendefinitionen, beide ARM64-Programme und die Installationsskripte überprüft. Sprach-Fork `f0e3414`. Der Gitea-Workflow wurde lokal geprüft. |
+
+**Erster Versuch auf dem Gerät.** Arbeit und das gesamte bisherige `~/projects` sichern. Die Sitzung in der Dev-App vor dem Aktualisieren beenden. Im Terminal die [Engine prüfen](antigem-droidspaces.md#engine-auf-dem-gerät-testen), dann [Ubuntu einrichten und den Schreibtest ausführen](antigem-droidspaces.md#ubuntu-einrichten-und-den-ganzen-projektordner-teilen). Zunächst den Direktmodus und die unprivilegierte Installation wählen. Auf dem Telefon stehen systemd, NAT, SELinux, Schreibrechte und der echte Login zur Prüfung aus. Die [nächsten Schritte](antigem-droidspaces-plan.md) betreffen insbesondere die IDE-Bridge, die globale Auswahl und die Build-Werkzeuge.
+
+## Frühere Canary mit eigener Droidspaces-Engine
 
 **AntiGem-Canary-2.0.9-beta.7-Engine.apk** aus `9df44954` aktualisiert `ai.antidev` mit Versionscode 168 und derselben Debug-Signatur wie die vorherige Canary-APK. Die separate App `ai.antigem` und der X11-Begleiter bleiben erhalten. Vor dem Installieren Arbeit sichern, Schnellbefehle exportieren und laufende Sitzungen beenden.
 

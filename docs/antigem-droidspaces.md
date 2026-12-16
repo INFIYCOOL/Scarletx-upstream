@@ -2,15 +2,49 @@
 
 Stand 16.12.2026 · [Übersicht](antigem-integration.md) · [Teststand](antigem-teststand.md) · [Schnellbefehle](antigem-befehle-und-ssh.md)
 
-Im Zweig `antigem-canary` enthält die ARM64-Test-APK eine **eigene Droidspaces-Engine**. Die separate Droidspaces-App kann deinstalliert bleiben. Ihre Container und ihr Boot-Modul werden weder gesucht noch verändert. Der [Neun-Schritte-Plan](antigem-droidspaces-plan.md) beschreibt den Weg zur gemeinsamen Umgebung. Der erste Stand prüft die Engine. Der Installer für die Gastdistribution, die Freigabe von `~/projects` und der Wechsel von IDE, Agenten und Builds folgen.
+Im Zweig `antigem-canary` enthält die ARM64-Test-APK eine **eigene Droidspaces-Engine**. Die separate Droidspaces-App kann deinstalliert bleiben. Ihre Container und ihr Boot-Modul werden weder gesucht noch verändert. Der [Neun-Schritte-Plan](antigem-droidspaces-plan.md) beschreibt den Weg zur gemeinsamen Umgebung. Die Canary-APK mit dem Zusatz **Ubuntu** enthält die Engine und den Installer. Man kann den eigenen Gast in einem Terminal-Tab erproben. IDE, Agenten, Dateiansicht und Build-Werkzeuge verwenden weiterhin ihre bisherige Umgebung.
 
 ## Engine auf dem Gerät testen
 
-1. Im vollständigen Terminal das Sitzungsmenü oder die Seitenleiste öffnen und **Droidspaces-Engine** wählen. Nur hier benötigt AntiGem für diesen Test Android-Root. Der Aufruf prüft zunächst den Installationsstand.
+1. Im vollständigen Terminal das Sitzungsmenü oder die Seitenleiste öffnen und **Droidspaces-Engine** wählen. Für Einrichtung und Verwaltung der Engine benötigt AntiGem Android-Root. Der Aufruf prüft zunächst den Installationsstand.
 2. **Engine einrichten und prüfen** wählen. Die Dateien kommen aus der APK. Android-Root kopiert sie nach `/data/local/antigem/droidspaces/releases/<Prüfsumme>`. AntiGem prüft alle acht Dateien anhand des Manifests aus der APK. Erst nach erfolgreicher Prüfung ersetzt es den Verweis `bin`. Unerwartete Verzeichnisse oder Prüfsummen führen zum Abbruch. Ein Update setzt voraus, dass der eigene Dienst und die Container gestoppt sind.
 3. **Droidspaces 7.6.0 · ARM64**, **Direktmodus** und den Pfad zum bisherigen Ubuntu kontrollieren. Auf dem Testgerät ist das `/data/local/antigem/ubuntu-26.04/home/ubuntu/projects`. Ein vorhandener Ordner und die passende UID belegen noch keinen Schreibzugriff im Gast.
 4. Die Prüfungen für Namespaces, systemd, NAT, Terminal, Loop und ext4 sowie Besitzerzuordnung ablesen. Ein fehlender Netzwerk-Bridge-Treiber allein verhindert NAT mit veth nicht. Die Engine verwendet für die Diagnose kurzlebige Testgeräte und speichert Netzwerkmerkmale pro Boot. Die Prüfung startet keinen Gast. Beim erneuten Öffnen führt **Geräteunterstützung prüfen** die Tests noch einmal aus.
 5. Die zunächst leere Containerliste ist erwartet. Dialog schließen und prüfen, dass das bisherige Ubuntu weiterhin funktioniert.
+
+## Ubuntu einrichten und den ganzen Projektordner teilen
+
+**Vor dem ersten Start das bisherige `~/projects` sichern.** Gast und Chroot greifen auf dieselben Dateien zu. Ein gelöschtes Projekt verschwindet in beiden Umgebungen. Die Quellcode-Sicherung von AntiGem enthält andere Projekte und unversionierte Änderungen nicht automatisch.
+
+1. Im bisherigen Ubuntu mit `id -u`, `stat -c %u "$HOME/projects"` und `ls -A "$HOME/projects"` den Eigentümer und vorhandene Projekte prüfen. Die Diagnose in AntiGem muss zur ausgewählten Ubuntu-Installation passen.
+2. Nach der Geräteprüfung **Ubuntu 24.04 installieren** wählen. Das Häkchen für **Privilegierter Container ohne Benutzer-Namespace** beim ersten Versuch ausgeschaltet lassen. Der Standard erfordert unter anderem Benutzer-Namespaces und die Besitzerzuordnung für Bind-Mounts. Bei fehlender Unterstützung die angezeigte Diagnose festhalten. Die App schaltet nicht selbstständig auf privilegierten Betrieb um.
+3. Bei Unterstützung für Loop und ext4 ist ein wachsendes Abbild bis 64 GiB vorausgewählt. Es stehen auch 16, 32 und 128 GiB sowie ein Verzeichnis zur Auswahl. Die Grenze reserviert keinen physischen Speicherplatz. Die Projektdateien bleiben außerhalb des Abbilds. Der Download braucht mindestens 2 GiB freien Platz im Dateisystem des App-Caches. Weitere Installationen und Builds benötigen zusätzlichen Platz.
+4. **Installieren** lädt [Ubuntu 24.04 Minimal für ARM64 aus dem Droidspaces-Katalog](https://github.com/Droidspaces/Droidspaces-rootfs-builder/releases/tag/v20261214-211154). AntiGem prüft 70.914.816 Bytes und SHA-256 `06a2ad6d01365e21ead6afb03f8e4726cdba4b30d32375d88d13472ce5c30181`. Bei einem anderen Archiv bricht die Installation ab. Die App entpackt in einem separaten Mount-Namespace. Sie veröffentlicht das Ergebnis unter `Containers/ubuntu-2404` erst nach erfolgreicher Einrichtung. Es gibt keinen automatischen Start.
+5. **ubuntu-2404** wählen und **Container starten** antippen. Der Gast nutzt NAT. Die Startprüfung vergleicht Quellpfad, Benutzerkennung und gespeicherten Isolationsmodus. Bei einem Wechsel des bisherigen Ubuntu zuerst die ursprüngliche Installation wieder auswählen.
+6. Als **ubuntu** auf **Schreibzugriff auf Projekte prüfen** tippen. Die Prüfung erwartet systemd als PID 1, legt eine einmalig benannte Datei unter `~/projects` an und benennt sie um. AntiGem kontrolliert aus Sicht von Android den ursprünglichen Pfad, Eigentümer und die Länge. Der Gast entfernt die Testdatei anschließend. Erst die Erfolgsmeldung bestätigt den gemeinsamen Schreibzugriff. Bei einem Fehler keine Projekte bearbeiten.
+7. **Tab öffnen** und die folgenden Befehle einzeln ausführen. In der Auflistung müssen auch Verzeichnisse außerhalb von `Android` erscheinen. Für den DNS-Test braucht das Telefon eine Netzwerkverbindung.
+
+```bash
+id
+cat /proc/1/comm
+systemctl --failed --no-pager
+findmnt -T "$HOME/projects"
+ls -A "$HOME/projects"
+getent hosts archive.ubuntu.com
+```
+
+Mit `exit` endet der Tab. Der Gast läuft weiter. Zum Beenden im Engine-Dialog **Container stoppen** bestätigen, sobald keine Arbeiten mehr laufen. Ein Neustart von Android oder ein Boot-Modul ist für diesen Test nicht erforderlich.
+
+### Was geteilt wird
+
+| Bereich | Verhalten |
+| --- | --- |
+| `~/projects` | Ganzes Verzeichnis des ausgewählten Ubuntu unter `/home/ubuntu/projects`. Im Standardmodus sieht der Gast die UID 1000 über die Besitzerzuordnung des Mounts. AntiGem ändert weder Besitzer noch Rechte der Originalprojekte. Individuelle Dateirechte gelten weiterhin. |
+| `~/.ssh` und übriges Home | Werden nicht eingebunden. Zugangsdaten innerhalb des freigegebenen Projektordners sind für den Gast zugänglich. |
+| `/sdcard` | Falls `/storage/emulated/0` existiert, wird ein schreibgeschützter Bind-Mount angefordert. Android-FUSE und SELinux können auch den Lesezugriff einschränken. |
+| `/opt/antigem` | Gehört zum jeweiligen System. Die Anbindung von `adev` und der IDE-Bridge im Gast ist noch offen. |
+
+Das Standardkonto heißt `ubuntu`. Die Passwörter für root und ubuntu sind gesperrt. Der Installer entfernt die mitgelieferten SSH-Hostschlüssel und deaktiviert die SSH-Dienste einschließlich Socket-Aktivierung. Das Terminal verwendet die lokale Engine. Bei der optionalen privilegierten Installation entfällt die Isolation der Benutzerkennungen. Dann erhält der normale Gastbenutzer die UID des Quellordners, sofern diese zwischen 10000 und 65533 liegt. Die Wahl erfolgt nur bei der Einrichtung und erfordert die separate Bestätigung **Privilegiert installieren**.
 
 ### Optionaler Root-Dienst
 
@@ -26,6 +60,7 @@ Vorausgesetzt sind Git, GNU Make, GCC, binutils, flex, bison, bzip2 und ein stat
 work=$(mktemp -d)
 bash scripts/droidspaces/build.sh "$work/engine"
 python3 scripts/tests/test_droidspaces.py
+python3 scripts/tests/test_ubuntu_guest.py
 ./gradlew -Pabi=arm64 -PdroidspacesAssetsDir="$work/engine" :app:assembleDebug
 python3 scripts/tests/check_droidspaces_apk.py app/build/outputs/apk/debug/*.apk "$work/engine"
 ```
@@ -36,7 +71,7 @@ In Gitea ist auf `antigem-canary` die manuelle Auswahl `check` oder `verify` vor
 
 ## Einen Container im Terminal öffnen
 
-Diese Bedienfolge gilt erst, wenn AntiGem eigene Container eingerichtet hat. Ein Container aus der separaten Droidspaces-App erscheint hier absichtlich nicht.
+Diese Bedienfolge gilt für Container, die AntiGem selbst eingerichtet hat. Ein Container aus der separaten Droidspaces-App erscheint hier absichtlich nicht.
 
 1. Im Dialog einen vorhandenen Gast wählen. Bei **Gestoppt** den Start ausdrücklich bestätigen. Dienste im Gast können dabei mitstarten.
 2. Bei laufendem Gast System, PID 1, Netzwerk und Containertyp prüfen. Normalen Linux-Benutzer auswählen und **Tab öffnen** antippen.
@@ -139,7 +174,7 @@ Für den ersten eigenen Ubuntu-Gast ist NAT vorgesehen. Die Engine verwendet daf
 | Modus | Bedeutung für AntiGem |
 | --- | --- |
 | **Host** | Android und Gast teilen den Netzwerkstack. Einfachster direkter Weg zur Bridge auf `127.0.0.1`. Zwei freie Ports für Bridge und Hub sowie die Authentifizierung prüfen. Auch andere Gastdienste verwenden Androids Schnittstellen. |
-| **NAT** | Eigener Netzwerkstack. Terminal und Diagnose über die CLI funktionieren unabhängig von SSH. Für die IDE beide Loopback-Ports etwa über AntiGems vorhandenen SSH-Tunnel verbinden. Gastadresse nach jedem Start neu ermitteln. |
+| **NAT** | Eigener Netzwerkstack. Terminal und Diagnose über die CLI funktionieren unabhängig von SSH. Geplant ist ein privater Transport über die CLI für die Dienste von IDE und Hub. |
 | **Gateway** | Ein weiterer Gast wie OpenWrt übernimmt Routing und DNS. Erreichbarkeit getrennt prüfen. Zum Einstieg kein zweiter Gast nötig. |
 | **None** | Offline. Ein lokales Terminal bleibt sinnvoll. Netzwerkabhängige Funktionen offen als nicht verfügbar kennzeichnen. |
 | **Macvlan** | Auf dieser Gerätekonfiguration nicht verfügbar. Auch bei Unterstützung braucht die Verbindung vom Telefon eine eigene Prüfung. |
@@ -156,7 +191,8 @@ Der [Neun-Schritte-Plan](antigem-droidspaces-plan.md) führt die offenen Änderu
 
 | Bereich | Relevante Stellen |
 | --- | --- |
-| Auswahl und Laufzeit | [AuthPreferences](../app/src/main/java/ai/antigem/data/preferences/AuthPreferences.kt), [LocalEnvironmentManager](../app/src/main/java/ai/antigem/data/local/LocalEnvironmentManager.kt) und [RunConfigManager](../app/src/main/java/ai/antigem/data/ide/RunConfigManager.kt). Aktuell unterscheidet der lokale Modus Termux und Ubuntu-Chroot. Zusätzlich gibt es Serverziele. |
+| Installation | [Engine.kt](../app/src/main/java/ai/antigem/data/local/droidspaces/Engine.kt), [UbuntuGuest.kt](../app/src/main/java/ai/antigem/data/local/droidspaces/UbuntuGuest.kt), [control.sh](../app/src/main/assets/droidspaces/control.sh) und [ubuntu.sh](../app/src/main/assets/droidspaces/ubuntu.sh). Das Android-System führt die äußeren Skripte aus. Bei der Einrichtung im Gast-Dateisystem muss jeder externe Befehl über die eigene BusyBox laufen. |
+| Auswahl und Laufzeit | [LinuxRuntime](../app/src/main/java/ai/antigem/data/local/LinuxRuntime.kt), [AuthPreferences](../app/src/main/java/ai/antigem/data/preferences/AuthPreferences.kt), [LocalEnvironmentManager](../app/src/main/java/ai/antigem/data/local/LocalEnvironmentManager.kt) und [RunConfigManager](../app/src/main/java/ai/antigem/data/ide/RunConfigManager.kt). Aktuell unterscheidet der lokale Modus Termux und Ubuntu-Chroot. Zusätzlich gibt es Serverziele. |
 | Chroot und Terminal | [ChrootManager](../app/src/main/java/ai/antigem/data/local/chroot/ChrootManager.kt), [chrootctl.sh](../app/src/main/assets/chroot/chrootctl.sh) und [LocalTerminalManager](../app/src/main/java/ai/antigem/data/local/LocalTerminalManager.kt). Ein Droidspaces-Abbild niemals als vorhandenes Chroot übernehmen oder parallel mounten. |
 | Bridge und Ports | [LocalServerManager](../app/src/main/java/ai/antigem/data/local/LocalServerManager.kt), [RemoteServerManager](../app/src/main/java/ai/antigem/data/remote/RemoteServerManager.kt) mit `syncLocalForwards` und [Go-Bridge](../agy_ide_bridge/main.go). Die SSH-Weiterleitung ist wiederverwendbar. Die Serverlogik für Start, Stopp und tmux muss separat geprüft werden. |
 | Dateien und Build-Werkzeuge | [AntiGemDocumentsProvider](../app/src/main/java/ai/antigem/data/files/AntiGemDocumentsProvider.kt), [ChrootSetup](../app/src/main/java/ai/antigem/data/local/chroot/ChrootSetup.kt) und [AndroidDevManager](../app/src/main/java/ai/antigem/data/androiddev/AndroidDevManager.kt). Die bisherigen Installationspfade und Root-Aufrufe gelten für das Chroot. |
@@ -165,7 +201,7 @@ Der [Neun-Schritte-Plan](antigem-droidspaces-plan.md) führt die offenen Änderu
 Bei Droidspaces sind [Monitor](https://github.com/kriz84/Droidspaces-OSS/blob/863eed3ccdefc265566d8d11c3dcd48bad86b9d0/src/monitor/monitor.c), [Gaststart](https://github.com/kriz84/Droidspaces-OSS/blob/863eed3ccdefc265566d8d11c3dcd48bad86b9d0/src/boot/init.c) und [Befehlsausführung](https://github.com/kriz84/Droidspaces-OSS/blob/863eed3ccdefc265566d8d11c3dcd48bad86b9d0/src/container/exec.c) entscheidend. Im Verzeichnis `Android/app/src/main/java/com/droidspaces/app/util/` liegen `ContainerManager.kt`, `ContainerCommandBuilder.kt`, `ContainerInitManager.kt`, `ContainerInstaller.kt` und `RootfsRepository.kt`.
 
 - `--json check` liefert auch bei fehlenden Voraussetzungen Exitcode 0. Das Feld `requirements_met` auswerten.
-- `--json show` nennt die Gesamtzahl und die laufenden Container. Bei einem gestoppten Gast war `total` gleich 1 und `running` leer. Für die Auswahl auch gestoppter Container liest die Droidspaces-App die Verzeichnisse unter `/data/local/antigem/droidspaces/Containers/` für AntiGem. Nur die benötigten Metadaten aus der Host-Konfiguration lesen. Niemals eine Konfiguration als Shell-Skript laden.
+- `--json show` nennt die Gesamtzahl und die laufenden Container. Bei einem gestoppten Gast war `total` gleich 1 und `running` leer. Für die Auswahl gestoppter Container liest AntiGem zusätzlich die eigenen Verzeichnisse unter `/data/local/antigem/droidspaces/Containers/`. Nur die benötigten Metadaten aus der Host-Konfiguration lesen. Niemals eine Konfiguration als Shell-Skript laden.
 - `--json info` liefert Laufzeitdaten zu einem aktiven Gast. Nutzereingaben und Gastdaten bleiben Daten. Alle dynamischen Argumente begrenzen, validieren und getrennt quoten. Weder vollständige Konfigurationen noch Zugangsdaten protokollieren.
 - Die eigene CLI verwendet den abstrakten Socket `antigem_droidspaces`. Client und Server prüfen den Root-Peer und den PID-Namespace. Monitor, Mount-Wurzel und cgroups sind von der Standardinstallation getrennt. Das Modul installiert keine permissive SELinux-Regel. Eine Einschränkung durch die vorhandene Geräte-Policy ist im Gerätetest zu klären.
 

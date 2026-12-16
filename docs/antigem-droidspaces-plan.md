@@ -12,13 +12,17 @@ Die App verwaltet die Engine selbst. Terminal, IDE, Dateiansicht, Agenten und Bu
 
 ## 2. Gemeinsames Laufzeitziel
 
-In `AuthPreferences.kt`, `LocalEnvironmentManager.kt`, `LocalServerManager.kt`, `LocalTerminalManager.kt`, `RunManager.kt` und `ServersSettingsScreen.kt` die bisherige Unterscheidung zwischen Termux und Chroot durch ein gemeinsames Ziel mit Backend, Installationskennung, Benutzer und Verbindung ersetzen. Bestehende Werte unverändert lesen. Neue Einstellungszeilen mit `SearchableSetting` erfassen. Offene Tabs behalten ihre Zielkennung. Eine neue Auswahl wird erst nach erfolgreicher Prüfung aktiv. Bei einem Fehler bleiben bisherige Einstellungen und laufende Prozesse erhalten.
+**Teilweise umgesetzt.** [LinuxRuntime](../app/src/main/java/ai/antigem/data/local/LinuxRuntime.kt) liefert die vorhandenen Kennungen für Termux, Ubuntu-Chroot, Remote-Verbindungen und Gast-Tabs. Die Auswahl der bisherigen Backends bleibt bestehen. Ein Gast-Tab ändert das Ziel der IDE oder des Agenten nicht. Die globale Aktivierung benötigt noch den Transport aus Schritt 5 und Prüfungen von UID, PID, Projektfreigabe und Bridge.
+
+**Nächste Änderung.** In `AuthPreferences.kt`, `LocalEnvironmentManager.kt`, `LocalServerManager.kt`, `LocalTerminalManager.kt`, `RunManager.kt` und `ServersSettingsScreen.kt` die bisherige Unterscheidung zwischen Termux und Chroot durch ein gemeinsames Ziel mit Backend, Installationskennung, Benutzer und Verbindung ersetzen. Bestehende Werte unverändert lesen. Neue Einstellungszeilen mit `SearchableSetting` erfassen. Offene Tabs behalten ihre Zielkennung. Eine neue Auswahl wird erst nach erfolgreicher Prüfung aktiv. Bei einem Fehler bleiben bisherige Einstellungen und laufende Prozesse erhalten.
 
 **Prüfung.** Frische Installation und bestehende Profile laden. Ziel wechseln, App erneut öffnen, während eines Wechsels einen Start abbrechen und die Kennungen bereits offener Tabs kontrollieren. Ein fehlender Gast darf keinen Befehl im falschen System auslösen.
 
 ## 3. Ubuntu einrichten und Projekte freigeben
 
-Die [offizielle Distributionsliste](https://github.com/Droidspaces/Droidspaces-rootfs-builder/blob/main/rootfs.json) sowie vorhandene Repository-Formate aus `RootfsRepository.kt` verwenden. Zuerst Ubuntu 24.04 mit systemd und passender Architektur anbieten. Für einen selbst gewählten HTTPS-Spiegel oder ein lokales Archiv die erwartete SHA-256-Summe prüfen. Download, freien Platz, Entpacken, Abbruch und Wiederaufnahme getrennt behandeln. Ein eigenes dünn belegtes ext4-Abbild mit einstellbarer Maximalgröße und alternativ ein Verzeichnis vorsehen. Für das Abbild zunächst 64 GiB vorschlagen. Die mitgelieferten Skripte `validate_rootfs.sh`, `rootfs_jail.sh`, `post_extract_fixes.sh`, `sparsemgr.sh` und das BusyBox-Applet `idshift` nur auf die neue Gastinstallation anwenden.
+**Erste Installation implementiert.** [UbuntuGuest.kt](../app/src/main/java/ai/antigem/data/local/droidspaces/UbuntuGuest.kt) lädt ein festgelegtes Ubuntu 24.04 Minimal mit Größen- und SHA-256-Prüfung. [ubuntu.sh](../app/src/main/assets/droidspaces/ubuntu.sh) richtet das System und die Freigabe ein. [Anleitung für den Gerätetest](antigem-droidspaces.md#ubuntu-einrichten-und-den-ganzen-projektordner-teilen). Verzeichnis und ext4-Abbild sind wählbar. Das Archiv und der Ablauf mit nachgebildeten Root-Aufrufen wurden geprüft. Der echte Mount, die UID-Zuordnung und SELinux bleiben auf dem Telefon zu testen.
+
+**Weitere Quellen.** Als Nächstes sollen die [offizielle Distributionsliste](https://github.com/Droidspaces/Droidspaces-rootfs-builder/blob/main/rootfs.json) und das Format aus `RootfsRepository.kt` zusätzliche geprüfte Versionen, HTTPS-Spiegel und lokale Archive ermöglichen. Die Option zur Wiederaufnahme abgebrochener Downloads fehlt noch. Vor dem Entpacken muss die erwartete SHA-256-Summe feststehen.
 
 **Schreibbarer Arbeitsbereich.** Das gesamte bisherige `~/projects` einbinden. Auf dem aktuellen Gerät ist die Quelle `/data/local/antigem/ubuntu-26.04/home/ubuntu/projects`. Die App ermittelt das ausgewählte Ubuntu, dessen Benutzernamen und die UID aus `ChrootManager.activeInstall`. Im Beispiel für Gastbenutzer `ubuntu` mit UID 1000 ergibt sich
 
@@ -32,7 +36,9 @@ Der Besitzer des Quellordners kann eine ganz andere UID haben. Die Besitzerzuord
 
 ## 4. Start, Stopp und Terminal
 
-`Droidspaces.kt`, `LocalTerminalManager.kt` und die Containerverwaltung um einen kontrollierten Start bei Aktivierung, Stoppen, Neustart und Fehlerbehandlung erweitern. Standardmäßig unprivilegiert mit NAT starten. Privilegierten Betrieb nur als ausdrücklich gewählte Option mit Hinweis auf den erweiterten Zugriff zulassen. PID 1, den normalen Benutzer, Home und PTY vor dem Öffnen prüfen. Steuerbefehle und interaktive Sitzungen trennen. Bereits gestartete Dienste überdauern das Schließen eines Tabs.
+**Manuelle Steuerung implementiert.** [Droidspaces.kt](../app/src/main/java/ai/antigem/data/local/droidspaces/Droidspaces.kt) prüft den Arbeitsbereich, startet und stoppt auf ausdrückliche Anforderung und führt den Schreibtest als ubuntu aus. Der Gast startet mit NAT. Die Installationsauswahl für privilegierten Betrieb ist standardmäßig ausgeschaltet. Ein Tab behält seine eigene Sitzung. Start bei globaler Aktivierung und automatischer Wiederaufbau der Verbindung bleiben offen.
+
+**Weitere Integration.** `Droidspaces.kt`, `LocalTerminalManager.kt` und die Containerverwaltung mit der Auswahl der aktiven Umgebung verbinden. Neustart und Fehlerbehandlung mit mehreren laufenden Sitzungen prüfen. Bereits gestartete Dienste überdauern das Schließen eines Tabs.
 
 **Prüfung.** `cat /proc/1/comm`, `systemctl --failed`, `id`, `tty`, DNS, HTTPS, Strg+C, Größenänderung und mehrere Tabs prüfen. Veraltete PID und fehlende Benutzer müssen den Login stoppen.
 
@@ -61,6 +67,8 @@ Beim Beenden aktive Sitzungen, Builds und Dienste anzeigen. Gastzustand, App-Neu
 **Prüfung.** Einen entbehrlichen Testgast stoppen, sichern und wiederherstellen. Der ursprüngliche Projektordner muss auch nach dem Entfernen dieses Gasts unverändert bestehen.
 
 ## 9. Diagnose und Abnahme
+
+**Erste Diagnose implementiert.** Die App wertet den Rückgabewert von `requirements_met` und die einzelnen Merkmale der Engine aus. Eine vorhandene cgroup-v2-Hierarchie wird gesondert geprüft. Der tatsächliche Schreibzugriff wird nach dem Start separat getestet.
 
 Die Einzelprüfungen der Engine um eine verständliche Übersicht für Root, Kernel, Namespaces, cgroups, Netzwerk, Speicher, Schreibzugriff und Dienstzustand ergänzen. Die UI unterscheidet fehlende Voraussetzungen, nicht geprüfte Funktionen und echte Betriebsergebnisse.
 
