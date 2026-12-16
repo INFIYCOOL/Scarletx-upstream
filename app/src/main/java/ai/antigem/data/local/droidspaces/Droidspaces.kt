@@ -226,6 +226,48 @@ internal class Droidspaces(
             return Details(expected, info.text("networking_mode"), init, unprivileged, extended, accounts)
         }
 
+        /** Only the account created by AntiGem, with the UID expected for this installation. */
+        fun setupAccount(details: Details, share: ProjectsShare?): Account? {
+            if (details.container.name != UbuntuGuest.NAME || details.container.pid == null ||
+                details.init != "systemd" || share == null) return null
+            val uid = when (details.unprivileged) {
+                true -> UbuntuGuest.account.uid
+                false -> share.owner.takeIf { it in 10000..65533 } ?: return null
+                null -> return null
+            }
+            return details.users.singleOrNull { it == UbuntuGuest.account.copy(uid = uid) }
+        }
+
+        /** This is a fixed, one-shot task in the guest. Only passwd reads the new password, on the PTY. */
+        fun setupSudoArgs(details: Details, share: ProjectsShare?): Array<String> {
+            val account = requireNotNull(setupAccount(details, share))
+            val container = details.container
+            val line = workspaceGuard(share) + "${guard(container)}; exec ${named(container)} run -- /bin/sh -c " +
+                RunCommand.quote(sudoSetup(account.uid))
+            return arrayOf("sh", "-c", "exec su -c ${RunCommand.quote(line)}")
+        }
+
+        internal fun sudoSetup(uid: Int) = $$"""
+                set -eu
+                export PATH=/usr/sbin:/usr/bin:/sbin:/bin
+                [ -t 0 ] && [ -t 1 ] && [ "$(id -u)" = 0 ] && [ "$(cat /proc/1/comm)" = systemd ] || exit 45
+                [ "$(id -u ubuntu)" = '$$uid' ] || exit 45
+                stty -echo
+                getent group sudo >/dev/null
+                test -x /usr/bin/sudo
+                test -x /usr/sbin/usermod
+                /usr/sbin/visudo -cq
+                if ( : </dev/tty ) 2>/dev/null; then
+                    /usr/bin/passwd ubuntu
+                else
+                    SHELL=/bin/sh /usr/bin/script -qec '/usr/bin/passwd ubuntu' /dev/null
+                fi
+                case "$(LC_ALL=C /usr/bin/passwd -S ubuntu)" in 'ubuntu P '*) ;; *) exit 45 ;; esac
+                [ "$(id -u ubuntu)" = '$$uid' ] || exit 45
+                /usr/sbin/usermod -aG sudo ubuntu
+                id -nG ubuntu | tr ' ' '\n' | grep -qx sudo
+            """.trimIndent()
+
         fun terminalArgs(container: Container, account: Account, bashPrompt: String): Array<String> {
             // 'enter' has a shell fallback if su is missing. 'run --user' fails closed.
             val login = buildString {

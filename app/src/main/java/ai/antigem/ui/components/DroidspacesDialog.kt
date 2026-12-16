@@ -1,6 +1,7 @@
 package ai.antigem.ui.components
 
 import ai.antigem.data.ide.QuickCommandStore
+import ai.antigem.data.local.LocalPtySession
 import ai.antigem.data.local.LocalTerminalManager
 import ai.antigem.data.local.droidspaces.Droidspaces
 import ai.antigem.data.local.droidspaces.DroidspacesTab
@@ -28,6 +29,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import androidx.compose.ui.window.SecureFlagPolicy
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -72,6 +74,8 @@ internal fun DroidspacesDialog(
     val client = remember { Droidspaces() }
     val engine = remember(context) { Engine(context) }
     var status by remember { mutableStateOf<EngineStatus?>(null) }
+    var sudoTarget by remember { mutableStateOf<Droidspaces.Details?>(null) }
+    var sudoTerminal by remember { mutableStateOf<LocalPtySession?>(null) }
     var confirmModule by remember { mutableStateOf(false) }
     var setup by remember { mutableStateOf<EngineStatus?>(null) }
     var stop by remember { mutableStateOf<Droidspaces.Container?>(null) }
@@ -138,6 +142,27 @@ internal fun DroidspacesDialog(
 
     LaunchedEffect(Unit) {
         if (initialFailure == null) perform(t.loading) { refresh(initialName) }
+    }
+    sudoTarget?.let { target ->
+        AlertDialog(onDismissRequest = { sudoTarget = null },
+            title = { Text(t.sudoSetup) }, text = { Text(t.sudoExplain) },
+            dismissButton = { TextButton(onClick = { sudoTarget = null }) { Text(L.common.cancel) } },
+            confirmButton = {
+                Button(onClick = {
+                    sudoTarget = null
+                    perform(t.opening) {
+                        val current = engine.status()
+                        if (current.projects != status?.projects) throw Droidspaces.Failure(Droidspaces.Problem.WORKSPACE)
+                        val args = Droidspaces.setupSudoArgs(target, current.projects)
+                        // Keep this private PTY outside the tab list and terminal tools.
+                        sudoTerminal = LocalPtySession(
+                            id = "ds-passwd-" + java.util.UUID.randomUUID(),
+                            initialTitle = t.sudoSetup, context = context.applicationContext,
+                            rawShellArgs = args, preparedForChroot = true, showExitNotice = false
+                        )
+                    }
+                }) { Text(t.sudoSetup) }
+            })
     }
     setup?.let { current ->
         UbuntuSetupDialog(current, onClose = { setup = null }) { size, privileged ->
@@ -274,6 +299,14 @@ internal fun DroidspacesDialog(
                             }, color = MaterialTheme.colorScheme.primary)
                             if (info.extendedAccess) Text(t.privileged, color = MaterialTheme.colorScheme.error)
                             if (guest.name == UbuntuGuest.NAME) {
+                                val managed = Droidspaces.setupAccount(info, status?.projects)
+                                if (managed != null && user == managed) {
+                                    OutlinedButton(onClick = { sudoTarget = info }, enabled = ready,
+                                        modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
+                                        Icon(Icons.Outlined.Lock, null)
+                                        Text(t.sudoSetup, Modifier.padding(start = 8.dp))
+                                    }
+                                }
                                 if (verified) Text(t.writeVerified, color = MaterialTheme.colorScheme.primary)
                                 else {
                                     Text(t.writeHint)
@@ -354,6 +387,37 @@ internal fun DroidspacesDialog(
                             Text(t.open, Modifier.padding(start = 8.dp))
                         }
                     }
+                }
+            }
+        }
+    }
+    sudoTerminal?.let { terminal ->
+        SudoTerminal(terminal) { sudoTerminal = null }
+    }
+}
+
+@Composable
+private fun SudoTerminal(session: LocalPtySession, onClose: () -> Unit) {
+    val t = L.droidspaces
+    val exited by session.isExited.collectAsState()
+    DisposableEffect(session) { onDispose { session.close() } }
+    Dialog(onDismissRequest = onClose, properties = DialogProperties(
+        usePlatformDefaultWidth = false, dismissOnClickOutside = false, securePolicy = SecureFlagPolicy.SecureOn
+    )) {
+        Surface(Modifier.fillMaxWidth(.96f).fillMaxHeight(.9f), shape = RoundedCornerShape(18.dp)) {
+            Column(Modifier.fillMaxSize().imePadding().padding(12.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(t.sudoSetup, Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
+                    TextButton(onClick = onClose) { Text(if (exited) L.common.close else L.common.cancel) }
+                }
+                Text(when {
+                    !exited -> t.sudoPrompt
+                    session.terminalSession.exitStatus == 0 -> t.sudoReady
+                    else -> t.sudoFailed
+                }, Modifier.padding(bottom = 10.dp), style = MaterialTheme.typography.bodyMedium)
+                Box(Modifier.fillMaxWidth().weight(1f)) {
+                    LocalTerminalContent(onClose = onClose, customSession = session, showFloatingPill = false,
+                        showSessionHeader = false, focusScreenMode = null)
                 }
             }
         }

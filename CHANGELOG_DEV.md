@@ -59,6 +59,7 @@ Edit `scripts/changelog_dev.json` and run `python3 scripts/changelog_dev.py` to 
 - Add English and German labels for direct guest terminals, container management and optional password setup. Use the updated Canary language pack in Gitea builds.
 - Open the running Ubuntu guest directly from either terminal switcher. Reuse its verified destination, recheck the PID and verify the actual login in the new PTY. Return to management when the choice is unclear.
 - Show a separate Droidspaces card with live container state, direct management and shell access below the local runtime in Where agents run. Keep the current IDE and agent destination unchanged.
+- Offer password-based sudo for the managed Ubuntu account. Confirm the change, run passwd in a private guest terminal, and grant group membership only after a successful password change. Keep the guest root password locked.
 
 ## 2.0.9-beta.6
 
