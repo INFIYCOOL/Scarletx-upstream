@@ -338,7 +338,7 @@ object JarvisVoice {
 
     // ---- online voices
 
-    private suspend fun playOnline(engine: String, text: String): Boolean {
+    internal suspend fun playOnline(engine: String, text: String): Boolean {
         val key = JarvisPreferences.ttsApiKey.value.trim()
         if (key.isBlank()) {
             _lastError.value = L.jarvis.voice.noApiKeySetForThe

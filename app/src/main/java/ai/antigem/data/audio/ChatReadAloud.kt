@@ -360,6 +360,40 @@ object ChatReadAloud {
                 return@launch
             }
             if (!proceed) return@launch
+            val engine = JarvisVoice.effectiveEngine()
+            if (engine == "google_cloud" || engine == "openai") {
+                // Custom API voice (HeyGen, OpenAI TTS, etc.): route through JarvisVoice instead of Android's device TTS.
+                synchronized(lock) {
+                    if (token != activeToken) return@launch
+                    segments = listOf(SpeechSegment(cleaned))
+                    currentSegmentIndex = 0
+                    currentCharOffset = 0
+                    nextToEnqueue = 1
+                    _state.value = _state.value.copy(
+                        isPlaying = true,
+                        isPaused = false,
+                        isLoading = false,
+                        preview = cleaned,
+                        segmentIndex = 0,
+                        segmentCount = 1
+                    )
+                    _progress.value = ReadAloudProgress(segmentIndex = 0, wordStart = 0, wordEnd = 0)
+                }
+                val ok = runCatching { JarvisVoice.playOnline(engine, cleaned) }.getOrDefault(false)
+                synchronized(lock) {
+                    if (token == activeToken) finishPlaybackLocked()
+                }
+                if (!ok) {
+                    synchronized(lock) {
+                        if (token == activeToken) {
+                            _state.value = ReadAloudState(speed = _state.value.speed)
+                            _progress.value = ReadAloudProgress()
+                        }
+                    }
+                    showToast(app, L.components.readAloud.ttsUnavailable)
+                }
+                return@launch
+            }
             JarvisVoice.stop()
             requestAudioFocus()
             runOnMain { startSpeakingOnMain(token) }
