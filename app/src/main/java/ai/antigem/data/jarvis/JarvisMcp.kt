@@ -1,6 +1,8 @@
 package ai.antigem.data.jarvis
 
 import android.content.Context
+import android.util.Log
+import android.util.Log
 import ai.antigem.i18n.L
 import ai.antigem.data.agent.ChatCompletionMonitor
 import ai.antigem.data.daemon.IdeApiClient
@@ -542,9 +544,8 @@ object JarvisMcp {
                         "run_now" -> {
                             val id = args.optString("id").ifBlank { return error("id required") }
                             c.scope.launch {
-                                ai.antigem.data.teams.timers.Routines.runNow(id).fold({
-                                    text("Started routine run as task #${it.num}")
-                                }, { error(it.message ?: "failed") })
+                                ai.antigem.data.teams.timers.Routines.runNow(id).fold({},
+                                    { Log.w("JarvisMcp", "routine run failed: ${it.message ?: "failed"}") })
                             }
                             text("Running routine in background.")
                         }
