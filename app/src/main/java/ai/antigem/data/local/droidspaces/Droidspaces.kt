@@ -83,7 +83,8 @@ internal class Droidspaces(
 
     companion object {
         const val BINARY = "/data/local/Droidspaces/bin/droidspaces"
-        private val containerName = Regex("[A-Za-z0-9._ -]{1,128}")
+        // Droidspaces dev validate_container_name() uses a 256-byte buffer including the final NUL.
+        private val containerName = Regex("[A-Za-z0-9._ -]{1,255}")
         private val username = Regex("[a-zA-Z_][a-zA-Z0-9_.-]{0,63}")
         private val shellPath = Regex("/(?:usr/)?(?:local/)?bin/(?:ba|da|a|z|fi|k|tc|c)?sh")
         private val inventory = $$"""

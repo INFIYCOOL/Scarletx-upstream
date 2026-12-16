@@ -38,6 +38,7 @@ Edit `scripts/changelog_dev.json` and run `python3 scripts/changelog_dev.py` to 
 - In Canary, open a separate terminal as the selected regular user after checking the container PID and account. Keep the IDE, agents and chroot on their previous runtime. Use global Bash shortcuts in preview mode without sending command templates or stored values to the guest.
 - Cover the Droidspaces 7.5 and 7.6 status formats, stopped containers, explicit startup, stale sessions, guest identity checks, quoting and shortcut privacy in terminal unit tests.
 - Document how to open a Canary terminal, why Droidspaces 7.5 and 7.6 report different fields, how the Network Interceptor affected the catalog, and which guest checks remain. Explain matching Canary backups and how to inspect upstream branches without merging them.
+- Match Droidspaces dev’s 255-byte container name limit, test the boundary alongside a second guest and mirror the picker’s navigation icons for right-to-left layouts.
 
 ## 2.0.9-beta.6
 

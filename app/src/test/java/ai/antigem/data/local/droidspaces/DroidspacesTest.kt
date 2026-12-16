@@ -97,8 +97,15 @@ class DroidspacesTest {
         assertEquals(Problem.CHANGED, (problem as Failure).problem)
     }
 
+    @Test fun aLongValidDevNameDoesNotHideTheOtherContainers() {
+        val name = "a".repeat(255)
+        val output = """{"total":2,"running":[{"name":"$name","pid":88}]}""" + "\nname=second\n"
+        assertEquals(listOf(Container(name, 88), Container("second")), Droidspaces.parseInventory(output))
+        assertTrue(runCatching { Container(name + "a") }.isFailure)
+    }
+
     @Test fun rejectHostShellSyntaxAndPrivilegedOrInvalidLogins() {
-        for (name in listOf("", "a/b", "..", " test", "bad'", "a;id", "$(id)", "x\ny", "a".repeat(129))) {
+        for (name in listOf("", "a/b", "..", " test", "bad'", "a;id", "$(id)", "x\ny")) {
             assertTrue(runCatching { Container(name) }.isFailure)
         }
         for (name in listOf("root", "-l", "user;", "two names", "x\n", "a=b", "a/b")) {

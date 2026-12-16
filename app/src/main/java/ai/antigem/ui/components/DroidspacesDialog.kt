@@ -14,6 +14,8 @@ import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.ArrowBack
+import androidx.compose.material.icons.automirrored.outlined.OpenInNew
 import androidx.compose.material.icons.outlined.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -102,7 +104,7 @@ internal fun DroidspacesDialog(onClose: () -> Unit) {
                 val ready = busy == null
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     if (guest != null) IconButton(onClick = ::back, enabled = ready) {
-                        Icon(Icons.Outlined.ArrowBack, L.common.back)
+                        Icon(Icons.AutoMirrored.Outlined.ArrowBack, L.common.back)
                     }
                     Text(guest?.name ?: t.title, Modifier.weight(1f), style = MaterialTheme.typography.titleLarge,
                         maxLines = 2, overflow = TextOverflow.Ellipsis)
@@ -220,7 +222,7 @@ internal fun DroidspacesDialog(onClose: () -> Unit) {
                             Toast.makeText(context, t.appMissing, Toast.LENGTH_SHORT).show()
                         }
                     }, modifier = Modifier.fillMaxWidth()) {
-                        Icon(Icons.Outlined.OpenInNew, null, Modifier.size(18.dp))
+                        Icon(Icons.AutoMirrored.Outlined.OpenInNew, null, Modifier.size(18.dp))
                         Text(t.manage, Modifier.padding(start = 8.dp))
                     }
                 }
