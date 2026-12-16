@@ -15,7 +15,8 @@ def verify(apk, assets):
              "validate_rootfs.sh", "post_extract_fixes.sh", "sparsemgr.sh"}
     expected = files | {"BusyBox.LICENSE", "Droidspaces.LICENSE", "sources.txt", "SHA256SUMS"}
     with zipfile.ZipFile(apk) as jar:
-        assert jar.read(prefix + "control.sh") == (ROOT / "app/src/main/assets/droidspaces/control.sh").read_bytes()
+        for script in ("control.sh", "ubuntu.sh"):
+            assert jar.read(prefix + script) == (ROOT / "app/src/main/assets/droidspaces" / script).read_bytes()
         for name in expected:
             assert jar.read(prefix + name) == (assets / name).read_bytes(), name
         manifest = jar.read(prefix + "SHA256SUMS").decode().splitlines()

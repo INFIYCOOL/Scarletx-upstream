@@ -1,0 +1,105 @@
+#!/usr/bin/env python3
+"""Check the real installer transaction with a fake jail and no mounts, root or ownership changes."""
+import hashlib
+import os
+from pathlib import Path
+import subprocess
+import tempfile
+import unittest
+
+SOURCE = Path(__file__).resolve().parents[2] / "app/src/main/assets/droidspaces/ubuntu.sh"
+
+
+class GuestInstallerTest(unittest.TestCase):
+    def setUp(self):
+        temporary = tempfile.TemporaryDirectory()
+        self.addCleanup(temporary.cleanup)
+        self.root = Path(temporary.name).resolve()
+        self.target = self.root / "engine"
+        (self.target / "Containers").mkdir(parents=True)
+        self.guest = self.target / "Containers/ubuntu-2404"
+        self.projects = self.root / "old/home/ubuntu/projects"
+        self.projects.mkdir(parents=True)
+        (self.projects / "Android").mkdir()
+        (self.projects / "another").mkdir()
+        self.original = self.projects / "another/work.txt"
+        self.original.write_text("unchanged")
+        self.bind = f"{self.projects}:/home/ubuntu/projects:rw:owner=1000"
+        self.archive = self.root / "guest file.tar.xz"
+        self.archive.write_bytes(b"fixture")
+        self.expected = hashlib.sha256(self.archive.read_bytes()).hexdigest()
+        self.trace = self.root / "log"
+        self.bin = self.target / "bin"
+        self.bin.mkdir()
+        (self.bin / "post_extract_fixes.sh").write_text("exit 66")
+        bb = self.bin / "busybox"
+        bb.write_text("""#!/bin/sh
+set -eu
+case "$1" in
+    ash)
+        case "$2" in
+            */validate_rootfs.sh) echo validated >> "$LOG" ;;
+            */rootfs_jail.sh)
+                [ -d "$3" ] || exit 1
+                echo "jail $4" >> "$LOG"
+                [ "${FAIL:-}" != "$4" ] || exit 1 ;;
+            *) exit 99 ;;
+        esac ;;
+    idshift)
+        [ "$2" = 1024000000 ] && [ -d "$3" ] || exit 1
+        case "$3" in "$BASE"/.ubuntu.*/rootfs) ;; *) exit 1 ;; esac
+        echo shifted >> "$LOG"
+        [ "${FAIL:-}" != shift ] || exit 1 ;;
+    dd|readlink|stat|mkdir|mktemp|sha256sum|rm|cat|mv) exec "$@" ;;
+    *) exit 98 ;;
+esac
+""")
+        bb.chmod(0o700)
+        self.script = SOURCE.read_text().replace("/data/local/antigem/droidspaces", str(self.target))
+        self.script = self.script.replace("/storage/emulated/0", str(self.root / "android"))
+
+    def run_setup(self, fail="", code=0):
+        result = subprocess.run(["/bin/sh", "-c", self.script, "guest", self.bin, self.archive,
+                                 self.expected, self.projects, str(os.getuid()), "0", self.bind],
+                                env={"PATH": "/usr/bin:/bin", "FAIL": fail, "LOG": str(self.trace),
+                                     "BASE": str(self.target)}, timeout=10, text=True, capture_output=True)
+        self.assertEqual(code, result.returncode, result.stderr)
+        self.assertEqual([], list(self.target.glob(".ubuntu.*")))
+        self.assertEqual("unchanged", self.original.read_text())
+
+    def test_only_guest_shifted_and_no_start(self):
+        (self.root / "android").mkdir()
+        self.run_setup()
+        self.assertEqual(self.trace.read_text().splitlines(),
+                         ["validated", "jail tar", "jail ash", "jail ash", "shifted"])
+        config = dict(row.split("=", 1) for row in (self.guest / "container.config").read_text().splitlines())
+        self.assertEqual(config["rootfs_path"], str(self.guest / "rootfs"))
+        self.assertEqual(config["net_mode"], "nat")
+        self.assertEqual(config["unprivileged"], "1")
+        self.assertEqual(config["run_at_boot"], "0")
+        self.assertEqual(config["selinux_permissive"], "0")
+        self.assertEqual(config["bind_mounts"], f"{self.bind},{self.root}/android:/sdcard:ro")
+        self.assertEqual((self.guest / ".antigem-projects").read_text().splitlines(),
+                         [str(self.projects), str(os.getuid())])
+        self.run_setup(code=46)
+
+    def test_bad_digest_cannot_reach_jail(self):
+        self.archive.write_bytes(b"wrong data")
+        self.run_setup(code=50)
+        self.assertFalse(self.trace.exists())
+        self.assertFalse(self.guest.exists())
+
+    def test_interrupted_setup_not_published(self):
+        for fail, code in (("tar", 52), ("ash", 52), ("shift", 53)):
+            self.run_setup(fail, code)
+            self.assertFalse(self.guest.exists())
+
+    def test_refuse_subfolder_instead_of_entire_workspace(self):
+        self.bind = self.bind.replace("projects:", "projects/Android:", 1)
+        self.run_setup(code=49)
+        self.assertFalse(self.trace.exists())
+        self.assertFalse(self.guest.exists())
+
+
+if __name__ == "__main__":
+    unittest.main()
