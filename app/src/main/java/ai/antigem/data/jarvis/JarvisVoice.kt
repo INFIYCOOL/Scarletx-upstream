@@ -76,8 +76,8 @@ object JarvisVoice {
     @Volatile private var current: Job? = null
 
     private val http = OkHttpClient.Builder()
-        .callTimeout(60, TimeUnit.SECONDS)
-        .readTimeout(60, TimeUnit.SECONDS)
+        .callTimeout(15, TimeUnit.SECONDS)
+        .readTimeout(15, TimeUnit.SECONDS)
         .build()
 
     // ---- Android TTS
@@ -170,14 +170,45 @@ object JarvisVoice {
 
     private suspend fun playOne(text: String) {
         requestFocus()
-        for (chunk in chunks(text)) {
-            val engine = effectiveEngine()
-            val ok = when (engine) {
-                "google_cloud", "openai" -> playOnline(engine, chunk)
-                else -> false
-            }
-            if (!ok) speakAndroid(chunk)
+        val engine = effectiveEngine()
+        val pieces = chunks(text)
+        if (pieces.isEmpty()) return
+
+        if (engine == "android") {
+            for (piece in pieces) speakAndroid(piece)
+            return
         }
+
+        // Pipeline chunks: download chunk i+1 while chunk i plays. Playback stays sequential.
+        val playbackJobs = mutableListOf<Job>()
+        var currentAudio: SpeechAudio? = null
+
+        for (i in pieces.indices) {
+            // Prefetch next chunk while the current one plays
+            val nextFetch = if (i + 1 < pieces.size) async { fetchOnline(engine, pieces[i + 1]) } else null
+
+            // Download current chunk if it wasn't prefetched on the previous iteration
+            if (currentAudio == null) {
+                currentAudio = fetchOnline(engine, pieces[i])
+            }
+
+            // Wait for the previous chunk to finish before starting this one
+            if (playbackJobs.isNotEmpty()) {
+                playbackJobs.last().join()
+            }
+
+            // Play current chunk (non-blocking; launched in scope)
+            if (currentAudio != null && currentAudio!!.bytes.isNotEmpty()) {
+                _lastError.value = null
+                playbackJobs += playSpeech(currentAudio!!)
+            }
+
+            // Advance to the next chunk's prefetch result
+            currentAudio = nextFetch?.await()
+        }
+
+        // Wait for the final chunk to finish playing
+        playbackJobs.lastOrNull()?.join()
     }
 
     /**
@@ -339,25 +370,45 @@ object JarvisVoice {
     // ---- online voices
 
     internal suspend fun playOnline(engine: String, text: String): Boolean {
+        val audio = fetchOnline(engine, text)
+        if (audio == null || audio.bytes.isEmpty()) return false
+        _lastError.value = null
+        playSpeech(audio).join()
+        true
+    }
+
+    /** Download only: returns SpeechAudio without playing. Safe to call concurrently for pipelining. */
+    private suspend fun fetchOnline(engine: String, text: String): SpeechAudio? {
         val key = JarvisPreferences.ttsApiKey.value.trim()
         if (key.isBlank()) {
             _lastError.value = L.jarvis.voice.noApiKeySetForThe
-            return false
+            return null
         }
         return try {
-            val audio = withContext(Dispatchers.IO) {
+            withContext(Dispatchers.IO) {
                 if (engine == "google_cloud") googleCloud(text, key)?.let { SpeechAudio(it, "audio/mpeg") } else openAiSpeech(text, key)
             }
-            if (audio == null || audio.bytes.isEmpty()) return false
-            _lastError.value = null
-            playSpeech(audio)
-            true
         } catch (e: kotlinx.coroutines.CancellationException) {
             throw e
         } catch (e: Exception) {
-            Log.w(TAG, "online voice failed: ${e.message}")
+            Log.w(TAG, "online voice fetch failed: ${e.message}")
             _lastError.value = "Online voice failed (${e.message}); used the device voice."
-            false
+            null
+        }
+    }
+
+    /** Start playback and return a Job immediately (non-blocking). Caller joins when it needs to wait. */
+    private fun playSpeech(audio: SpeechAudio): Job = scope.launch {
+        if (audio.format == "pcm") {
+            playPcm(audio.bytes, audio.pcmRate)
+        } else {
+            val file = File(app.cacheDir, "jarvis_tts_${System.nanoTime()}.${audio.format}")
+            withContext(Dispatchers.IO) { file.writeBytes(audio.bytes) }
+            try {
+                playFile(file)
+            } finally {
+                file.delete()
+            }
         }
     }
 
