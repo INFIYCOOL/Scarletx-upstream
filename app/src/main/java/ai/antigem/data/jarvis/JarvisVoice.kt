@@ -3,6 +3,7 @@ package ai.antigem.data.jarvis
 import android.content.Context
 import android.media.AudioAttributes
 import android.media.AudioFocusRequest
+import android.media.AudioManager
 import android.media.MediaPlayer
 import android.media.PlaybackParams
 import android.os.Build
@@ -372,7 +373,7 @@ object JarvisVoice {
         if (audio == null || audio.bytes.isEmpty()) return false
         _lastError.value = null
         playSpeech(audio).join()
-        true
+        return true
     }
 
     /** Download only: returns SpeechAudio without playing. Safe to call concurrently for pipelining. */
@@ -392,21 +393,6 @@ object JarvisVoice {
             Log.w(TAG, "online voice fetch failed: ${e.message}")
             _lastError.value = "Online voice failed (${e.message}); used the device voice."
             null
-        }
-    }
-
-    /** Start playback and return a Job immediately (non-blocking). Caller joins when it needs to wait. */
-    private fun playSpeech(audio: SpeechAudio): Job = scope.launch {
-        if (audio.format == "pcm") {
-            playPcm(audio.bytes, audio.pcmRate)
-        } else {
-            val file = File(app.cacheDir, "jarvis_tts_${System.nanoTime()}.${audio.format}")
-            withContext(Dispatchers.IO) { file.writeBytes(audio.bytes) }
-            try {
-                playFile(file)
-            } finally {
-                file.delete()
-            }
         }
     }
 
@@ -747,9 +733,14 @@ object JarvisVoice {
             }
         }
         _lastError.value = null
+        val speed = JarvisPreferences.ttsRate.value.coerceIn(0.4f, 2.5f)
         val ext = file.extension
-        if (ext.startsWith("pcm")) playPcm(file.readBytes(), ext.removePrefix("pcm").toIntOrNull() ?: 24_000)
-        else playFile(file)
+        if (ext.startsWith("pcm")) {
+            val rate = ext.removePrefix("pcm").toIntOrNull() ?: 24_000
+            playSpeech(SpeechAudio(withContext(Dispatchers.IO) { file.readBytes() }, "audio/pcm;rate=$rate")).join()
+        } else {
+            playFile(file, speed)
+        }
     }.onFailure { e ->
         if (e !is kotlinx.coroutines.CancellationException) {
             Log.w(TAG, "preview failed: ${e.message}")
