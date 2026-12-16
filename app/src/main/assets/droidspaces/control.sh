@@ -27,7 +27,7 @@ trap 'exit 1' INT TERM HUP
 safe_dir() {
     [ -d "$1" ] && [ ! -L "$1" ] && [ "$(readlink -f "$1")" = "$1" ] || return 1
     case "$(stat -c '%u:%a' "$1")" in
-        0:700|0:750|0:755|0:711|0:751) return 0 ;;
+        0:700|0:710|0:750|0:755|0:711|0:751) return 0 ;;
         *) return 1 ;;
     esac
 }
@@ -136,5 +136,11 @@ if [ -n "$projects" ] && [ -d "$projects" ] && [ "$(readlink -f "$projects")" = 
 else echo unavailable
 fi
 if [ "$action" = probe ] || [ "$action" = deploy ]; then
-    "$release/droidspaces" --json check
+    # check reports kernel support. An unprivileged start also needs a live v2 hierarchy.
+    report=$("$release/droidspaces" --json check)
+    if grep -q ' - cgroup2 ' /proc/self/mountinfo; then
+        printf '%s\n' "$report"
+    else
+        printf '%s\n' "$report" | sed 's/"cgroup2":1/"cgroup2":0/'
+    fi
 fi

@@ -19,6 +19,10 @@ dest=$base/Containers/$name
     [ "$("$bb" stat -c %u "$projects")" = "$owner" ] || exit 49
 [ "$bind" = "$projects:/home/ubuntu/projects:rw:owner=1000" ] || exit 49
 case "$size" in 0|16|32|64|128) ;; *) exit 46 ;; esac
+if [ "$size" = 0 ]; then
+    # A mapped root must be able to walk to a directory rootfs. Do not change the chroot parent.
+    case "$("$bb" stat -c %a "$base/..")" in 711|751|755) ;; *) exit 51 ;; esac
+fi
 # Stage on the same filesystem so publication is a single directory rename.
 stage=$("$bb" mktemp -d "$base/.ubuntu.XXXXXX")
 tree=$stage/rootfs
@@ -107,6 +111,11 @@ run_at_boot=0
 bind_mounts=$bind
 EOF
 printf '%s\n' "$projects" "$owner" > "$stage/.antigem-projects"
+if [ "$size" = 0 ]; then
+    # Only the mapped root's GID gets search permission. Neither listings nor writes are shared.
+    "$bb" chown 0:1024000000 "$base" "$base/Containers" "$stage" || exit 53
+    "$bb" chmod 710 "$base" "$base/Containers" "$stage" || exit 53
+fi
 [ ! -e "$dest" ] && [ ! -L "$dest" ] || exit 46
 "$bb" mv -T "$stage" "$dest"
 stage=

@@ -50,7 +50,13 @@ case "$1" in
         case "$3" in "$BASE"/.ubuntu.*/rootfs) ;; *) exit 1 ;; esac
         echo shifted >> "$LOG"
         [ "${FAIL:-}" != shift ] || exit 1 ;;
-    dd|readlink|stat|mkdir|mktemp|sha256sum|rm|cat|mv) exec "$@" ;;
+    stat)
+        if [ "$3" = %a ] && [ "$4" = "$BASE/.." ]; then echo 755; else exec "$@"; fi ;;
+    chown|chmod)
+        [ "$3" = "$BASE" ] && [ "$4" = "$BASE/Containers" ] || exit 1
+        case "$5" in "$BASE"/.ubuntu.*) ;; *) exit 1 ;; esac
+        echo "$1 $2" >> "$LOG" ;;
+    dd|readlink|mkdir|mktemp|sha256sum|rm|cat|mv) exec "$@" ;;
     *) exit 98 ;;
 esac
 """)
@@ -71,7 +77,8 @@ esac
         (self.root / "android").mkdir()
         self.run_setup()
         self.assertEqual(self.trace.read_text().splitlines(),
-                         ["validated", "jail tar", "jail ash", "jail ash", "shifted"])
+                         ["validated", "jail tar", "jail ash", "jail ash", "shifted",
+                          "chown 0:1024000000", "chmod 710"])
         config = dict(row.split("=", 1) for row in (self.guest / "container.config").read_text().splitlines())
         self.assertEqual(config["rootfs_path"], str(self.guest / "rootfs"))
         self.assertEqual(config["net_mode"], "nat")
