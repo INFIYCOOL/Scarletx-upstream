@@ -422,7 +422,7 @@ private fun eventWord(kind: String): String = when (kind) {
  */
 @Composable
 fun JarvisEventCard(raw: String, onOpenChat: (String) -> Unit) {
-    val events = remember(raw) { JarvisEvents.parse(raw).orEmpty() }
+    val events = remember(raw) { JarvisEvents.parse(raw) ?: emptyList() }
     if (events.isEmpty()) return
     var open by remember(raw) { mutableStateOf(false) }
     val onSurface = MaterialTheme.colorScheme.onSurface

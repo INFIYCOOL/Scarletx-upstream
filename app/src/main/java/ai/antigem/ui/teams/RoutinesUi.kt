@@ -38,6 +38,8 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.rememberCoroutineScope
+import kotlinx.coroutines.launch
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -131,6 +133,7 @@ private fun RoutineRow(r: Routine, onEdit: () -> Unit, onDelete: () -> Unit, onC
     val m = TeamCore.member(r.memberId)
     val st = remember(r) { Routines.stats(r) }
     var menu by remember { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
     // TalkBack: the routine's texts and its on/off switch are one item (the ⋮ menu stays its own)
     Row(Modifier.fillMaxWidth().toggleRowSemantics(!r.paused, { on -> Routines.setPaused(r.id, !on) }).padding(vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
         if (m != null) { MemberFace(m, 36.dp); Spacer(Modifier.width(10.dp)) }
@@ -152,9 +155,11 @@ private fun RoutineRow(r: Routine, onEdit: () -> Unit, onDelete: () -> Unit, onC
             DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
                 DropdownMenuItem(text = { Text(L.teams.routinesUi.runNow) }, onClick = {
                     menu = false
-                    Routines.runNow(r.id).fold(
-                        { AppToastHelper.showToast(L.teams.routinesUi.nameIsOnIt(m?.name ?: ""), ChatToastType.SUCCESS) },
-                        { AppToastHelper.showToast(L.teams.routinesUi.couldntRunItError(it.message ?: ""), ChatToastType.ERROR) })
+                    scope.launch {
+                        Routines.runNow(r.id).fold(
+                            { AppToastHelper.showToast(L.teams.routinesUi.nameIsOnIt(m?.name ?: ""), ChatToastType.SUCCESS) },
+                            { AppToastHelper.showToast(L.teams.routinesUi.couldntRunItError(it.message ?: ""), ChatToastType.ERROR) })
+                    }
                 })
                 DropdownMenuItem(text = { Text(L.teams.routinesUi.edit) }, onClick = { menu = false; onEdit() })
                 r.postTo?.let { chat -> DropdownMenuItem(text = { Text(TeamCore.chat(chat)?.title ?: "") }, onClick = { menu = false; onChat(chat) }) }
