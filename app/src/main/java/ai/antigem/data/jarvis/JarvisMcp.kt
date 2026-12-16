@@ -2,7 +2,6 @@ package ai.antigem.data.jarvis
 
 import android.content.Context
 import android.util.Log
-import android.util.Log
 import ai.antigem.i18n.L
 import ai.antigem.data.agent.ChatCompletionMonitor
 import ai.antigem.data.daemon.IdeApiClient
@@ -15,6 +14,7 @@ import ai.antigem.domain.model.Conversation
 import ai.antigem.domain.model.MessageRole
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withTimeoutOrNull

@@ -62,29 +62,30 @@ object MissionExecutor {
     private suspend fun executeStep(key: String, stepIndex: Int, text: String): Boolean {
         val parsed = parseStructuredStep(text)
         return when (parsed.action) {
-            "create_team" -> createTeam(key, parsed.params)
+            "create_team" -> createTeam(key, stepIndex, parsed.params)
             "start_task" -> startTask(key, stepIndex, parsed.params)
-            "run_routine" -> runRoutine(key, parsed.params)
+            "run_routine" -> runRoutine(key, stepIndex, parsed.params)
             else -> startTask(key, stepIndex, mapOf("goal" to text))
         }
     }
 
-    private suspend fun createTeam(key: String, params: Map<String, String>): Boolean {
-        val name = params["name"] ?: return false
-        val agent = params["agent"]?.let { AgentKind.valueOf(it.uppercase()) } ?: AgentKind.CLAUDE
+    private suspend fun createTeam(key: String, stepIndex: Int, params: Map<String, String>): Boolean {
+        val name = params["name"]?.takeIf { it.isNotBlank() } ?: return false
+        val agent = params["agent"]?.let { runCatching { AgentKind.valueOf(it.trim().uppercase()) }.getOrNull() } ?: AgentKind.CLAUDE
         val model = params["model"]?.ifBlank { null }
         val role = params["role"]?.ifBlank { null }
         val project = params["project"]?.ifBlank { null }
 
         val team = JarvisManagers.Team(name, agent, model ?: "", role ?: "", project ?: "")
         JarvisManagers.upsertTeam(key, team)
+        markStepDone(key, stepIndex, "Created team $name")
         return true
     }
 
     private suspend fun startTask(key: String, stepIndex: Int, params: Map<String, String>): Boolean {
-        val goal = params["goal"] ?: return false
+        val goal = params["goal"]?.takeIf { it.isNotBlank() } ?: return false
         val team = params["team"]?.ifBlank { null }
-        val agent = params["agent"]?.let { AgentKind.valueOf(it.uppercase()) }
+        val agent = params["agent"]?.let { runCatching { AgentKind.valueOf(it.trim().uppercase()) }.getOrNull() }
         val model = params["model"]?.ifBlank { null }
         val title = params["title"]?.ifBlank { null }
 
@@ -124,10 +125,26 @@ object MissionExecutor {
         return true
     }
 
-    private suspend fun runRoutine(key: String, params: Map<String, String>): Boolean {
-        val id = params["id"] ?: return false
+    private suspend fun runRoutine(key: String, stepIndex: Int, params: Map<String, String>): Boolean {
+        val id = params["id"]?.takeIf { it.isNotBlank() } ?: return false
         val result = Routines.runNow(id)
+        if (result.isSuccess) markStepDone(key, stepIndex, "Triggered routine $id")
         return result.isSuccess
+    }
+
+    private fun markStepDone(managerKey: String, stepIndex: Int, note: String) {
+        JarvisManagers.update(managerKey) { mgr ->
+            val updatedSteps = mgr.mission.steps.mapIndexed { i, s ->
+                if (i == stepIndex) s.copy(status = "done", note = note) else s
+            }
+            val allDone = updatedSteps.all { it.status == "done" }
+            mgr.copy(mission = mgr.mission.copy(
+                steps = updatedSteps,
+                currentStepIndex = -1,
+                lastExecutionResult = note,
+                status = if (allDone) "done" else mgr.mission.status
+            ))
+        }
     }
 
     /** Called from JarvisEvents when a task completes (task_done/task_failed). */
@@ -157,21 +174,23 @@ object MissionExecutor {
     }
 
     private fun parseStructuredStep(text: String): ParsedStep {
-        // Support both "ACTION: x | k: v" and "ACTION: x k: v" formats
-        val normalized = text.replace("|", " ").trim()
-        val parts = normalized.split(Regex("\\s+"))
+        val trimmed = text.trim()
+        if (!trimmed.contains("|") && !trimmed.startsWith("ACTION:", ignoreCase = true)) {
+            return ParsedStep("start_task", mapOf("goal" to trimmed))
+        }
         var action = "start_task"
         val params = mutableMapOf<String, String>()
-        var i = 0
-        while (i < parts.size) {
-            val p = parts[i]
-            if (p == "ACTION:" && i + 1 < parts.size) {
-                action = parts[++i].lowercase()
-            } else if (p.contains(":")) {
-                val kv = p.split(":", limit = 2).map { it.trim() }
-                if (kv.size == 2) params[kv[0]] = kv[1]
+        for (segment in trimmed.split("|")) {
+            val part = segment.trim()
+            val colonIdx = part.indexOf(':')
+            if (colonIdx <= 0) continue
+            val key = part.substring(0, colonIdx).trim().lowercase()
+            val value = part.substring(colonIdx + 1).trim()
+            if (key == "action") {
+                if (value.isNotEmpty()) action = value.lowercase()
+            } else if (value.isNotEmpty()) {
+                params[key] = value
             }
-            i++
         }
         return ParsedStep(action, params)
     }
