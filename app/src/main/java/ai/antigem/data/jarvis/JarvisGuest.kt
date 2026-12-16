@@ -169,7 +169,7 @@ object JarvisGuest {
 
     const val DEFAULT_TRIGGER = "/jarvis"
 
-    /** [FORK-UNSHACKLE] The command that lets Jarvis take over a chat and work to a goal. */
+// [FORK-UNSHACKLE] The command that lets Jarvis take over a chat and work to a goal.
     const val AUTOPILOT_TRIGGER = "/jarvis-autopilot"
 
     /** The user's goal after "/jarvis-autopilot", or null when [text] is not that command. */
@@ -183,7 +183,7 @@ object JarvisGuest {
     }
 
     /**
-     * [FORK-UNSHACKLE] "/jarvis-autopilot <goal>": sets a mission on the chat's guest manager and keeps Jarvis working
+// [FORK-UNSHACKLE] "/jarvis-autopilot <goal>": sets a mission on the chat's guest manager and keeps Jarvis working
      * (bounded by autopilotMaxNudges) until it marks the mission done, turns autopilot off, or the user stops it.
      */
     fun autopilot(chatId: String, goal: String) {

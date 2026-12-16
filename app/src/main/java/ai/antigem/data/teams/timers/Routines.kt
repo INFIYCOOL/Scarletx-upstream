@@ -81,7 +81,7 @@ object Routines {
     }
 
     /** Run now (the user tapped it): even when paused or off; the usual checks except the schedule. */
-    fun runNow(id: String): Result<Unit> = runCatching {
+    suspend fun runNow(id: String): Result<TeamTask> = runCatching {
         val r = c.db.routine(id) ?: error("No routine")
         whyNot(r, manual = true)?.let { error(it) }
         start(r)

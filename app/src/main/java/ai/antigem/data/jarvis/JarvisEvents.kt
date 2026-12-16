@@ -79,8 +79,15 @@ object JarvisEvents {
             q.removeAll { it.taskId.isNotBlank() && it.taskId == e.taskId && it.kind == e.kind && it.key == e.key }
             q += e
         }
-        if (e.kind == "task_done" || e.kind == "task_failed") JarvisManagers.resetNudges(key)
-    }
+        if (e.kind == "task_done" || e.kind == "task_failed") {
+            JarvisManagers.resetNudges(key)
+            val taskId = e.taskId
+            if (taskId.isNotBlank()) {
+                JarvisManagers.scope.launch {
+                    MissionExecutor.onTaskResult(key, taskId, e.kind == "task_done")
+                }
+            }
+        }
 
     fun pending(owner: String): Int = queues[owner]?.size ?: 0
 
@@ -341,27 +348,27 @@ object JarvisEvents {
         }
 
         // ---- autopilot
-        if (m.mission.isActive && m.mission.autopilot && !busy && queued.isEmpty() && !active && inFlight[owner] == null) {
-            val idleFor = now - (idleSince[owner] ?: now)
-            val sinceNudge = now - (lastNudgeAt[owner] ?: 0L)
-            val sinceSent = now - (sentAt[owner] ?: 0L)
-            if (idleFor > 30_000 && sinceNudge > 60_000 && sinceSent > 25_000 && !(voice && JarvisController.isUserTalking())) {
-                // looked at now: the next look is a minute away, whether it nudges or not
-                lastNudgeAt[owner] = now
-                if (waitingForUser(owner)) return
-                val max = JarvisPreferences.autopilotMaxNudges.value.coerceIn(1, 20)
-                if (m.mission.nudges >= max) {
-                    JarvisManagers.update(owner) { it.copy(mission = it.mission.copy(autopilot = false, nudges = 0)) }
-                    post(owner, Event("autopilot_paused", body = "Autopilot nudged you $max times in a row without any progress, so it paused."))
+        if (m.mission.isActive && m.mission.autopilot && !busy && queued.isEmpty() && !active && inFlight[owner] == null && !JarvisDriver.isInFlight(owner)) {
+            lastNudgeAt[owner] = now
+            if (waitingForUser(owner)) return
+            JarvisManagers.scope.launch {
+                if (MissionExecutor.tryExecuteNextStep(owner)) {
+                    JarvisManagers.resetNudges(owner)
                 } else {
-                    JarvisManagers.update(owner) { it.copy(mission = it.mission.copy(nudges = it.mission.nudges + 1)) }
-                    val left = m.mission.steps.filter { it.status != "done" }.joinToString("; ") { "${it.n}. ${it.text}" }.take(400)
-                    post(owner, Event("nudge", body = "The mission \"${m.mission.goal.take(120)}\" is not done and no team is working." +
-                        (if (left.isNotBlank()) " Open steps: $left" else "") + " (nudge ${m.mission.nudges + 1} of $max)"))
+                    val m2 = JarvisManagers.of(owner)
+                    val max = JarvisPreferences.autopilotMaxNudges.value.coerceIn(1, 20)
+                    if (m2.mission.nudges >= max) {
+                        JarvisManagers.update(owner) { it.copy(mission = it.mission.copy(autopilot = false, nudges = 0)) }
+                        post(owner, Event("autopilot_paused", body = "Autopilot nudged you $max times in a row without any progress, so it paused."))
+                    } else {
+                        JarvisManagers.update(owner) { it.copy(mission = it.mission.copy(nudges = it.mission.nudges + 1)) }
+                        val left = m2.mission.steps.filter { it.status != "done" }.joinToString("; ") { "${it.n}. ${it.text}" }.take(400)
+                        post(owner, Event("nudge", body = "The mission \"${m2.mission.goal.take(120)}\" is not done and no team is working." +
+                            (if (left.isNotBlank()) " Open steps: $left" else "") + " (nudge ${m2.mission.nudges + 1} of $max)"))
+                    }
                 }
             }
         }
-    }
 
     /** The manager's last words asked the user something: the answer is theirs to give, the autopilot does not push. */
     private suspend fun waitingForUser(owner: String): Boolean {

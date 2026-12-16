@@ -66,8 +66,18 @@ object JarvisTeams {
         "Done."
     }
 
+    /** Answer a Needs-you item from a routine-generated task (Jarvis acts on behalf of the member). Only routine needs. */
+    fun answerRoutineNeed(needId: String, action: String, text: String?): Result<String> = runCatching {
+        check(c.attached) { "Teams is not ready yet" }
+        val item = TeamNeeds.items.value.firstOrNull { it.id == needId } ?: error("No such need (it may be answered already).")
+        val task = item.taskId?.let { c.db.task(it) } ?: error("No task for need.")
+        if (task.routineId == null) error("Not a routine-generated need.")
+        TeamNeeds.answer(item, action.trim().lowercase(), text?.takeIf { it.isNotBlank() })
+        "Done."
+    }
+
     /**
-     * [FORK-UNSHACKLE] Jarvis controls Teams: one entry point over TeamCore's existing operations (docs/teams).
+// [FORK-UNSHACKLE] Jarvis controls Teams: one entry point over TeamCore's existing operations (docs/teams).
      * [action]: create, delete, assign, steer, message, stop, resume, add_members, remove_members, set_lead.
      * [team]: a team name. [members], [text], [lead]: as the action needs. Returns a short result line.
      */

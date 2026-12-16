@@ -24,6 +24,17 @@ object JarvisDriver {
     private val openCode = ConcurrentHashMap<String, OpenCodeChatBackend>()
     private val codex = ConcurrentHashMap<String, ai.antigem.data.agent.codex.CodexChatBackend>()
     private val dsh = ConcurrentHashMap<String, ai.antigem.data.agent.dsh.DshChatBackend>()
+    /** Tasks started by MissionExecutor per manager key, to prevent autopilot re-entry. */
+    private val inFlightTasks = ConcurrentHashMap<String, String>()
+
+    /** Signals that a mission step task is in flight for [key]. */
+    fun setInFlight(key: String, taskId: String) = inFlightTasks[key] = taskId
+
+    /** Clears [key]u2019s in-flight task when it matches [taskId]. */
+    fun clearInFlight(key: String, taskId: String) { if (inFlightTasks[key] == taskId) inFlightTasks.remove(key) }
+
+    /** True while a mission step task is in flight for [key]. */
+    fun isInFlight(key: String): Boolean = inFlightTasks[key] != null
     private val hub by lazy { AgyHubClient() }
     private val vm get() = JarvisController.vm
 

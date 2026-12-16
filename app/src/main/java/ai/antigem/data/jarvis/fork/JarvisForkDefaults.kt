@@ -4,7 +4,7 @@ import android.content.Context
 import ai.antigem.data.jarvis.JarvisPreferences
 
 /**
- * [FORK-UNSHACKLE] Fork-owned runtime defaults overlay (Tier 1 of the unshackle plan).
+// [FORK-UNSHACKLE] Fork-owned runtime defaults overlay (Tier 1 of the unshackle plan).
  *
  * Upstream's Jarvis ships with several capabilities gated by *default values* in [JarvisPreferences], not by code. This
  * object turns the safe, convenience ones on after [JarvisPreferences.init] runs, without editing any upstream file - so
