@@ -16,6 +16,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -184,7 +185,7 @@ object JarvisVoice {
 
         for (i in pieces.indices) {
             // Prefetch next chunk while the current one plays
-            val nextFetch = if (i + 1 < pieces.size) async { fetchOnline(engine, pieces[i + 1]) } else null
+            val nextFetch = if (i + 1 < pieces.size) scope.async { fetchOnline(engine, pieces[i + 1]) } else null
 
             // Download current chunk if it wasn't prefetched on the previous iteration
             if (currentAudio == null) {
