@@ -59,6 +59,7 @@ internal fun QuickCommandsDialog(
     var failure by remember { mutableStateOf(false) }
     var reload by remember { mutableIntStateOf(0) }
     val nav = remember(reload) { QuickNav(startFavorites) }
+    val guest = target.startsWith("droidspaces:")
 
     LaunchedEffect(reload) {
         try {
@@ -110,6 +111,7 @@ internal fun QuickCommandsDialog(
         }
     }
     val runtime = when {
+        guest -> L.droidspaces.title
         target.startsWith("ubuntu:") -> t.runtimeUbuntu
         target.startsWith("remote:") -> t.runtimeRemote
         else -> t.runtimeLocal
@@ -163,7 +165,7 @@ internal fun QuickCommandsDialog(
                         editing != null -> CommandEditor(editing, book, project, writing,
                             onNewVariable = { nav.editVariable = QuickVariable("", project = it) },
                             onSave = { save(book.put(it)) { nav.editor = null } })
-                        preview != null -> CommandReview(preview, book, project, folder, activeFile, onInsert, onRun,
+                        preview != null -> CommandReview(preview, book, project, folder, activeFile, onInsert, onRun, guest,
                             sessionFolder, writing, persist = { next, done -> save(next, done = done) },
                             onDirectChange = { enabled ->
                                 val updated = preview.copy(direct = enabled)
@@ -422,6 +424,7 @@ private fun VariableEditor(
 private fun ColumnScope.CommandReview(
     item: QuickCommand, book: QuickLibrary, project: String, folder: String, activeFile: String?,
     onInsert: ((String) -> Boolean)?, onRun: ((String, RunCommand) -> Boolean)?,
+    guest: Boolean,
     sessionFolder: (() -> String?)?, writing: Boolean, persist: (QuickLibrary, () -> Unit) -> Unit,
     onDirectChange: (Boolean) -> Unit, onEdit: () -> Unit, onUsed: () -> Unit, onClose: () -> Unit
 ) {
@@ -451,7 +454,7 @@ private fun ColumnScope.CommandReview(
         Text(item.name, style = MaterialTheme.typography.titleMedium)
         if (item.subtitle.isNotBlank()) Note(item.subtitle)
         if (file && activeFile != null) Note("${t.activeFile} · $activeFile")
-        if (parsed.names.any { it in QuickGitRefs.keys }) {
+        if (!guest && parsed.names.any { it in QuickGitRefs.keys }) {
             QuickGitChoices(folder, sessionFolder, parsed.names, values) { key, value ->
                 values = values + (key to value)
             }
@@ -494,7 +497,8 @@ private fun ColumnScope.CommandReview(
             }
         }
         // Only a deliberate tap can change future Bash tabs. Never submit the preview to the live shell.
-        if (terminal && item.alias.isNotEmpty()) {
+        if (guest) Note(L.droidspaces.preview)
+        else if (terminal && item.alias.isNotEmpty()) {
             if (QuickAliases.canRun(item)) {
                 Row(Modifier.fillMaxWidth().toggleable(item.direct, enabled = !writing, role = Role.Checkbox,
                     onValueChange = onDirectChange).heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {

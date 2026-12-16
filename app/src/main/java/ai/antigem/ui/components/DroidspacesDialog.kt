@@ -1,0 +1,230 @@
+package ai.antigem.ui.components
+
+import ai.antigem.data.ide.QuickCommandStore
+import ai.antigem.data.local.LocalTerminalManager
+import ai.antigem.data.local.droidspaces.Droidspaces
+import ai.antigem.data.local.droidspaces.DroidspacesTab
+import ai.antigem.i18n.L
+import android.content.Intent
+import android.widget.Toast
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.*
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+
+/** Opening the picker is the first point at which the app asks for Android root access. */
+@Composable
+internal fun DroidspacesDialog(onClose: () -> Unit) {
+    val context = LocalContext.current
+    val t = L.droidspaces
+    val client = remember { Droidspaces() }
+    val scope = rememberCoroutineScope()
+    var containers by remember { mutableStateOf(emptyList<Droidspaces.Container>()) }
+    var selected by remember { mutableStateOf<Droidspaces.Container?>(null) }
+    var details by remember { mutableStateOf<Droidspaces.Details?>(null) }
+    var account by remember { mutableStateOf<Droidspaces.Account?>(null) }
+    var busy by remember { mutableStateOf<String?>(null) }
+    var failure by remember { mutableStateOf<Droidspaces.Problem?>(null) }
+
+    fun perform(label: String, work: suspend () -> Unit) {
+        if (busy != null) return
+        busy = label
+        failure = null
+        scope.launch {
+            try {
+                work()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                failure = (e as? Droidspaces.Failure)?.problem ?: Droidspaces.Problem.FAILED
+            } finally {
+                busy = null
+            }
+        }
+    }
+
+    suspend fun select(container: Droidspaces.Container?) {
+        account = null
+        details = null
+        selected = container
+        if (container?.pid != null) {
+            val current = client.details(container)
+            details = current
+            account = current.users.singleOrNull()
+        }
+    }
+
+    suspend fun refresh(name: String?) {
+        select(null)
+        containers = client.containers()
+        if (name != null) {
+            val next = containers.find { it.name == name } ?: throw Droidspaces.Failure(Droidspaces.Problem.CHANGED)
+            select(next)
+        }
+    }
+
+    fun back() {
+        if (busy != null || selected == null) onClose()
+        else {
+            selected = null
+            details = null
+            account = null
+            failure = null
+        }
+    }
+
+    LaunchedEffect(Unit) { perform(t.loading) { refresh(null) } }
+    Dialog(onDismissRequest = ::back, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+        Surface(Modifier.widthIn(max = 540.dp).fillMaxWidth(.94f).fillMaxHeight(.85f),
+            shape = RoundedCornerShape(22.dp)) {
+            Column(Modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                val guest = selected
+                val info = details
+                val user = account
+                val problem = failure
+                val ready = busy == null
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    if (guest != null) IconButton(onClick = ::back, enabled = ready) {
+                        Icon(Icons.Outlined.ArrowBack, L.common.back)
+                    }
+                    Text(guest?.name ?: t.title, Modifier.weight(1f), style = MaterialTheme.typography.titleLarge,
+                        maxLines = 2, overflow = TextOverflow.Ellipsis)
+                    IconButton(onClick = { perform(t.loading) { refresh(guest?.name) } }, enabled = ready) {
+                        Icon(Icons.Outlined.Refresh, t.refresh)
+                    }
+                    IconButton(onClick = onClose) { Icon(Icons.Outlined.Close, L.common.close) }
+                }
+                HorizontalDivider()
+                key(guest?.name, problem) {
+                    Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()),
+                        verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                        if (problem != null) {
+                            Text(when (problem) {
+                                Droidspaces.Problem.MISSING -> t.missing
+                                Droidspaces.Problem.DENIED -> t.denied
+                                Droidspaces.Problem.CHANGED -> t.changed
+                                Droidspaces.Problem.TIMEOUT -> t.timeout
+                                Droidspaces.Problem.START_FAILED -> t.startFailed
+                                Droidspaces.Problem.FAILED -> t.failed
+                            }, color = MaterialTheme.colorScheme.error)
+                        } else if (guest == null) {
+                            Text(t.hint, style = MaterialTheme.typography.bodyMedium)
+                            if (ready && containers.isEmpty()) Text(t.empty)
+                            for (item in containers) {
+                                OutlinedCard(onClick = { perform(t.loading) { select(item) } }, enabled = ready,
+                                    modifier = Modifier.fillMaxWidth()) {
+                                    Row(Modifier.fillMaxWidth().padding(16.dp), verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                                        Icon(Icons.Outlined.Dns, null, tint = MaterialTheme.colorScheme.primary)
+                                        Column(Modifier.weight(1f)) {
+                                            Text(item.name, style = MaterialTheme.typography.titleMedium)
+                                            Text(if (item.pid == null) t.stopped else listOf(t.running, item.os)
+                                                .filter(String::isNotBlank).joinToString(" · "),
+                                                style = MaterialTheme.typography.bodySmall)
+                                        }
+                                        Icon(Icons.Outlined.ChevronRight, null)
+                                    }
+                                }
+                            }
+                        } else if (guest.pid == null) {
+                            Text(t.stopped, style = MaterialTheme.typography.titleMedium)
+                            Text(t.startHint)
+                        } else if (info != null) {
+                            Text(listOf(guest.os, info.init, info.network).filter(String::isNotBlank).joinToString(" · "),
+                                style = MaterialTheme.typography.titleMedium)
+                            Text(when (info.unprivileged) {
+                                true -> t.unprivileged
+                                false -> t.privilegedType
+                                null -> t.typeUnknown
+                            }, color = MaterialTheme.colorScheme.primary)
+                            if (info.extendedAccess) Text(t.privileged, color = MaterialTheme.colorScheme.error)
+                            Text(t.account, style = MaterialTheme.typography.titleMedium)
+                            if (info.users.isEmpty()) Text(t.noUsers)
+                            else {
+                                Column(Modifier.selectableGroup()) {
+                                    for (entry in info.users) {
+                                        Row(Modifier.fillMaxWidth().heightIn(min = 60.dp)
+                                            .selectable(entry == user, enabled = ready, role = Role.RadioButton) { account = entry },
+                                            verticalAlignment = Alignment.CenterVertically) {
+                                            RadioButton(entry == user, onClick = null, enabled = ready)
+                                            Column(Modifier.weight(1f).padding(start = 12.dp)) {
+                                                Text(entry.name, style = MaterialTheme.typography.titleSmall)
+                                                Text("UID ${entry.uid} · ${entry.shell}", style = MaterialTheme.typography.bodySmall)
+                                            }
+                                        }
+                                    }
+                                }
+                                Text(t.leaveRunning, style = MaterialTheme.typography.bodyMedium)
+                                Text(t.preview, style = MaterialTheme.typography.bodySmall)
+                            }
+                        }
+                    }
+                }
+                busy?.let {
+                    LinearProgressIndicator(Modifier.fillMaxWidth())
+                    Text(it, style = MaterialTheme.typography.bodyMedium)
+                }
+                if (ready) {
+                    if (problem != null) {
+                        Button(onClick = { perform(t.loading) { refresh(guest?.name) } }, modifier = Modifier.fillMaxWidth()) {
+                            Text(t.refresh)
+                        }
+                    } else if (guest != null && guest.pid == null) {
+                        Button(onClick = {
+                            perform(t.starting) {
+                                client.start(guest)
+                                // PID 1 can be live before the distribution is ready to answer.
+                                delay(500)
+                                refresh(guest.name)
+                                if (selected?.pid == null) throw Droidspaces.Failure(Droidspaces.Problem.START_FAILED)
+                            }
+                        }, modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp)) {
+                            Text(t.start)
+                        }
+                    } else if (info != null && info.users.isNotEmpty()) {
+                        Button(enabled = user != null, onClick = {
+                            if (user != null) perform(t.opening) {
+                                val book = QuickCommandStore(context.noBackupFilesDir).load()
+                                client.verify(info.container, user)
+                                LocalTerminalManager.openDroidspaces(context, DroidspacesTab(info.container, user, book))
+                                onClose()
+                            }
+                        }, modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp)) {
+                            Icon(Icons.Outlined.Terminal, null)
+                            Text(t.open, Modifier.padding(start = 8.dp))
+                        }
+                    }
+                    TextButton(onClick = {
+                        try {
+                            context.startActivity(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
+                                .setClassName("com.droidspaces.app", "com.droidspaces.app.MainActivity")
+                                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                        } catch (_: Exception) {
+                            Toast.makeText(context, t.appMissing, Toast.LENGTH_SHORT).show()
+                        }
+                    }, modifier = Modifier.fillMaxWidth()) {
+                        Icon(Icons.Outlined.OpenInNew, null, Modifier.size(18.dp))
+                        Text(t.manage, Modifier.padding(start = 8.dp))
+                    }
+                }
+            }
+        }
+    }
+}

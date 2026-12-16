@@ -34,6 +34,8 @@ Edit `scripts/changelog_dev.json` and run `python3 scripts/changelog_dev.py` to 
 - Let users turn direct Bash execution on or off for one fixed global alias in the terminal preview. Save the choice immediately for new tabs without sending input to the current shell. Explain ineligible commands, update English and German, and test opt-in, revocation and stale previews.
 - Document the AliasCheck APK verification and a Droidspaces 7.5.0 feasibility test. Compare the existing chroot with systemd in a container, cover networking and permissions, explain the catalog TLS error and outline a terminal-first integration. No runtime switch is included.
 - Canary: isolate development and translations on antigem-canary, add English and German Droidspaces terminal labels and support offline backup and restore of both development branch pairs.
+- Canary: open the Droidspaces picker from both terminal session menus. Show running and stopped containers, check PID 1, network, container type and Linux accounts, and start only on request using the saved configuration. Add English and German status messages for newer and older backends.
+- Canary: open a separate terminal as the selected regular user after checking the container PID and account. Keep the IDE, agents and chroot on their previous runtime. Use global Bash shortcuts in preview mode without sending command templates or stored values to the guest.
 
 ## 2.0.9-beta.6
 

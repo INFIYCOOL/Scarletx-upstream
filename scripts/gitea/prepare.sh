@@ -20,7 +20,7 @@ fetch_pinned() {
     git -C "$dir" checkout -q --detach FETCH_HEAD
     [[ $(git -C "$dir" rev-parse HEAD) == "$2" ]]
 }
-fetch_pinned antigem_languages ffdc8d6c775d3f1ab96f9229ef4554f03a941922
+fetch_pinned antigem_languages 2f243c9a700c4f9cb764d7d3afd423574953e33f
 fetch_pinned antigem_plugins 0eb0d6eddf1eef45e765041cc25d72b63fa27389
 fetch_pinned termux-x11 991b4302d2e35693ff71c6c8c0e18ef7ec38815a
 git -C "$BUILD_ROOT/termux-x11" apply "$PWD/scripts/gitea/x11-owner.patch"

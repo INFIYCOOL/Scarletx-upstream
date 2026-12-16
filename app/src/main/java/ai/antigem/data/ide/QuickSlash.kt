@@ -44,6 +44,31 @@ internal class QuickSlash {
     // The launcher passes only a private path (Termux) or an inherited here-document
     // (Ubuntu). No command text or saved values are part of argv or the environment.
     fun prompt(): String = $$"""
+        if [[ ${ANTIGEM_QUICK_FD-} == 9 ]]; then
+            __ag_register <&9
+            exec 9<&-
+        elif [[ -n ${ANTIGEM_QUICK_TABLE-} && -r $ANTIGEM_QUICK_TABLE ]]; then
+            __ag_register < "$ANTIGEM_QUICK_TABLE"
+        else
+            __ag_register <<< $'q\n$${QuickAliases.builtins.joinToString("\\n")}'
+        fi
+    """.trimIndent().let(::promptWith)
+
+    /** Guests receive names only, never the command bodies, direct permissions or values.
+     * Reserve space for shell quoting inside the Droidspaces 4096-byte login command. */
+    fun guestPrompt(book: QuickLibrary): String {
+        val names = sequenceOf(book.searchAlias) + book.categories.asSequence().map { it.shortcut } +
+            book.commands.asSequence().filter { it.project.isEmpty() }.map { it.alias }
+        val lines = buildString {
+            for (name in names.filter(QuickAliases::valid).distinct()) {
+                if (length + name.length + 2 > 1024) break
+                append(name).append("\\n")
+            }
+        }
+        return promptWith("__ag_register <<< $'${lines}'")
+    }
+
+    private fun promptWith(registration: String): String = $$"""
         : ag_quick_start
         if [[ ${#PROMPT_COMMAND[@]} == 1 && $PROMPT_COMMAND == ': ag_quick_start'*': ag_quick_end' ]]; then
             unset PROMPT_COMMAND
@@ -75,14 +100,7 @@ internal class QuickSlash {
                     if [[ -n $body ]]; then __ag_direct[$name]="$body"; fi
                 done
             }
-            if [[ ${ANTIGEM_QUICK_FD-} == 9 ]]; then
-                __ag_register <&9
-                exec 9<&-
-            elif [[ -n ${ANTIGEM_QUICK_TABLE-} && -r $ANTIGEM_QUICK_TABLE ]]; then
-                __ag_register < "$ANTIGEM_QUICK_TABLE"
-            else
-                __ag_register <<< $'q\n$${QuickAliases.builtins.joinToString("\\n")}'
-            fi
+            $${registration.replace("\n", "\n            ")}
             unset -f __ag_register
             unset ANTIGEM_QUICK_FD ANTIGEM_QUICK_TABLE
         fi

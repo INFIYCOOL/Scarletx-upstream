@@ -319,6 +319,10 @@ fun LocalTerminalContent(
     // Termux's left drawer (sessions, KEYBOARD, NEW SESSION): the full terminal only, not a single custom session
     val hasSessionsDrawer = customSession == null
     val drawerState = rememberTerminalDrawerState()
+    var showDroidspaces by remember(activeSession, isVisible) { mutableStateOf(false) }
+    if (showDroidspaces && hasSessionsDrawer && isVisible && wantedSession === activeSession) {
+        DroidspacesDialog { showDroidspaces = false }
+    }
     var showCommands by remember(activeSession, isVisible) { mutableStateOf(false) }
     var favoriteCommands by remember(activeSession, isVisible) { mutableStateOf(false) }
     var search by remember(activeSession, isVisible) { mutableStateOf<String?>(null) }
@@ -327,7 +331,7 @@ fun LocalTerminalContent(
         favoriteCommands = favorites
         showCommands = true
     }
-    if (hasSessionsDrawer && isVisible && wantedSession === activeSession && !showCommands && !coveredForA11y) {
+    if (hasSessionsDrawer && isVisible && wantedSession === activeSession && !showCommands && !showDroidspaces && !coveredForA11y) {
         LaunchedEffect(activeSession) {
             activeSession.quickRequests.collect {
                 if (!showCommands && LocalTerminalManager.activeSessionId.value == activeSession.id) {
@@ -340,19 +344,21 @@ fun LocalTerminalContent(
     }
     if (showCommands && hasSessionsDrawer && isVisible && wantedSession === activeSession) {
         val project by IdeDaemonManager.activeProject.collectAsState()
-        val runtime = RunConfigManager.target
+        val guest = activeSession.droidspaces
+        val runtime = guest?.target ?: RunConfigManager.target
         val title by activeSession.title.collectAsState()
-        QuickCommandsDialog(runtime, project?.path.orEmpty(), terminal = title, startFavorites = favoriteCommands,
+        QuickCommandsDialog(runtime, if (guest == null) project?.path.orEmpty() else "", terminal = guest?.title ?: title, startFavorites = favoriteCommands,
             startSearch = search,
             sessionFolder = {
                 when {
+                    guest != null -> null
                     activeSession.isSsh && runtime.startsWith("remote:") -> activeSession.workingDirectory
                     runtime == "local" && !activeSession.isSsh -> activeSession.terminalSession.cwd
                     else -> activeSession.ideProject?.takeIf { it.substringBefore('\u0000') == runtime }
                         ?.substringAfter('\u0000', "")
                 }
             }, onInsert = { line ->
-                val canInsert = !activeSession.isExited.value && RunConfigManager.target == runtime &&
+                val canInsert = !activeSession.isExited.value && (guest?.target ?: RunConfigManager.target) == runtime &&
                     LocalTerminalManager.activeSessionId.value == activeSession.id &&
                     LocalTerminalManager.sessions.value.any { it === activeSession }
                 if (canInsert) activeSession.paste(line)
@@ -1116,6 +1122,16 @@ fun LocalTerminalContent(
                                 ),
                                 modifier = Modifier.background(ai.antigem.theme.AppColors.editorPanel)
                             ) {
+                                DropdownMenuItem(
+                                    text = { Text(L.droidspaces.newTab, color = ai.antigem.theme.AppColors.editorText) },
+                                    leadingIcon = { Icon(Icons.Outlined.Dns, null, tint = ClaudeTerracotta) },
+                                    enabled = !isSyncingTmux,
+                                    onClick = {
+                                        isTabsMenuExpanded = false
+                                        showDroidspaces = true
+                                    }
+                                )
+                                HorizontalDivider(color = ai.antigem.theme.AppColors.editorText.copy(alpha = .15f))
                                 sessions.forEach { sess ->
                                     val isSelected = sess.id == activeSession.id
                                     val sessExited by sess.isExited.collectAsState()
@@ -1256,6 +1272,7 @@ fun LocalTerminalContent(
                 onCloseSession = { sessionToClose = it },
                 onCloseAllSessions = { LocalTerminalManager.closeAll() },
                 onCommands = { openCommands() },
+                onDroidspaces = { showDroidspaces = true },
                 onOpenSettings = onOpenSettings
             )
         }

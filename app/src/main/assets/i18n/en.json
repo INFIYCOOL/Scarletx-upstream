@@ -12309,7 +12309,12 @@
     "droidspaces.open": "Open tab",
     "droidspaces.opening": "Checking login…",
     "droidspaces.leaveRunning": "Closing the tab ends the shell. The container keeps running.",
-    "droidspaces.preview": "In Droidspaces, shortcuts open the preview. Commands and saved values stay in AntiGem until inserted."
+    "droidspaces.preview": "In Droidspaces, shortcuts open the preview. Commands and saved values stay in AntiGem until inserted.",
+    "droidspaces.unprivileged": "Unprivileged container",
+    "droidspaces.privilegedType": "Privileged container",
+    "droidspaces.typeUnknown": "Container type not reported",
+    "droidspaces.manage": "Open Droidspaces",
+    "droidspaces.appMissing": "Could not open the Droidspaces app."
   },
   "notes": {
     "settings.language.aiOff": "Segmented button: the agent picks its reply language",

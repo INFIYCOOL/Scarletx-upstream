@@ -102,7 +102,9 @@ class LocalTerminalBridge private constructor() {
         val sessions = LocalTerminalManager.sessions.value
         if (sessionId.isNullOrBlank()) {
             val activeId = LocalTerminalManager.activeSessionId.value
-            return sessions.find { it.id == activeId } ?: sessions.firstOrNull()
+            // A container tab requires an explicit destination. Never redirect an implicit command
+            // to a different shell when the visible session is a guest.
+            return (sessions.find { it.id == activeId } ?: sessions.firstOrNull())?.takeIf { it.droidspaces == null }
         }
         return sessions.find { it.id == sessionId } ?: sessions.find { it.name.equals(sessionId, ignoreCase = true) }
     }
@@ -327,17 +329,18 @@ class LocalTerminalBridge private constructor() {
     ): Result<TerminalSessionInfo> = withContext(Dispatchers.Main) {
         val ctx = appContext ?: return@withContext Result.failure(Exception("Context not initialized"))
         try {
-            val initialCount = LocalTerminalManager.sessions.value.size
+            val existing = LocalTerminalManager.sessions.value.mapTo(mutableSetOf()) { it.id }
             LocalTerminalManager.createNewSession(ctx, workingDir, forceShell)
 
-            // Wait a brief moment for session to be appended
+            // A container opened in parallel must never be returned as the requested shell.
+            fun addedShell() = LocalTerminalManager.sessions.value.lastOrNull { it.id !in existing && it.droidspaces == null }
             var retries = 10
-            while (retries > 0 && LocalTerminalManager.sessions.value.size == initialCount) {
+            while (retries > 0 && addedShell() == null) {
                 kotlinx.coroutines.delay(100)
                 retries--
             }
 
-            val newSession = LocalTerminalManager.sessions.value.lastOrNull()
+            val newSession = addedShell()
             if (newSession != null) {
                 Result.success(
                     TerminalSessionInfo(
