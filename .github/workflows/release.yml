@@ -118,15 +118,16 @@ jobs:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
       # CHANGELOG.md: every change of every version (version.json keeps only the current one), rebuilt from the
-      # history of version.json, for people and AI tools. A push with this token starts no other workflow.
+      # history of version.json, for people and AI tools. The commit lands on merge-test (development), never on
+      # standalone, so the final branch stays a pure fast-forward mirror; a push with this token starts no workflow.
       - name: Update CHANGELOG.md
         env:
           RELEASE_TAG: ${{ steps.version.outputs.tag }}
         run: |
-          # This run was triggered by a tag, so land the changelog commit on the final branch
-          # explicitly — never push to the tag ref. Rebuild it from the final branch tip.
-          git fetch origin standalone
-          git checkout -B standalone origin/standalone
+          # This run was triggered by a tag, so land the changelog commit on the development branch
+          # explicitly — never push to the tag ref or to standalone (that would break its fast-forward).
+          git fetch origin merge-test
+          git checkout -B merge-test origin/merge-test
           python3 scripts/changelog_history.py
           git add CHANGELOG.md
           if git diff --cached --quiet; then echo "CHANGELOG.md is up to date"; exit 0; fi
@@ -134,5 +135,5 @@ jobs:
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git commit -m "Update CHANGELOG.md for ${RELEASE_TAG}"
           # another commit may have landed during the build
-          git pull --rebase --autostash origin standalone
-          git push origin standalone
+          git pull --rebase --autostash origin merge-test
+          git push origin merge-test
