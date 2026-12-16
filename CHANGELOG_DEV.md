@@ -44,6 +44,8 @@ Edit `scripts/changelog_dev.json` and run `python3 scripts/changelog_dev.py` to 
 - The terminal now offers explicit engine installation, device and Ubuntu projects folder checks, and a separately confirmed AntiGem boot module. It never starts containers at boot. Reserve this storage from chroot installs and provide English and German prompts.
 - Add Gitea check and verify jobs for the Canary branch, build the matching ARM64 tools from pinned sources and check both APK variants without using publication keys. Document the nine implementation steps and the full Ubuntu ~/projects share.
 - Use shared runtime identities for the local bridge, project sessions, IDE profiles, Run and Android tooling. Preserve the existing Termux, Ubuntu and remote keys. Recheck the exact selected Ubuntu before attaching a prepared project terminal.
+- Add explicit Ubuntu 24.04 Minimal ARM64 setup from a pinned, size-checked and SHA-256 verified official image. Prepare a stopped unprivileged systemd guest with NAT, a regular user and disabled SSH, in an ext4 sparse image or directory.
+- Share the entire selected Ubuntu ~/projects with owner mapping and request read-only Android storage. Add a guest write-and-cleanup test, guarded stop and a searchable settings entry. Refuse mismatched source folders without changing project ownership.
 
 ## 2.0.9-beta.6
 

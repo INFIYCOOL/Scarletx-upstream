@@ -35,7 +35,10 @@ internal class Droidspaces(
         rootCommand("[ -x $BINARY ] || exit 44; $command", timeout)
     }
 ) {
-    enum class Problem { UNBUNDLED, MISSING, OUTDATED, CONFLICT, IN_USE, DENIED, TIMEOUT, FAILED, CHANGED, START_FAILED }
+    enum class Problem {
+        UNBUNDLED, MISSING, OUTDATED, CONFLICT, IN_USE, DENIED, TIMEOUT, FAILED, CHANGED, START_FAILED,
+        WORKSPACE, ARCHIVE, DOWNLOAD, SPACE, IMAGE, EXTRACT, SHIFT
+    }
     class Failure(val problem: Problem) : Exception(problem.name)
 
     data class Container(val name: String, val pid: Int? = null, val os: String = "") {
@@ -59,15 +62,51 @@ internal class Droidspaces(
 
     suspend fun containers(): List<Container> = parseInventory(execute(inventory, 30_000))
 
-    suspend fun start(container: Container) {
+    suspend fun start(container: Container, share: ProjectsShare? = null) {
         require(container.pid == null)
         // The user explicitly chose Start. Let Droidspaces load its stored settings.
         try {
-            execute("exec ${named(container)} start >/dev/null", 60_000)
+            val check = if (container.name == UbuntuGuest.NAME) workspaceGuard(share) else ""
+            execute(check + "exec ${named(container)} start >/dev/null", 60_000)
         } catch (e: Failure) {
             if (e.problem == Problem.FAILED) throw Failure(Problem.START_FAILED)
             throw e
         }
+    }
+
+    suspend fun stop(container: Container) {
+        execute("${guard(container)}; exec ${named(container)} stop >/dev/null", 90_000)
+    }
+
+    /** A plain bind fallback can succeed without actually giving the mapped user write access. */
+    suspend fun checkProjects(container: Container, share: ProjectsShare?) {
+        require(container.name == UbuntuGuest.NAME)
+        val preflight = workspaceGuard(share)
+        val projects = requireNotNull(share).source
+        val token = ".antigem-write-" + java.util.UUID.randomUUID()
+        val guest = "${named(container)} --user=ubuntu run -- /bin/sh -c "
+        val create = """
+            set -eu
+            [ "$(id -u)" = 1000 ] && [ "$(cat /proc/1/comm)" = systemd ] || exit 1
+            cd /home/ubuntu/projects
+            umask 077
+            set -C
+            printf '%s' '$token' > '$token.tmp'
+            mv '$token.tmp' '$token'
+        """.trimIndent()
+        val remove = "cd /home/ubuntu/projects && rm -f '$token' '$token.tmp'"
+        val cmd = buildString {
+            append(preflight)
+            append("${guard(container)}; ")
+            append("ok=0; ")
+            append("$guest${RunCommand.quote(create)} && ")
+            append("[ -f '$projects/$token' ] && [ ! -L '$projects/$token' ] && ")
+            append("[ \"\$(stat -c %u '$projects/$token')\" = '${share.owner}' ] && ")
+            append("[ \"\$(stat -c %s '$projects/$token')\" = '${token.length}' ] && ok=1; ")
+            append("${guard(container)}; $guest${RunCommand.quote(remove)} || exit 49; ")
+            append("[ \"\$ok\" = 1 ] && [ ! -e '$projects/$token' ] || exit 49")
+        }
+        execute(cmd, 20_000)
     }
 
     suspend fun details(container: Container): Details {
@@ -87,6 +126,16 @@ internal class Droidspaces(
     companion object {
         const val BASE = "/data/local/antigem/droidspaces"
         const val BINARY = "$BASE/bin/droidspaces"
+        private fun workspaceGuard(share: ProjectsShare?): String {
+            if (share == null) throw Failure(Problem.WORKSPACE)
+            val marker = "$BASE/Containers/${UbuntuGuest.NAME}/.antigem-projects"
+            val path = RunCommand.quote(share.source)
+            return "[ -f '$marker' ] && [ ! -L '$marker' ] && " +
+                "[ \"\$(sed -n '1p' '$marker')\" = $path ] && " +
+                "[ \"\$(sed -n '2p' '$marker')\" = '${share.owner}' ] && " +
+                "[ -d $path ] && [ \"\$(readlink -f $path)\" = $path ] && " +
+                "[ \"\$(stat -c %u $path)\" = '${share.owner}' ] || exit 49; "
+        }
         // Droidspaces dev validate_container_name() uses a 256-byte buffer including the final NUL.
         private val containerName = Regex("[A-Za-z0-9._ -]{1,255}")
         private val username = Regex("[a-zA-Z_][a-zA-Z0-9_.-]{0,63}")
@@ -210,6 +259,11 @@ internal suspend fun rootCommand(command: String, timeout: Long): String = runIn
             46 -> throw Droidspaces.Failure(Droidspaces.Problem.CONFLICT)
             47 -> throw Droidspaces.Failure(Droidspaces.Problem.OUTDATED)
             48 -> throw Droidspaces.Failure(Droidspaces.Problem.IN_USE)
+            49 -> throw Droidspaces.Failure(Droidspaces.Problem.WORKSPACE)
+            50 -> throw Droidspaces.Failure(Droidspaces.Problem.ARCHIVE)
+            51 -> throw Droidspaces.Failure(Droidspaces.Problem.IMAGE)
+            52 -> throw Droidspaces.Failure(Droidspaces.Problem.EXTRACT)
+            53 -> throw Droidspaces.Failure(Droidspaces.Problem.SHIFT)
             else -> throw Droidspaces.Failure(if (result.contains("denied", true))
                 Droidspaces.Problem.DENIED else Droidspaces.Problem.FAILED)
         }

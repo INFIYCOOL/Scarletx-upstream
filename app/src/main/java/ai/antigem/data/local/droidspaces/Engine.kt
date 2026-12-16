@@ -10,6 +10,7 @@ import java.io.FileNotFoundException
 import java.security.MessageDigest
 import java.util.UUID
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
@@ -42,6 +43,7 @@ internal data class EngineChecks(val passed: Set<String>) {
     val image get() = passed.containsAll(listOf("loop", "ext4"))
     val terminal get() = passed.containsAll(listOf("pty", "devpts"))
     val mapping get() = "idmapped_binds" in passed
+    val ubuntuReady get() = supported && nat && isolated && systemd && terminal && mapping
 
     companion object {
         // The CLI returns success even if a MUST probe failed.
@@ -85,7 +87,25 @@ internal class Engine(context: Context) {
     suspend fun check() = execute("probe")
     suspend fun installConfirmedModule() = execute("module")
 
-    private suspend fun execute(action: String): EngineStatus = mutex.withLock {
+    suspend fun installUbuntu(share: ProjectsShare, size: Int, progress: suspend (Int) -> Unit) {
+        val before = check()
+        val checks = before.checks ?: throw Failure(Problem.FAILED)
+        if (before.projects != share || !checks.ubuntuReady || (size != 0 && !checks.image))
+            throw Failure(Problem.WORKSPACE)
+        val file = File.createTempFile("ubuntu-", ".tar.xz", app.cacheDir)
+        try {
+            UbuntuGuest.download(file, progress)
+            progress(-1)
+            // A configuration change can cancel the screen. Finish publication or cleanup first.
+            withContext(NonCancellable) {
+                execute("status", UbuntuGuest.Install(file, share, size))
+            }
+        } finally {
+            file.delete()
+        }
+    }
+
+    private suspend fun execute(action: String, install: UbuntuGuest.Install? = null): EngineStatus = mutex.withLock {
         withContext(Dispatchers.IO) {
             val manifest = try {
                 app.assets.open("droidspaces/SHA256SUMS").use { it.readBytes() }
@@ -109,7 +129,12 @@ internal class Engine(context: Context) {
                 val args = listOf(action, digest, staging?.absolutePath.orEmpty(), share?.source.orEmpty(),
                     share?.owner?.toString().orEmpty()).joinToString(" ") { RunCommand.quote(it) }
                 val control = app.assets.open("droidspaces/control.sh").bufferedReader().use { it.readText() }
-                val result = rootCommand("set -- $args\n$control", 45_000)
+                val extra = if (install == null) "" else {
+                    if (install.share != share) throw Failure(Problem.CHANGED)
+                    val script = app.assets.open("droidspaces/ubuntu.sh").bufferedReader().use { it.readText() }
+                    "\n" + install.command(script)
+                }
+                val result = rootCommand("set -- $args\n$control$extra", if (install != null) 900_000 else 45_000)
                 EngineStatus.parse(result, share, action == "deploy" || action == "probe")
             } finally {
                 staging?.deleteRecursively()

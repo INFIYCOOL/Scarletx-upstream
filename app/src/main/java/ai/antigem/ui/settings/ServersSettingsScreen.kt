@@ -205,6 +205,8 @@ internal fun ServersSubScreen(
     // on this phone: the Termux environment or the rooted Ubuntu chroot
     // only the chroot and x86_64 builds have the Ubuntu chroot (the normal one has no Linux bridge for it)
     var phoneChroot by remember { mutableStateOf(BuildConfig.HAS_CHROOT && authPrefs.isChrootModeSync()) }
+    var showContainers by remember { mutableStateOf(false) }
+    if (showContainers) ai.antigem.ui.components.DroidspacesDialog { showContainers = false }
     var showFactoryReset by remember { mutableStateOf(false) }
     var confirmNewPhoneKey by remember { mutableStateOf(false) }
     var hubText by remember { mutableStateOf(currentHubUrl.ifBlank { AuthPreferences.DEFAULT_HUB_URL }) }
@@ -636,6 +638,13 @@ internal fun ServersSubScreen(
                     ModeOption("AntiGem", !remote && !phoneChroot, Modifier.weight(1f)) { selectPhone(false) }
                     // the normal build can't run the chroot: it isn't offered there
                     if (BuildConfig.HAS_CHROOT) ModeOption(L.common.ubuntuChroot, !remote && phoneChroot, Modifier.weight(1f)) { selectPhone(true) }
+                }
+                if (BuildConfig.HAS_CHROOT && BuildConfig.TARGET_ABI == "arm64") {
+                    OutlinedButton(onClick = { showContainers = true },
+                        modifier = Modifier.fillMaxWidth().searchableSetting(SettingsSection.SERVERS,
+                            L.droidspaces.newTab, keywords = "Droidspaces Ubuntu container systemd NAT Linux")) {
+                        Text(L.droidspaces.newTab)
+                    }
                 }
                 Spacer(Modifier.height(8.dp))
                 Text(L.settings.serversSettings.yourServer, fontSize = 11.5.sp, fontWeight = FontWeight.SemiBold, color = subtle)

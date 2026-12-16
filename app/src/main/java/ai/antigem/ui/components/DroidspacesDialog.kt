@@ -7,6 +7,7 @@ import ai.antigem.data.local.droidspaces.DroidspacesTab
 import ai.antigem.i18n.L
 import ai.antigem.data.local.droidspaces.Engine
 import ai.antigem.data.local.droidspaces.EngineStatus
+import ai.antigem.data.local.droidspaces.UbuntuGuest
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
@@ -39,6 +40,9 @@ internal fun DroidspacesDialog(onClose: () -> Unit) {
     val engine = remember(context) { Engine(context) }
     var status by remember { mutableStateOf<EngineStatus?>(null) }
     var confirmModule by remember { mutableStateOf(false) }
+    var setup by remember { mutableStateOf<EngineStatus?>(null) }
+    var stop by remember { mutableStateOf<Droidspaces.Container?>(null) }
+    var verified by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     var containers by remember { mutableStateOf(emptyList<Droidspaces.Container>()) }
     var selected by remember { mutableStateOf<Droidspaces.Container?>(null) }
@@ -65,6 +69,7 @@ internal fun DroidspacesDialog(onClose: () -> Unit) {
     }
 
     suspend fun select(container: Droidspaces.Container?) {
+        verified = false
         account = null
         details = null
         selected = container
@@ -99,6 +104,31 @@ internal fun DroidspacesDialog(onClose: () -> Unit) {
     }
 
     LaunchedEffect(Unit) { perform(t.loading) { refresh(null) } }
+    setup?.let { current ->
+        UbuntuSetupDialog(current, onClose = { setup = null }) { size ->
+            setup = null
+            perform(t.checking) {
+                engine.installUbuntu(requireNotNull(current.projects), size) {
+                    busy = if (it < 0) t.extracting else "${t.downloading} $it %"
+                }
+                refresh(UbuntuGuest.NAME)
+            }
+        }
+    }
+    stop?.let { running ->
+        AlertDialog(onDismissRequest = { stop = null },
+            title = { Text(t.stop) }, text = { Text(t.stopHint) },
+            dismissButton = { TextButton(onClick = { stop = null }) { Text(L.common.cancel) } },
+            confirmButton = {
+                Button(onClick = {
+                    stop = null
+                    perform(t.stopping) {
+                        client.stop(running)
+                        refresh(running.name)
+                    }
+                }) { Text(t.stop) }
+            })
+    }
     if (confirmModule) {
         AlertDialog(
             onDismissRequest = { confirmModule = false },
@@ -148,6 +178,13 @@ internal fun DroidspacesDialog(onClose: () -> Unit) {
                                 Droidspaces.Problem.UNBUNDLED -> t.unbundled
                                 Droidspaces.Problem.CONFLICT -> t.conflict
                                 Droidspaces.Problem.IN_USE -> t.inUse
+                                Droidspaces.Problem.WORKSPACE -> t.workspaceFailed
+                                Droidspaces.Problem.ARCHIVE -> t.archiveFailed
+                                Droidspaces.Problem.DOWNLOAD -> t.downloadFailed
+                                Droidspaces.Problem.SPACE -> t.noSpace
+                                Droidspaces.Problem.IMAGE -> t.imageFailed
+                                Droidspaces.Problem.EXTRACT -> t.extractFailed
+                                Droidspaces.Problem.SHIFT -> t.shiftFailed
                                 Droidspaces.Problem.DENIED -> t.denied
                                 Droidspaces.Problem.CHANGED -> t.changed
                                 Droidspaces.Problem.TIMEOUT -> t.timeout
@@ -155,12 +192,15 @@ internal fun DroidspacesDialog(onClose: () -> Unit) {
                                 Droidspaces.Problem.FAILED -> t.failed
                             }, color = MaterialTheme.colorScheme.error)
                         } else if (guest == null) {
-                            status?.let { current ->
-                                EnginePanel(current, ready,
-                                    onProbe = { perform(t.checking) { refresh(null, engine::check) } },
-                                    onModule = { confirmModule = true })
+                            val current = status
+                            if (ready && current != null && containers.none { it.name == UbuntuGuest.NAME }) {
+                                val canInstall = current.projects != null && current.checks?.ubuntuReady == true
+                                if (canInstall) {
+                                    Button(onClick = { setup = current }, modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp)) {
+                                        Text(t.installUbuntu)
+                                    }
+                                } else Text(if (current.checks == null) t.checkFirst else t.notReady)
                             }
-                            if (ready) Text(if (containers.isEmpty()) t.empty else t.hint)
                             for (item in containers) {
                                 OutlinedCard(onClick = { perform(t.loading) { select(item) } }, enabled = ready,
                                     modifier = Modifier.fillMaxWidth()) {
@@ -177,9 +217,16 @@ internal fun DroidspacesDialog(onClose: () -> Unit) {
                                     }
                                 }
                             }
+                            status?.let { current ->
+                                EnginePanel(current, ready,
+                                    onProbe = { perform(t.checking) { refresh(null, engine::check) } },
+                                    onModule = { confirmModule = true })
+                            }
+                            if (ready) Text(if (containers.isEmpty()) t.empty else t.hint)
                         } else if (guest.pid == null) {
                             Text(t.stopped, style = MaterialTheme.typography.titleMedium)
                             Text(t.startHint)
+                            if (guest.name == UbuntuGuest.NAME) Text(t.shareHint)
                         } else if (info != null) {
                             Text(listOf(guest.os, info.init, info.network).filter(String::isNotBlank).joinToString(" · "),
                                 style = MaterialTheme.typography.titleMedium)
@@ -189,6 +236,18 @@ internal fun DroidspacesDialog(onClose: () -> Unit) {
                                 null -> t.typeUnknown
                             }, color = MaterialTheme.colorScheme.primary)
                             if (info.extendedAccess) Text(t.privileged, color = MaterialTheme.colorScheme.error)
+                            if (guest.name == UbuntuGuest.NAME) {
+                                if (verified) Text(t.writeVerified, color = MaterialTheme.colorScheme.primary)
+                                else {
+                                    Text(t.writeHint)
+                                    OutlinedButton(enabled = ready, onClick = {
+                                        perform(t.checking) {
+                                            client.checkProjects(guest, status?.projects)
+                                            verified = true
+                                        }
+                                    }, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) { Text(t.writeCheck) }
+                                }
+                            }
                             Text(t.account, style = MaterialTheme.typography.titleMedium)
                             if (info.users.isEmpty()) Text(t.noUsers)
                             else {
@@ -216,6 +275,10 @@ internal fun DroidspacesDialog(onClose: () -> Unit) {
                     Text(it, style = MaterialTheme.typography.bodyMedium)
                 }
                 if (ready) {
+                    if (guest?.pid != null) {
+                        OutlinedButton(onClick = { stop = guest },
+                            modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) { Text(t.stop) }
+                    }
                     if (problem == Droidspaces.Problem.MISSING || problem == Droidspaces.Problem.OUTDATED) {
                         Button(onClick = { perform(t.installing) { refresh(null, engine::deploy) } },
                             modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp)) {
@@ -228,7 +291,7 @@ internal fun DroidspacesDialog(onClose: () -> Unit) {
                     } else if (guest != null && guest.pid == null) {
                         Button(onClick = {
                             perform(t.starting) {
-                                client.start(guest)
+                                client.start(guest, status?.projects)
                                 // PID 1 can be live before the distribution is ready to answer.
                                 delay(500)
                                 refresh(guest.name)
