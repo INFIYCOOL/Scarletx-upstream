@@ -1,12 +1,13 @@
 {
-  "version_code": 2100000,
-  "version_name": "2.1.0",
+  "version_code": 2100100,
+  "version_name": "2.1.1",
   "min_supported_version_code": 2,
   "changelog": [
-    "One app from five editions: this build is AntiGem Fork vF2.0.9-beta.7 plus the features of the Kirino and Aura NextGen editions, ported on top of it",
-    "Cloud Desktop (Kirino): open an InstaBox or Colab machine's desktop inside the app with the bundled noVNC viewer, with quick keys, trackpad, resolution presets and a Colab runtime picker",
-    "Aura skills: the Gravitas engineering-reliability skill and the last30days research skill ship inside the app. Settings -> Editions installs them into every agent's own skills folder",
+    "Rebuilt on the latest official AntiGem (v2.0.9) merged with AntiGem Fork vF2.0.10: one app from all five editions",
+    "Cloud Desktop (Kirino): open an InstaBox or Colab machine's desktop inside the app with the bundled noVNC viewer, quick keys, trackpad, resolution presets and a Colab runtime picker",
+    "Aura skills: the Gravitas engineering-reliability skill and the last30days research skill ship inside the app. Settings -> Editions installs them into every agent's own skills folder, all agents at once",
     "New Settings -> Editions page: which repository each part of the app came from, what was merged, and what could not be merged and why",
+    "This APK is signed with the AntiGem release key, so it installs straight over an existing AntiGem Fork or official AntiGem build and keeps your data, settings and chroot",
     "AntiGem Fork keeps its Web Sync, JEV router, Android automation, Jarvis, message queue and Teams work",
     "The two v1.2.1 snapshots (Ms-web-cyber, Moclapz) were byte-identical and are carried by the base; nothing of theirs was lost",
     "Aura's live-voice engine, phone-control kernel and chat UI are not part of this build: they replace the chat pipeline instead of extending it",
