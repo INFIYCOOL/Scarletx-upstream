@@ -7,7 +7,7 @@ import org.junit.Test
 
 class LinuxRuntimeTest {
     private val install = ChrootInstall("/data/local/antigem/ubuntu", "linux", "Ubuntu", "aarch64",
-        "ubuntu", 10459, "", 1)
+        "ubuntu", 10459, "", 1, legacy = false)
 
     @Test fun existingScopesKeepTheirProfileKeys() {
         assertEquals("local", LinuxRuntime.Termux.key)
