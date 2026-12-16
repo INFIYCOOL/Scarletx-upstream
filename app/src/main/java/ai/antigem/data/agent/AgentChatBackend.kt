@@ -21,7 +21,7 @@ interface AgentChatBackend {
 
     fun startNewChat()
     fun selectConversation(id: String)
-    fun sendMessage(content: String, delivery: ai.antigem.data.agent.queue.QueueDelivery? = null)
+    fun sendMessage(content: String)
     fun stopStreaming()
     fun deleteConversation(id: String)
     fun forkConversation(id: String)

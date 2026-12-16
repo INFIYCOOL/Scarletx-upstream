@@ -35,7 +35,6 @@ import kotlinx.serialization.encodeToString
 import android.util.Log
 import org.json.JSONObject
 import java.util.UUID
-import ai.antigem.data.agent.queue.QueueDelivery
 import ai.antigem.data.agent.AgentChatBackend
 import ai.antigem.domain.model.AgentKind
 import ai.antigem.data.agent.ChatSessionStore
@@ -2053,8 +2052,8 @@ class AgyChatBackend(
     }
 
 
-    override fun sendMessage(content: String, delivery: QueueDelivery?) {
-        if (content.isBlank() && (delivery?.message?.attachments ?: _attachments.value).isEmpty()) return
+    override fun sendMessage(content: String) {
+        if (content.isBlank() && _attachments.value.isEmpty()) return
 
         val text = content.trim()
         // Jev auto-route: deterministic tasks are handled natively (or Jev tools offered) without the LLM agent
@@ -2066,7 +2065,6 @@ class AgyChatBackend(
                     "Jev: ${jevResultText(route.result)}",
                     android.widget.Toast.LENGTH_SHORT
                 ).show()
-                delivery?.accepted()
                 return@launch
             }
 
@@ -2082,18 +2080,17 @@ class AgyChatBackend(
                     else -> L.agent.agyChatBackend.cannotSendMessageRightNow
                 }
                 android.widget.Toast.makeText(application, reason, android.widget.Toast.LENGTH_SHORT).show()
-                delivery?.rejected()
                 return@launch
             }
 
-            val currentAtts = delivery?.message?.attachments ?: _attachments.value
+            val currentAtts = _attachments.value
             val finalPrompt = text.ifBlank {
                 if (currentAtts.any { it.isAudio }) "Voice note" else if (currentAtts.any { it.isImage }) "Image" else "Attachment"
             }
-            if (delivery == null) _attachments.value = emptyList()
+            _attachments.value = emptyList()
         // an edited message's attachments, maybe still being copied (see revertAndEditLastUserMessage)
-        val keptEdit = if (delivery == null) keptEditAttachments else null
-        if (delivery == null) keptEditAttachments = null
+        val keptEdit = keptEditAttachments
+        keptEditAttachments = null
 
         val conv = _currentConversation.value ?: return@launch
         var updatedConv = conv
@@ -2112,7 +2109,6 @@ class AgyChatBackend(
         // when the agent is done (it was always WHEN_IDLE before, so a message sent while the chat was "idle" with
         // background work vanished until then)
         val queued = isCurrentChatActivelyRunning.value || isCurrentChatBackgroundActive.value
-        if (queued && delivery != null) { delivery.rejected(); return@launch }
         val clientMessageId = UUID.randomUUID().toString()
         val clientTag = ai.antigem.data.remote.services.AgyChatService.clientMsgTag(clientMessageId)
         val updatedList: kotlinx.coroutines.Deferred<List<ChatMessage>>
@@ -2234,7 +2230,6 @@ class AgyChatBackend(
                 mediaItems = mediaList,
                 promptText = if (cloudFailed.isEmpty()) finalPrompt else finalPrompt + "\n\n" + cloudFilesMissingNote(cloudFailed),
                 queued = queued,
-                delivery = delivery,
                 clientMessageId = clientMessageId
             )
         }
@@ -2542,7 +2537,6 @@ class AgyChatBackend(
         promptText: String? = null,
         // queued for after the current work: no reply placeholder, it shows in the queued-messages card
         queued: Boolean = false,
-        delivery: QueueDelivery? = null,
         clientMessageId: String? = null
     ) {
         _bridgeStatusMessage.value = null
@@ -2626,7 +2620,6 @@ class AgyChatBackend(
                     )
                     // already on the hub (e.g. a voice call started it): nothing to start, carry on and send
                     if (startRes.isFailure && !isAlreadyOnHub(startRes.exceptionOrNull()?.message)) {
-                        delivery?.rejected()
                         store.onTurnEnded(kind, conv.id, true, false)
                         val rawErr = startRes.exceptionOrNull()?.message ?: L.agent.agyChatBackend.failedToStartConversationOnDaemon
                         val err = if (conv.isCloud) AgyCloud.friendlyError(rawErr) else rawErr
@@ -2744,7 +2737,6 @@ class AgyChatBackend(
                     }
                 }
 
-                if (sendRes.isSuccess) delivery?.accepted() else delivery?.rejected()
                 if (!queued && sendRes.isFailure) store.onTurnEnded(kind, conv.id, true, false)
                 if (sendRes.isFailure && _compacting.value?.conversationId == conv.id) _compacting.value = null
                 if (sendRes.isSuccess) {
@@ -2784,7 +2776,6 @@ class AgyChatBackend(
                     }
                 }
             } catch (e: Exception) {
-                delivery?.rejected()
                 if (!queued) store.onTurnEnded(kind, conv.id, true, false)
                 Log.e("ChatViewModel", "sendUserPrompt exception: ${e.message}", e)
                 if (queued) {

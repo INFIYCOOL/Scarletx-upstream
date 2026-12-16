@@ -199,7 +199,6 @@ fun AgentsSettingsPage(
     modifier: Modifier = Modifier,
     onOpenGlobalContext: (() -> Unit)? = null,
     onOpenAgentMemory: (() -> Unit)? = null,
-    onOpenQueue: (() -> Unit)? = null,
     onOpenEgm: (() -> Unit)? = null
 ) {
     var selected by remember(enabled) { mutableStateOf(enabled) }
@@ -242,30 +241,6 @@ fun AgentsSettingsPage(
             ai.antigem.ui.settings.EgmEntryRow(onClick = onOpenEgm)
         }
         Spacer(Modifier.height(12.dp))
-        if (onOpenQueue != null) {
-            val app = androidx.compose.ui.platform.LocalContext.current.applicationContext as android.app.Application
-            val settings by ai.antigem.ui.chat.ChatViewModelHolder.get(app).messageQueue.settings.collectAsState()
-            Surface(onClick = onOpenQueue, shape = RoundedCornerShape(16.dp),
-                color = MaterialTheme.colorScheme.surfaceContainerLow, modifier = Modifier.fillMaxWidth()) {
-                Row(Modifier.padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Box(Modifier.size(40.dp).clip(RoundedCornerShape(12.dp)).background(MaterialTheme.colorScheme.primary.copy(alpha = 0.12f)),
-                        contentAlignment = Alignment.Center) {
-                        Icon(Icons.Outlined.Schedule, null, tint = MaterialTheme.colorScheme.primary)
-                    }
-                    Spacer(Modifier.width(14.dp))
-                    Column(Modifier.weight(1f)) {
-                        Text(L.queue.title, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
-                        Text(when {
-                            !settings.enabled -> L.settings.agentMemory.off
-                            settings.automatic -> L.queue.auto + " · " + L.queue.seconds(settings.delaySeconds)
-                            else -> L.queue.manual
-                        }, fontSize = 12.5.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    }
-                    Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
-                }
-            }
-            Spacer(Modifier.height(12.dp))
-        }
         val vibrateOnDone by ai.antigem.data.agent.ChatCompletionMonitor.vibrate.collectAsState()
         val vibrateNeedsYou by ai.antigem.data.attention.AgentNotifier.vibrateNeedsYou.collectAsState()
         Surface(
@@ -329,52 +304,6 @@ fun AgentsApplyingDialog() {
                 Column {
                     Text(L.agents.setupUi.applyingAgents, fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
                     Text(L.agents.setupUi.stoppingTheLocalServerThenRestarting, fontSize = 12.5.sp, color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f))
-                }
-            }
-        }
-    }
-}
-
-@Composable
-fun MessageQueueSettings() {
-    val app = androidx.compose.ui.platform.LocalContext.current.applicationContext as android.app.Application
-    val manager = remember(app) { ai.antigem.ui.chat.ChatViewModelHolder.get(app).messageQueue }
-    val settings by manager.settings.collectAsState()
-    Surface(
-        shape = RoundedCornerShape(16.dp),
-        color = MaterialTheme.colorScheme.surfaceContainerLow,
-        modifier = Modifier.fillMaxWidth().bouncyVerticalScroll(rememberScrollState()).padding(16.dp)
-    ) {
-        Column {
-            SearchableSetting(SettingsSection.MESSAGE_QUEUE, L.queue.enable, hint = L.queue.about, keywords = "pending follow ups queue prompts") {
-                AgentSwitchRow(L.queue.enable, L.queue.about, settings.enabled) { manager.configure(settings.copy(enabled = it)) }
-            }
-            if (settings.enabled) {
-                SearchableSetting(SettingsSection.MESSAGE_QUEUE, L.queue.automatic, hint = L.queue.deliveryInfo, keywords = "manual queue delivery") {
-                    AgentSwitchRow(L.queue.automatic, L.queue.deliveryInfo, settings.automatic) { manager.configure(settings.copy(automatic = it)) }
-                }
-                SearchableSetting(SettingsSection.MESSAGE_QUEUE, L.queue.delay, keywords = "queue seconds automatic") {
-                    var seconds by remember(settings.delaySeconds) { mutableStateOf(settings.delaySeconds) }
-                    Column(Modifier.padding(horizontal = 14.dp, vertical = 6.dp)) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Text(L.queue.delay, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
-                            Text(L.queue.seconds(seconds), color = MaterialTheme.colorScheme.primary)
-                        }
-                        androidx.compose.material3.Slider(
-                            value = seconds.toFloat(), valueRange = 0f..10f, steps = 9,
-                            onValueChange = { seconds = it.toInt() },
-                            onValueChangeFinished = { manager.configure(settings.copy(delaySeconds = seconds)) }
-                        )
-                    }
-                }
-                SearchableSetting(SettingsSection.MESSAGE_QUEUE, L.queue.persist, hint = L.queue.persistInfo, keywords = "queue save restore") {
-                    AgentSwitchRow(L.queue.persist, L.queue.persistInfo, settings.persist) { manager.configure(settings.copy(persist = it)) }
-                }
-                SearchableSetting(SettingsSection.MESSAGE_QUEUE, L.queue.pauseError, hint = L.queue.errorInfo, keywords = "queue failure") {
-                    AgentSwitchRow(L.queue.pauseError, L.queue.errorInfo, settings.pauseOnError) { manager.configure(settings.copy(pauseOnError = it)) }
-                }
-                SearchableSetting(SettingsSection.MESSAGE_QUEUE, L.queue.pauseStop, hint = L.queue.stopInfo, keywords = "queue cancel") {
-                    AgentSwitchRow(L.queue.pauseStop, L.queue.stopInfo, settings.pauseOnStop) { manager.configure(settings.copy(pauseOnStop = it)) }
                 }
             }
         }

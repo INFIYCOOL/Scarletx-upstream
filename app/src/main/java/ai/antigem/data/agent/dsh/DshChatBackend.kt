@@ -2,7 +2,6 @@ package ai.antigem.data.agent.dsh
 
 import android.app.Application
 import android.util.Log
-import ai.antigem.data.agent.queue.QueueDelivery
 import ai.antigem.data.agent.AgentChatBackend
 import ai.antigem.data.agent.ChatSessionStore
 import ai.antigem.data.agent.claude.isBridgeUnreachable
@@ -865,8 +864,8 @@ class DshChatBackend(
         _hasOlder.value = false
     }
 
-    override fun sendMessage(content: String, delivery: QueueDelivery?) {
-        val atts = delivery?.message?.attachments ?: store.attachments.value
+    override fun sendMessage(content: String) {
+        val atts = store.attachments.value
         if (content.isBlank() && atts.isEmpty()) return
         val conv = store.currentConversation.value ?: return
         if (conv.agent != AgentKind.DSH) return
@@ -875,7 +874,7 @@ class DshChatBackend(
             _toasts.tryEmit(L.agent.dshChatBackend.notAvailableState(st.label))
             return
         }
-        if (delivery == null) store.attachments.value = emptyList()
+        store.attachments.value = emptyList()
         val text = content.trim()
         val command = commandOf(text)
         if (command != null && _status.value?.running != true) _toasts.tryEmit(L.agent.dshChatBackend.startingFirst)
@@ -889,18 +888,14 @@ class DshChatBackend(
         if (command == null) _isStreaming.value = true
         backendScope.launch(worker) {
             if (attachedId != conv.id) switchTo(conv.id)
-            // a message while the chat replies waits in the app's queue (a command goes at once: dsh runs it beside)
-            if (delivery != null && transcript.isTurnActive) {
-                delivery.rejected()
-                return@launch
-            }
+            // a message while the chat replies waits in dsh's own queue (a command goes at once: dsh runs it beside)
             if (command == null && transcript.isTurnActive) {
                 val q = Queued("q_" + UUID.randomUUID(), text, atts)
                 queues.getOrPut(conv.id) { mutableListOf() }.add(q)
                 publishQueue()
                 return@launch
             }
-            send(updated, text, atts, command, delivery)
+            send(updated, text, atts, command)
         }
     }
 
@@ -912,7 +907,7 @@ class DshChatBackend(
     }
 
     /** Sends a prompt (or a dsh command) to chat [conv] now (on [worker]). */
-    private suspend fun send(conv: Conversation, text: String, atts: List<ChatAttachment>, command: String?, delivery: QueueDelivery? = null) {
+    private suspend fun send(conv: Conversation, text: String, atts: List<ChatAttachment>, command: String?) {
         val id = conv.id
         val clientId = "agm_" + UUID.randomUUID()
         // every picture that goes to the model shows at once (a file by path too, when it carries its shrunk copy)
@@ -926,7 +921,6 @@ class DshChatBackend(
             emitNow()
         }
         if (!ensureCreated(conv)) {
-            delivery?.rejected()
             if (coldStart) { serverStarting = false; startLineUntil = 0L }
             if (command == null) fail(clientId, L.agent.dshChatBackend.couldNotStartTheDeepseekHarness, null)
             return
@@ -975,7 +969,6 @@ class DshChatBackend(
             emitNow()
             drainQueue(id)
         }
-        if (r.isSuccess) delivery?.accepted() else delivery?.rejected()
         r.onFailure { e ->
             if (command == null) fail(clientId, L.agent.dshChatBackend.deepseekHarnessDidNotTakeThe, e)
             else _toasts.tryEmit(L.agent.dshChatBackend.commandFailedMessage(command, e.message))
