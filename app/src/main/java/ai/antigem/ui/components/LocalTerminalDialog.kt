@@ -321,15 +321,29 @@ fun LocalTerminalContent(
     val drawerState = rememberTerminalDrawerState()
     var showCommands by remember(activeSession, isVisible) { mutableStateOf(false) }
     var favoriteCommands by remember(activeSession, isVisible) { mutableStateOf(false) }
+    var search by remember(activeSession, isVisible) { mutableStateOf<ai.antigem.data.ide.QuickSearch?>(null) }
     fun openCommands(favorites: Boolean = false) {
+        search = null
         favoriteCommands = favorites
         showCommands = true
+    }
+    if (hasSessionsDrawer && isVisible && wantedSession === activeSession && !showCommands && !coveredForA11y) {
+        LaunchedEffect(activeSession) {
+            activeSession.quickRequests.collect {
+                if (!showCommands && LocalTerminalManager.activeSessionId.value == activeSession.id) {
+                    search = it
+                    favoriteCommands = false
+                    showCommands = true
+                }
+            }
+        }
     }
     if (showCommands && hasSessionsDrawer && isVisible && wantedSession === activeSession) {
         val project by IdeDaemonManager.activeProject.collectAsState()
         val runtime = RunConfigManager.target
         val title by activeSession.title.collectAsState()
         QuickCommandsDialog(runtime, project?.path.orEmpty(), terminal = title, startFavorites = favoriteCommands,
+            startSearch = search,
             sessionFolder = {
                 when {
                     activeSession.isSsh && runtime.startsWith("remote:") -> activeSession.workingDirectory

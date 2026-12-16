@@ -68,7 +68,8 @@ internal data class QuickLibrary(
     val variables: List<QuickVariable> = emptyList(),
     val categories: List<QuickCategory> = QuickCategory.defaults,
     val recent: List<String> = emptyList(),
-    val largeTargets: Boolean = false
+    val largeTargets: Boolean = false,
+    val customOrder: Boolean = false
 ) {
     companion object {
         val extraDefaults = listOf(
@@ -106,8 +107,14 @@ internal data class QuickLibrary(
         }
     }
 
-    fun visible(project: String) = commands.filter { it.project.isEmpty() || it.project == project }
-        .sortedByDescending { it.pinned }
+    private fun orderedCommands() = if (customOrder) commands else commands.sortedByDescending { it.pinned }
+
+    fun visible(project: String) = orderedCommands().filter { it.project.isEmpty() || it.project == project }
+
+    // Replace only the slots in the current selection. Hidden folders, other categories
+    // and recent IDs retain their positions. The first sort freezes the old pin order.
+    fun orderCommands(ordered: List<QuickCommand>) =
+        copy(commands = orderedCommands().reorderVisible(ordered), customOrder = true)
 
     fun recentFor(project: String): List<QuickCommand> {
         val available = visible(project).associateBy { it.id }
@@ -145,13 +152,28 @@ internal data class QuickLibrary(
         require(item.description.orEmpty().let { it.length <= 512 && it.none(Char::isISOControl) })
         require(item.name.isNotBlank() && item.name.length <= 128 && item.name.none { it.isISOControl() })
         require(QuickTemplate.parse(item.body) != null)
-        return copy(commands = if (commands.any { it.id == item.id }) commands.map { if (it.id == item.id) item else it }
-            else listOf(item) + commands)
+        val old = commands.find { it.id == item.id }
+        return copy(commands = when {
+            old == null -> listOf(item) + commands
+            customOrder && item.pinned && !old.pinned -> listOf(item) + (commands - old)
+            else -> commands.map { if (it.id == item.id) item else it }
+        })
     }
 
     fun put(item: QuickVariable): QuickLibrary {
         require(item.valid)
-        return copy(variables = variables.filterNot { it.project == item.project && it.name == item.name } + item)
+        val index = variables.indexOfFirst { it.project == item.project && it.name == item.name }
+        return copy(variables = if (index < 0) variables + item else variables.toMutableList().apply { set(index, item) })
+    }
+
+    fun rememberValues(project: String, values: Map<String, String>, scopes: Map<String, String>): QuickLibrary {
+        val known = variablesFor(project)
+        return scopes.entries.fold(this) { current, (name, scope) ->
+            require(scope.isEmpty() || scope == project)
+            val source = known[name] ?: QuickVariable(name)
+            require(scope.isNotEmpty() || source.project.isEmpty())
+            current.put(source.copy(value = values.getValue(name).also { require(it.isNotEmpty()) }, project = scope))
+        }
     }
 
     /** A project override must never rewrite a shared command for every other project. */
@@ -179,6 +201,13 @@ internal data class QuickLibrary(
     fun references(item: QuickVariable, project: String) = visible(project).filter { cmd ->
         item.token in cmd.body && (item.project.isEmpty() || cmd.project.isEmpty() || cmd.project == item.project)
     }
+}
+
+internal fun <T> List<T>.reorderVisible(ordered: List<T>): List<T> {
+    val slots = ordered.toHashSet()
+    require(slots.size == ordered.size && count { it in slots } == ordered.size)
+    val next = ordered.iterator()
+    return map { if (it in slots) next.next() else it }
 }
 
 internal class QuickTemplate private constructor(val body: String, val names: List<String>) {

@@ -1,6 +1,8 @@
 package ai.antigem.data.ide
 
 import java.io.File
+import com.termux.terminal.TerminalEmulator
+import com.termux.terminal.TerminalOutput
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.*
 import org.junit.Rule
@@ -9,6 +11,87 @@ import org.junit.rules.TemporaryFolder
 
 class QuickCommandsTest {
     @get:Rule val folder = TemporaryFolder()
+
+    @Test fun slashShortcutsRecognizeOnlyWholeNamesAndThisSession() {
+        assertEquals(QuickSearch(), QuickSearch.parse("/q"))
+        assertEquals(QuickSearch("git", "push --tags"), QuickSearch.parse("/git   push --tags "))
+        assertEquals(QuickSearch("", "freier Speicher"), QuickSearch.parse("/q freier Speicher"))
+        val custom = QuickCategory(name = "Mein NAS", icon = QuickIcon.Server)
+        val search = QuickSearch.parse("/q @mein nas: status")!!
+        assertEquals(QuickSearch(custom.id, "status"), search.resolve(listOf(custom)))
+        assertEquals(search, search.resolve(QuickCategory.defaults))
+        listOf("/git/config", "/github", "/usr/bin", "git", " /q").forEach { assertNull(QuickSearch.parse(it)) }
+        val slash = QuickSlash()
+        val prefix = Regex("antigem-quick-[0-9a-f-]+:").find(slash.prompt())!!.value
+        QuickCategory.defaults.forEach { category ->
+            assertTrue(slash.prompt().contains("function /${category.id} "))
+            val text = "$prefix/${category.id} Größe"
+            assertEquals(QuickSearch(category.id, "Größe"), slash.receive(text))
+            assertNull(QuickSlash().receive(text))
+        }
+        assertNull(slash.receive("$prefix/git x\u001b]2;"))
+        assertNull(slash.receive("$prefix/git " + "x".repeat(1100)))
+    }
+
+    @Test fun bundledTerminalRestoresTheTabAfterRepeatedSplitRequests() {
+        val slash = QuickSlash()
+        val marker = Regex("antigem-quick-[0-9a-f-]+:").find(slash.prompt())!!.value
+        val requests = mutableListOf<QuickSearch>()
+        val output = object : TerminalOutput() {
+            override fun titleChanged(oldTitle: String?, newTitle: String?) {
+                slash.receive(newTitle.orEmpty())?.let(requests::add)
+            }
+            override fun write(bytes: ByteArray, offset: Int, count: Int) = fail("unexpected response")
+            override fun onCopyTextToClipboard(text: String) = fail("unexpected clipboard")
+            override fun onPasteTextFromClipboard() = fail("unexpected paste")
+            override fun onBell() = fail("unexpected bell")
+            override fun onColorsChanged() = Unit
+        }
+        val terminal = TerminalEmulator(output, 80, 24, 2000, null)
+        val signal = "\u001b[22;0t\u001b]2;$marker/git Größe\u0007\u001b[23;0t"
+        val bytes = ("\u001b]2;MyTab\u0007" + signal.repeat(2)).toByteArray()
+        bytes.forEach { terminal.append(byteArrayOf(it), 1) }
+        assertEquals(listOf(QuickSearch("git", "Größe"), QuickSearch("git", "Größe")), requests)
+        assertEquals("MyTab", terminal.title)
+    }
+
+    @Test fun movingVisibleCommandsPreservesOtherFoldersHistoryAndBothExportFormats() {
+        val a = QuickCommand(name = "Alpha", body = "pwd")
+        val hidden = a.copy(id = "hidden", project = QuickLibrary.scope("local", "/elsewhere"))
+        val b = a.copy(id = "b", name = "Beta", pinned = true)
+        val c = a.copy(id = "c", name = "Charlie")
+        val book = QuickLibrary(commands = listOf(hidden, a, b, c)).used(c)
+        assertEquals(listOf(b, a, c), book.visible(""))
+        val sorted = book.orderCommands(listOf(a, b))
+        assertEquals(listOf(a, hidden, b, c), sorted.commands)
+        assertEquals(listOf(a, b, c), sorted.visible(""))
+        assertEquals(listOf(c), sorted.recentFor(""))
+        assertEquals(c.id, sorted.put(c.copy(pinned = true)).visible("").first().id)
+        assertTrue(runCatching { sorted.orderCommands(listOf(b, b)) }.isFailure)
+        assertTrue(runCatching { sorted.orderCommands(listOf(b.copy(name = "unknown"))) }.isFailure)
+        for (format in QuickFormat.entries) {
+            assertEquals(sorted, QuickArchive.read(QuickArchive.export(sorted, format, true).inputStream()))
+        }
+        val categories = book.categories
+        assertEquals(categories.reversed(), categories.reorderVisible(categories.reversed()))
+    }
+
+    @Test fun reviewPersistsOnlyExplicitValuesAndKeepsVariableDescriptionsAndOrder() {
+        val project = QuickLibrary.scope("local", "/here")
+        val a = QuickVariable("HOST", "My host", "before")
+        val b = QuickVariable("PORT", "Port")
+        val book = QuickLibrary(variables = listOf(a, b))
+        val values = mapOf("PORT" to "443", "HOST" to "after", "USER" to "test")
+        assertEquals(book, book.rememberValues(project, values, emptyMap()))
+        val local = book.rememberValues(project, values, mapOf("HOST" to project, "USER" to ""))
+        assertEquals(a, local.variablesFor("")["HOST"])
+        assertEquals(a.copy(project = project, value = "after"), local.variablesFor(project)["HOST"])
+        assertEquals(b, local.variablesFor(project)["PORT"])
+        assertEquals("test", local.variablesFor("")["USER"]!!.value)
+        assertTrue(runCatching { local.rememberValues(project, values, mapOf("HOST" to "")) }.isFailure)
+        assertTrue(runCatching { book.rememberValues(project, values, mapOf("HOST" to "other")) }.isFailure)
+        assertEquals(listOf(a.copy(value = "after"), b), book.rememberValues(project, values, mapOf("HOST" to "")).variables)
+    }
 
     @Test fun gitSuggestionsRespectTheSelectedRemoteAndNestedBranchNames() {
         val refs = QuickGitRefs(listOf("dev"), listOf("origin", "org"),

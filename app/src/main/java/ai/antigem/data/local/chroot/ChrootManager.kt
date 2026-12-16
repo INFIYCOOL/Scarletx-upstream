@@ -760,13 +760,17 @@ object ChrootManager {
      * Arguments of a terminal session (/system/bin/sh) that runs [command] in the chroot as its user, or a login
      * shell when there is none. [cwd] is a folder inside the chroot.
      */
-    fun terminalArgs(context: Context, cwd: String?, command: String?, execShellAfterCommand: Boolean, term: String = "xterm-256color"): Array<String> {
+    fun terminalArgs(context: Context, cwd: String?, command: String?, execShellAfterCommand: Boolean,
+                     term: String = "xterm-256color", interactiveLogin: String? = null): Array<String> {
         val install = activeInstall(context) ?: error("No Ubuntu chroot is installed")
         val args = mutableListOf("exec", "--root", install.path, "--user", install.user, "--term", term)
         if (!cwd.isNullOrBlank()) args += listOf("--cwd", b64(cwd))
         if (!command.isNullOrBlank()) {
-            val full = if (execShellAfterCommand) "$command\nexec \"\${SHELL:-/bin/bash}\" -l" else command
+            val login = interactiveLogin ?: "exec \"\${SHELL:-/bin/bash}\" -l"
+            val full = if (execShellAfterCommand) "$command\n$login" else command
             args += listOf("--cmd", b64(full))
+        } else if (interactiveLogin != null) {
+            args += listOf("--cmd", b64(interactiveLogin))
         }
         return arrayOf("sh", "-c", "exec su -c '${ctlLine(context, args)}'")
     }

@@ -1,6 +1,6 @@
 # Schnellbefehle und SSH in AntiGem Dev
 
-Stand 15.12.2026 · [IDE](antigem-ide.md) · [Build-Umgebung](antigem-build-tools.md) · [Gitea Actions](antigem-gitea.md)
+Stand 16.12.2026 · [IDE](antigem-ide.md) · [Build-Umgebung](antigem-build-tools.md) · [Gitea Actions](antigem-gitea.md)
 
 ## 1. Schnellbefehle verwenden
 
@@ -23,6 +23,32 @@ Für kleine Bedienelemente **Blitz → Zahnrad → Größere Tippflächen** akti
 - Mit **+** einen Befehl in der geöffneten Kategorie anlegen. **Neue Kategorie** ist auf der Startseite erreichbar. Die Suche dort berücksichtigt auch Kurzbeschreibungen und Kategorienamen. **Zuletzt verwendet** merkt sich die letzten 15 unterschiedlichen Vorlagen beim Kopieren, Einfügen oder Ausführen. Eingegebene Einzelwerte werden dabei nicht in den Verlauf geschrieben.
 - **Global** gilt für alle Projekte. **Dieser Ordner** gilt für die Kombination aus Ziel und Projektpfad. Eine Ordner-Variable hat Vorrang vor der gleichnamigen globalen Variable. Im Terminal bestimmt das aktive IDE-Projekt die Sammlung. Ein `cd` im Terminal ändert den Arbeitsordner der Shell unabhängig davon.
 - Das Terminal fügt mit **Einfügen** nur eine Zeile ein. Erst die Eingabetaste sendet sie an die Shell. Vor dem Einfügen prüfen, ob eine leere Eingabezeile bereitsteht. In Run und der IDE startet **Ausführen** nach Prüfung des Ziels den Befehl. Dort funktionieren auch mehrzeilige Vorlagen.
+
+### Mit einem Schrägstrich suchen
+
+Nach dem Update einen **neuen Bash-Tab** im Ubuntu-Chroot oder in der lokalen Bash öffnen. Am leeren Prompt `/git push` eingeben und Enter drücken. Das öffnet die Git-Treffer. Den Suchtext kann man anschließend im Menü ändern. Erst nach Auswahl, Prüfung, **Einfügen** und erneutem Enter läuft der ausgewählte Befehl.
+
+| Eingabe | Ergebnis |
+| --- | --- |
+| `/q` | Startseite mit den Kategorien |
+| `/q Speicherplatz` | Suche in Namen, Befehlen, Beschreibungen und Kategorien der aktuellen Sprache |
+| `/git`, `/gitea`, `/ssh` | Jeweilige Kategorie |
+| `/linux`, `/files`, `/android` | System, Dateien oder Android-Werkzeuge |
+| `/qnap`, `/docker`, `/personal` | NAS, Container oder eigene Befehle |
+| `/qnap status` | Nur passende NAS-Befehle |
+| `/q '@Mein NAS: status'` | Suche in der eigenen Kategorie „Mein NAS“. Im Suchfeld des Blitzmenüs `/q @Mein NAS: status` ohne Anführungszeichen verwenden. |
+
+Die Kürzel stehen unter den Kategorienamen. Für eigene Kategorien dient `/q @Name` als Einstieg. In Bash sind das gewöhnliche Argumente. Suchtexte mit Sonderzeichen in einfache Anführungszeichen setzen. Eine Shell wertet beispielsweise `$`, `;` und `*` schon beim Eingeben aus. Vertrauliche Werte gehören weder in die Suche noch in den Shell-Verlauf.
+
+Die App stellt Bash die Kürzel beim ersten Prompt bereit. Bestehende Pfade oder Funktionen gleichen Namens behalten Vorrang. `type /git` prüft die Verfügbarkeit. Die App bearbeitet keine Startdateien. Ein eigenes Profil kann den Startbefehl ersetzen. In laufenden Sitzungen, anderen Shells, über SSH oder bei einem solchen Profil den **Blitz** öffnen und das Kürzel ins Suchfeld der Startseite eingeben.
+
+### Sortieren und Werte merken
+
+**Sortieren** neben dem Suchfeld öffnet die Reihenfolge der sichtbaren Einträge. Auf der Startseite sind das die Kategorien. Innerhalb einer Kategorie, unter **Alle Befehle**, **Favoriten** oder **Variablen** lassen sich die jeweiligen Einträge ordnen. Erst filtern, um nur bestimmte Plätze zu vertauschen. Am linken Griff ziehen, mit den Pfeilen einzelne Plätze wechseln oder **A → Z** bzw. **Z → A** wählen. **Speichern** übernimmt die Reihenfolge. **Abbrechen** verwirft den Entwurf.
+
+Die Befehlslisten teilen eine Reihenfolge. Wer etwa Favoriten tauscht, tauscht auch deren Plätze in der Gesamtliste. Beim ersten Sortieren bleibt die bisherige Anordnung der übrigen Einträge erhalten. Ein neu angehefteter Befehl kommt nach oben. **Zuletzt verwendet** bleibt zeitlich sortiert. JSON und XML sichern auch die gewählte Reihenfolge. Vor einem Wechsel zurück zu einer älteren APK den bisherigen Export aufbewahren.
+
+In der Befehlsprüfung stehen Beschreibung, Eingabefelder und die fertige Zeile. Standardmäßig bleibt eine Änderung einmalig. Für jede Variable einzeln **Wert fürs nächste Mal speichern** oder **Gespeicherten Wert ersetzen** anhaken. Wenn ein Projekt aktiv ist, kann man einen globalen Wert für **Diesen Ordner** überschreiben. Ein bestehender Ordnerwert bleibt auf diesen Ordner beschränkt. Kopieren, Einfügen und Ausführen speichern die markierten Werte bei der Bestätigung. Beim Zurückgehen vor der Bestätigung bleibt die Sammlung unverändert.
 
 ### Git und Gitea ausprobieren
 

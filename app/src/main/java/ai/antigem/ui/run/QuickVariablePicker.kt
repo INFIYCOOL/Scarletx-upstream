@@ -67,7 +67,7 @@ internal fun VariablePicker(book: QuickLibrary, project: String, onNew: () -> Un
             .distinct().sorted().map { QuickVariable(it) }
     }
     fun matches(v: QuickVariable) = v.name.contains(query.trim().removePrefix("$"), true) || v.hint.contains(query.trim(), true)
-    val saved = known.values.filter(::matches).sortedBy { it.name }
+    val saved = book.variables.filter { known[it.name] == it && matches(it) }
     val prompts = inputs.filter { it.name !in known && matches(it) }
     fun pick(item: QuickVariable) {
         open = false

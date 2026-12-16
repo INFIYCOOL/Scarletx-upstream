@@ -4,6 +4,8 @@ import ai.antigem.data.ide.*
 import ai.antigem.i18n.L
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.ui.semantics.Role
 import androidx.compose.foundation.layout.*
 import android.content.ClipData
 import android.content.ClipboardManager
@@ -44,6 +46,7 @@ internal fun QuickCommandsDialog(
     onRun: ((String, RunCommand) -> Boolean)? = null,
     startFavorites: Boolean = false,
     sessionFolder: (() -> String?)? = null,
+    startSearch: QuickSearch? = null,
     onClose: () -> Unit
 ) = key(target, folder, activeFile) {
     val context = LocalContext.current
@@ -59,7 +62,12 @@ internal fun QuickCommandsDialog(
 
     LaunchedEffect(reload) {
         try {
-            library = store.load()
+            val loaded = store.load()
+            startSearch?.resolve(loaded.categories)?.let {
+                if (it.category.isNotEmpty()) nav.open(QuickPage.Category, it.category)
+                nav.query = it.query
+            }
+            library = loaded
         } catch (e: CancellationException) { throw e }
         catch (_: Exception) { failure = true }
     }
@@ -152,7 +160,8 @@ internal fun QuickCommandsDialog(
                             onNewVariable = { nav.editVariable = QuickVariable("", project = it) },
                             onSave = { save(book.put(it)) { nav.editor = null } })
                         preview != null -> CommandReview(preview, book, project, folder, activeFile, onInsert, onRun,
-                            sessionFolder, onEdit = { nav.review = null; nav.editor = preview },
+                            sessionFolder, writing, persist = { next, done -> save(next, done = done) },
+                            onEdit = { nav.review = null; nav.editor = preview },
                             onUsed = { used(preview) }, onClose = onClose)
                         page == QuickPage.Settings -> QuickMenuSettings(book, writing, { save(it) }) { newBook ->
                             save(newBook, replace = true) {
@@ -160,7 +169,7 @@ internal fun QuickCommandsDialog(
                                 Toast.makeText(context, t.importDone, Toast.LENGTH_SHORT).show()
                             }
                         }
-                        else -> QuickMenu(book, project, nav) { save(it) }
+                        else -> QuickMenu(book, project, nav, writing) { save(it) }
                     }
                     nav.editVariable?.let { item ->
                         VariableEditor(item, book, project, writing, ::back) { changed ->
@@ -383,13 +392,24 @@ private fun VariableEditor(
 private fun ColumnScope.CommandReview(
     item: QuickCommand, book: QuickLibrary, project: String, folder: String, activeFile: String?,
     onInsert: ((String) -> Boolean)?, onRun: ((String, RunCommand) -> Boolean)?,
-    sessionFolder: (() -> String?)?, onEdit: () -> Unit, onUsed: () -> Unit, onClose: () -> Unit
+    sessionFolder: (() -> String?)?, writing: Boolean, persist: (QuickLibrary, () -> Unit) -> Unit,
+    onEdit: () -> Unit, onUsed: () -> Unit, onClose: () -> Unit
 ) {
     val context = LocalContext.current
     val t = L.quick
     val parsed = remember(item) { checkNotNull(QuickTemplate.parse(item.body)) }
     val vars = remember(book, project) { book.variablesFor(project) }
     var values by remember(item) { mutableStateOf(parsed.names.associateWith { vars[it]?.value.orEmpty() }) }
+    var saving by remember(item) { mutableStateOf(emptyMap<String, String>()) }
+    fun withDefaults(action: () -> Unit) {
+        if (writing) return
+        if (saving.isEmpty()) action() else {
+            persist(book.rememberValues(project, values, saving)) {
+                saving = emptyMap()
+                action()
+            }
+        }
+    }
     var changed by remember { mutableStateOf(false) }
     val terminal = onInsert != null
     val profile = RunConfiguration(name = item.name, command = item.body)
@@ -406,6 +426,7 @@ private fun ColumnScope.CommandReview(
                 values = values + (key to value)
             }
         }
+        if (parsed.names.isNotEmpty()) Note(t.saveHint)
         parsed.names.forEach { key ->
             val variable = vars[key]
             val value = values.getValue(key)
@@ -414,11 +435,26 @@ private fun ColumnScope.CommandReview(
                 variable.project.isEmpty() -> L.common.global
                 else -> t.project
             }
-            OutlinedTextField(value, { values = values + (key to it) }, Modifier.fillMaxWidth(), singleLine = true,
+            OutlinedTextField(value, { values = values + (key to it) }, Modifier.fillMaxWidth(), enabled = !writing, singleLine = true,
                 label = { Text("\$$key · $label") }, placeholder = { Text(t.ask) })
             if (value.length > 4096 || value.any { it.isISOControl() }) Note(t.inputLimit, true)
             variable?.description?.takeIf { it.isNotBlank() }?.let { Note(it) }
                 ?: variableHint(key)?.let { Note(it) }
+            val destination = saving[key]
+            val selected = destination != null
+            val canChoose = project.isNotEmpty() && variable?.project.isNullOrEmpty()
+            val replacing = variable != null && variable.value.isNotEmpty() &&
+                (destination == null || destination == variable.project)
+            Row(Modifier.fillMaxWidth().toggleable(selected, enabled = !writing, role = Role.Checkbox) {
+                saving = if (it) saving + (key to (variable?.project ?: project)) else saving - key
+            }.heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
+                Checkbox(selected, onCheckedChange = null, modifier = Modifier.padding(end = 10.dp))
+                Text(if (replacing) t.replaceValue else t.rememberValue, style = MaterialTheme.typography.bodyMedium)
+            }
+            if (destination != null) {
+                if (canChoose) ScopeChoice(project, destination) { saving = saving + (key to it) }
+                else Note(if (destination.isEmpty()) L.common.global else t.project)
+            }
         }
         Text(L.common.preview, style = MaterialTheme.typography.labelLarge)
         Surface(shape = RoundedCornerShape(12.dp), color = MaterialTheme.colorScheme.surfaceVariant) {
@@ -434,26 +470,30 @@ private fun ColumnScope.CommandReview(
         if (changed) Note(t.changed, true)
     }
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        IconButton(onClick = onEdit) { Icon(Icons.Default.Edit, L.common.edit) }
+        IconButton(onClick = onEdit, enabled = !writing) { Icon(Icons.Default.Edit, L.common.edit) }
         val copy = line ?: command?.let { it.exports + it.executable }
         OutlinedButton(onClick = {
             if (copy != null) {
                 val clipboard = context.getSystemService(ClipboardManager::class.java) ?: return@OutlinedButton
-                clipboard.setPrimaryClip(ClipData.newPlainText(t.title, copy))
-                onUsed()
-                Toast.makeText(context, t.copied, Toast.LENGTH_SHORT).show()
+                withDefaults {
+                    clipboard.setPrimaryClip(ClipData.newPlainText(t.title, copy))
+                    onUsed()
+                    Toast.makeText(context, t.copied, Toast.LENGTH_SHORT).show()
+                }
             }
-        }, enabled = copy != null, modifier = Modifier.weight(1f).heightIn(min = 48.dp)) {
+        }, enabled = !writing && copy != null, modifier = Modifier.weight(1f).heightIn(min = 48.dp)) {
             Text(L.common.copy)
         }
         Button(onClick = {
-            val ok = if (terminal && line != null) onInsert(line)
-                else if (command != null) onRun?.invoke(item.name, command) else false
-            if (ok == true) {
-                onUsed()
-                onClose()
-            } else changed = true
-        }, enabled = !changed && (line != null || command != null && onRun != null),
+            withDefaults {
+                val ok = if (onInsert != null && line != null) onInsert(line)
+                    else if (command != null) onRun?.invoke(item.name, command) else false
+                if (ok == true) {
+                    onUsed()
+                    onClose()
+                } else changed = true
+            }
+        }, enabled = !writing && !changed && (line != null || command != null && onRun != null),
             modifier = Modifier.weight(1f).heightIn(min = 48.dp)) {
             Text(if (terminal) t.insert else L.common.run)
         }

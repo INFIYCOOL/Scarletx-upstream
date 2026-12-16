@@ -4,6 +4,10 @@ import android.content.Context
 import android.system.Os
 import android.util.Log
 import ai.antigem.data.preferences.AuthPreferences
+import ai.antigem.data.ide.QuickSearch
+import ai.antigem.data.ide.QuickSlash
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.asSharedFlow
 import com.jcraft.jsch.ChannelExec
 import com.jcraft.jsch.Session
 import com.termux.terminal.TerminalSession
@@ -116,6 +120,10 @@ class LocalPtySession(
 
     private val _title = MutableStateFlow(initialTitle)
     val title: StateFlow<String> = _title.asStateFlow()
+    private val slash = QuickSlash()
+    private var restoringQuickTitle = false
+    private val requests = MutableSharedFlow<QuickSearch>(extraBufferCapacity = 1)
+    internal val quickRequests = requests.asSharedFlow()
 
     var name: String
         get() = _title.value
@@ -200,7 +208,7 @@ class LocalPtySession(
                 val chrootCwd = workingDirectory.takeIf { it.startsWith("/") && !it.startsWith(termuxHome) && !it.startsWith(context.filesDir.absolutePath) }
                 val cwd = context.filesDir.absolutePath
                 val shellArgs = rawShellArgs ?: ai.antigem.data.local.chroot.ChrootManager.terminalArgs(
-                    context, chrootCwd, initialCommand, execShellAfterCommand
+                    context, chrootCwd, initialCommand, execShellAfterCommand, interactiveLogin = slash.login()
                 )
                 val envList = arrayOf(
                     // the app's PATH: where this phone's su is (/system/bin, /system/xbin, the root manager's folder)
@@ -286,6 +294,10 @@ class LocalPtySession(
                 envMap["COLUMNS"] = "$safeCols"
                 envMap["LINES"] = "$safeRows"
                 envMap["PS1"] = "$ "
+                if ((initialCommand.isNullOrBlank() || execShellAfterCommand) &&
+                    File(shellBinary).name in setOf("bash", "login") && envMap["PROMPT_COMMAND"].isNullOrEmpty()) {
+                    envMap["PROMPT_COMMAND"] = slash.prompt()
+                }
 
                 val envList = envMap.map { "${it.key}=${it.value}" }.toTypedArray()
 
@@ -1001,6 +1013,16 @@ class LocalPtySession(
 
     override fun onTitleChanged(changedSession: TerminalSession) {
         if (!isSsh) {
+            // The matching title pop must also leave a manually named tab alone.
+            if (restoringQuickTitle) {
+                restoringQuickTitle = false
+                return
+            }
+            slash.receive(changedSession.title.orEmpty())?.let {
+                restoringQuickTitle = true
+                requests.tryEmit(it)
+                return
+            }
             _title.value = changedSession.title ?: "gemini"
         }
     }

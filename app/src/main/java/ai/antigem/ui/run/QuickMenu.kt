@@ -12,6 +12,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.automirrored.filled.List
+import androidx.compose.material.icons.automirrored.filled.Sort
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -113,35 +114,69 @@ internal val QuickCommand.subtitle: String
     }
 
 @Composable
-internal fun ColumnScope.QuickMenu(book: QuickLibrary, project: String, nav: QuickNav, save: (QuickLibrary) -> Unit) {
+internal fun ColumnScope.QuickMenu(book: QuickLibrary, project: String, nav: QuickNav, writing: Boolean, save: (QuickLibrary) -> Unit) {
     val t = L.quick
     val page = nav.page
-    val query = nav.query.trim()
+    val raw = nav.query.trim()
+    val slash = if (page == QuickPage.Home || page == QuickPage.All)
+        QuickSearch.parse(raw)?.resolve(book.categories) else null
+    val query = slash?.query ?: raw
     val commands = remember(book, project) { book.visible(project) }
     val recent = remember(book, project) { book.recentFor(project) }
     val categories = remember(book.categories) { book.categories.associateBy { it.id } }
     val favorites = commands.filter { it.pinned }
     val variables = book.variables.filter { (it.project.isEmpty() || it.project == project) &&
-        (it.name + " " + it.description).contains(query, true) }.sortedBy { it.name }
-    val home = page == QuickPage.Home && query.isEmpty()
+        (it.name + " " + it.description).contains(query, true) }
+    val home = page == QuickPage.Home && query.isEmpty() && slash?.category.isNullOrEmpty()
     val matches = when (page) {
         QuickPage.Favorites -> favorites
         QuickPage.Recent -> recent
         QuickPage.Category -> commands.filter { it.category == nav.category }
         QuickPage.Variables -> emptyList()
-        else -> commands
+        else -> if (slash == null || slash.category.isEmpty()) commands else commands.filter { it.category == slash.category }
     }.let { source ->
         if (query.isEmpty()) source else source.filter { cmd ->
             listOf(cmd.name, cmd.body, cmd.subtitle, categories.getValue(cmd.category).title).any { it.contains(query, true) }
         }
     }
-    OutlinedTextField(nav.query, { nav.query = it }, Modifier.fillMaxWidth(), singleLine = true,
-        shape = RoundedCornerShape(16.dp),
-        placeholder = { Text(L.common.search) }, leadingIcon = { Icon(Icons.Default.Search, null) },
-        trailingIcon = if (nav.query.isEmpty()) null else ({ IconButton(onClick = { nav.query = "" }) {
-            Icon(Icons.Default.Close, L.common.clear)
-        } }))
-    key(page, nav.category, query) {
+    var sorting by remember(page, nav.category, raw) { mutableStateOf(false) }
+    val count = when {
+        home -> book.categories.size
+        page == QuickPage.Variables -> variables.size
+        else -> matches.size
+    }
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        OutlinedTextField(nav.query, { nav.query = it }, Modifier.weight(1f), singleLine = true,
+            shape = RoundedCornerShape(16.dp),
+            placeholder = { Text(L.common.search) }, leadingIcon = { Icon(Icons.Default.Search, null) },
+            trailingIcon = if (nav.query.isEmpty()) null else ({ IconButton(onClick = { nav.query = "" }) {
+                Icon(Icons.Default.Close, L.common.clear)
+            } }))
+        if (page != QuickPage.Recent) TextButton(onClick = { sorting = true }, enabled = !writing && count > 1,
+            modifier = Modifier.heightIn(min = 48.dp)) {
+            Icon(Icons.AutoMirrored.Filled.Sort, null)
+            Spacer(Modifier.width(4.dp))
+            Text(t.sortList)
+        }
+    }
+    if (sorting) {
+        fun applyOrder(next: QuickLibrary) {
+            sorting = false
+            save(next)
+        }
+        when {
+            home -> QuickOrderDialog(t.categories, book.categories, { it.title }, { "" }, { sorting = false }) {
+                applyOrder(book.copy(categories = book.categories.reorderVisible(it)))
+            }
+            page == QuickPage.Variables -> QuickOrderDialog(t.variables, variables, { it.name },
+                { if (it.project.isEmpty()) L.common.global else t.project }, { sorting = false }) {
+                applyOrder(book.copy(variables = book.variables.reorderVisible(it)))
+            }
+            else -> QuickOrderDialog(categories[nav.category]?.title ?: t.title, matches, { it.name },
+                { it.body }, { sorting = false }) { applyOrder(book.orderCommands(it)) }
+        }
+    }
+    key(page, nav.category, raw) {
         LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(bottom = 16.dp),
             verticalArrangement = Arrangement.spacedBy(if (book.largeTargets) 10.dp else 5.dp)) {
             if (home) {
@@ -162,11 +197,15 @@ internal fun ColumnScope.QuickMenu(book: QuickLibrary, project: String, nav: Qui
                         }
                     }
                     Note(t.holdCategory)
+                    Note(t.slashHelp)
+                    if (book.categories.any { it.id !in QuickSearch.shortcuts }) Note(t.slashCustom)
                 }
                 items(book.categories, key = { it.id }) { category ->
                     MenuEntry(category.icon.image, category.title, commands.count { it.category == category.id },
                         book.largeTargets, open = { nav.open(QuickPage.Category, category.id) },
-                        edit = { nav.editCategory = category })
+                        edit = { nav.editCategory = category },
+                        shortcut = if (category.id in QuickSearch.shortcuts) "/${category.id}"
+                            else "/q " + RunCommand.quote("@" + category.title))
                 }
                 item {
                     OutlinedButton(onClick = nav::add, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
@@ -218,7 +257,8 @@ internal fun ColumnScope.QuickMenu(book: QuickLibrary, project: String, nav: Qui
 }
 
 @Composable
-private fun MenuEntry(image: ImageVector, title: String, count: Int, large: Boolean, open: () -> Unit, edit: (() -> Unit)? = null) {
+private fun MenuEntry(image: ImageVector, title: String, count: Int, large: Boolean, open: () -> Unit,
+                      edit: (() -> Unit)? = null, shortcut: String? = null) {
     val shape = RoundedCornerShape(16.dp)
     val color = MaterialTheme.colorScheme
     Surface(color = if (edit == null) color.secondaryContainer else color.surfaceVariant, shape = shape) {
@@ -227,7 +267,11 @@ private fun MenuEntry(image: ImageVector, title: String, count: Int, large: Bool
             .heightIn(min = if (large) 68.dp else 56.dp).padding(horizontal = 14.dp, vertical = 6.dp),
             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             Icon(image, null, tint = color.primary)
-            Text(title, Modifier.weight(1f), style = MaterialTheme.typography.titleSmall)
+            Column(Modifier.weight(1f)) {
+                Text(title, style = MaterialTheme.typography.titleSmall)
+                if (shortcut != null) Text(shortcut, style = MaterialTheme.typography.bodySmall,
+                    fontFamily = FontFamily.Monospace, color = color.primary)
+            }
             Text(count.toString(), style = MaterialTheme.typography.labelLarge)
             Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null)
         }

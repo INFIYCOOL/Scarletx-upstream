@@ -123,7 +123,17 @@ internal fun WorkspaceTerminal(
     val title by session.title.collectAsState()
     var quick by remember(session) { mutableStateOf(false) }
     var favorites by remember(session) { mutableStateOf(false) }
-    if (quick) QuickCommandsDialog(target, root, terminal = title, startFavorites = favorites, onInsert = { line ->
+    var search by remember(session) { mutableStateOf<ai.antigem.data.ide.QuickSearch?>(null) }
+    if (!covered && !quick) LaunchedEffect(session) {
+        session.quickRequests.collect {
+            if (!quick) {
+                favorites = false
+                search = it
+                quick = true
+            }
+        }
+    }
+    if (quick) QuickCommandsDialog(target, root, terminal = title, startFavorites = favorites, startSearch = search, onInsert = { line ->
         val live = !session.isExited.value && RunConfigManager.target == target &&
             LocalTerminalManager.sessions.value.any { it === session }
         if (live) session.paste(line)
@@ -134,6 +144,7 @@ internal fun WorkspaceTerminal(
             Text(title, modifier = Modifier.weight(1f), style = MaterialTheme.typography.labelLarge,
                 color = AppColors.editorText, maxLines = 1, overflow = TextOverflow.Ellipsis)
             QuickBolt(enabled = !exited) {
+                search = null
                 favorites = it
                 quick = true
             }

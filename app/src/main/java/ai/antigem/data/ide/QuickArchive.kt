@@ -115,7 +115,8 @@ internal object QuickArchive {
     private fun writeXml(book: QuickLibrary) = buildString {
         fun attr(k: String, v: String?) { if (v != null) append(" $k=\"").append(escape(v)).append('"') }
         appendLine("<?xml version=\"1.0\" encoding=\"UTF-8\"?>")
-        appendLine("<$FORMAT version=\"1\" largeTargets=\"${book.largeTargets}\">")
+        val order = if (book.customOrder) " customOrder=\"true\"" else ""
+        appendLine("<$FORMAT version=\"1\" largeTargets=\"${book.largeTargets}\"$order>")
         for (c in book.categories) {
             append("  <category")
             attr("id", c.id); attr("name", c.name); attr("icon", c.icon.name)
@@ -145,6 +146,7 @@ internal object QuickArchive {
         val variables = mutableListOf<QuickVariable>()
         val recent = mutableListOf<String>()
         var large = false
+        var ordered = false
         val handler = object : DefaultHandler() {
             var depth = 0
             var fields = emptyMap<String, String>()
@@ -153,7 +155,9 @@ internal object QuickArchive {
             override fun startElement(uri: String?, local: String?, tag: String, attributes: Attributes) {
                 val keys = (0 until attributes.length).associate { attributes.getQName(it) to attributes.getValue(it) }
                 if (depth == 0) {
-                    require(tag == FORMAT && keys.size == 2 && keys["version"] == "1")
+                    require(tag == FORMAT && keys["version"] == "1" &&
+                        keys.keys.all { it in setOf("version", "largeTargets", "customOrder") })
+                    ordered = keys["customOrder"]?.toBooleanStrict() ?: false
                     large = keys.getValue("largeTargets").toBooleanStrict()
                 } else {
                     require(depth == 1 && tag in setOf("command", "category", "variable", "recent"))
@@ -193,6 +197,6 @@ internal object QuickArchive {
             }
         }
         SAXParserFactory.newInstance().newSAXParser().parse(InputSource(StringReader(text)), handler)
-        return QuickLibrary(1, commands, variables, categories, recent, large)
+        return QuickLibrary(1, commands, variables, categories, recent, large, ordered)
     }
 }
