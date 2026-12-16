@@ -53,6 +53,7 @@ import ai.antigem.data.jarvis.JarvisTasks
 import kotlinx.coroutines.launch
 import ai.antigem.i18n.L
 import ai.antigem.theme.AppColors
+import androidx.compose.material3.MaterialTheme
 
 /**
  * The Jarvis panel (long-press the orb): the quick switches the user pinned (the tune icon opens all quick settings),
@@ -210,9 +211,9 @@ fun JarvisPanel(onTalk: () -> Unit, onNoticeAction: (String) -> Unit, floating: 
                     keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
                     keyboardActions = KeyboardActions(onSend = { if (input.isNotBlank()) { JarvisController.submitText(input); input = "" } }),
                     colors = OutlinedTextFieldDefaults.colors(
-                        focusedTextColor = AppColors.onSurface, unfocusedTextColor = AppColors.onSurface, cursorColor = AppColors.primary,
-                        focusedBorderColor = AppColors.primary.copy(alpha = 0.7f), unfocusedBorderColor = AppColors.onSurface.copy(alpha = 0.16f),
-                        focusedContainerColor = AppColors.onSurface.copy(alpha = 0.04f), unfocusedContainerColor = AppColors.onSurface.copy(alpha = 0.03f)
+                        focusedTextColor = MaterialTheme.colorScheme.onSurface, unfocusedTextColor = MaterialTheme.colorScheme.onSurface, cursorColor = AppColors.primary,
+                        focusedBorderColor = AppColors.primary.copy(alpha = 0.7f), unfocusedBorderColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.16f),
+                        focusedContainerColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.04f), unfocusedContainerColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.03f)
                     )
                 )
                 Spacer(Modifier.width(8.dp))
@@ -282,7 +283,7 @@ private fun LogBubble(mine: Boolean, text: String) {
                 modifier = Modifier
                     .widthIn(max = 300.dp)
                     .clip(RoundedCornerShape(16.dp, 16.dp, if (mine) 4.dp else 16.dp, if (mine) 16.dp else 4.dp))
-                    .background(if (mine) AppColors.primary.copy(alpha = 0.16f) else AppColors.onSurface.copy(alpha = 0.06f))
+                    .background(if (mine) AppColors.primary.copy(alpha = 0.16f) else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.06f))
                     .padding(horizontal = 12.dp, vertical = 7.dp)
             )
         }
