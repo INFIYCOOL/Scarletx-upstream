@@ -14,5 +14,11 @@ for script in scripts/gitea/*.sh; do bash -n "$script"; done
 python3 scripts/changelog_dev.py --check
 python3 scripts/tests/test_changelog_history.py
 python3 scripts/tests/test_gitea.py
+if [[ ${CANARY_ENGINE:-false} == true ]]; then
+    bash -n scripts/droidspaces/build.sh
+    sh -n app/src/main/assets/droidspaces/control.sh
+    sh -n scripts/droidspaces/service.sh
+    python3 scripts/tests/test_droidspaces.py
+fi
 echo "Checked $VARIANT on $(git rev-parse --short HEAD) for $DEBUG_ID and $RELEASE_ID"
 df -h .

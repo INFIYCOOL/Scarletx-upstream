@@ -19,11 +19,15 @@ permissions:
 
 jobs:
   android:
-    if: github.ref == 'refs/heads/standalone-dev'
+    if: >-
+      github.ref == 'refs/heads/standalone-dev' ||
+      (github.ref == 'refs/heads/antigem-canary' &&
+       (github.event.inputs.variant == 'check' || github.event.inputs.variant == 'verify'))
     runs-on: ubuntu-latest
     timeout-minutes: 150
     env:
       VARIANT: ${{ github.event.inputs.variant }}
+      CANARY_ENGINE: ${{ github.ref == 'refs/heads/antigem-canary' && 'true' || 'false' }}
       DEBUG_ID: ${{ vars.DEBUG_APPLICATION_ID || 'ai.antidev' }}
       RELEASE_ID: ${{ vars.RELEASE_APPLICATION_ID || 'ai.antirel' }}
     steps:
@@ -63,6 +67,10 @@ jobs:
       - name: Prepare ARM64 dependencies
         if: env.VARIANT != 'check'
         run: bash scripts/gitea/prepare.sh
+
+      - name: Build pinned ARM64 container engine for Canary
+        if: env.CANARY_ENGINE == 'true' && env.VARIANT == 'verify'
+        run: bash scripts/gitea/engine.sh
 
       - name: Test both variants with disposable keys and no publication
         if: env.VARIANT == 'verify'

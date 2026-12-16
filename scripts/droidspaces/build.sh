@@ -26,13 +26,18 @@ checkout() {
 # On Debian the musl specs and kernel headers can be used without installing
 # wrappers in /usr/local. Keep glibc's headers out of the musl include path.
 if ! command -v aarch64-linux-musl-gcc >/dev/null; then
-    specs=/usr/lib/aarch64-linux-musl/musl-gcc.specs
+    root=${MUSL_SYSROOT:-}
+    specs=$root/usr/lib/aarch64-linux-musl/musl-gcc.specs
     [[ -s $specs ]] || { echo "Need aarch64-linux-musl-gcc or musl-dev:arm64" >&2; exit 1; }
     mkdir "$scratch/headers" "$scratch/bin"
     for d in linux asm-generic mtd rdma scsi sound video xen drm misc; do
-        if [[ -d /usr/include/$d ]]; then ln -s "/usr/include/$d" "$scratch/headers/$d"; fi
+        if [[ -d "$root/usr/include/$d" ]]; then ln -s "$root/usr/include/$d" "$scratch/headers/$d"; fi
     done
-    ln -s /usr/include/aarch64-linux-gnu/asm "$scratch/headers/asm"
+    ln -s "$root/usr/include/aarch64-linux-gnu/asm" "$scratch/headers/asm"
+    if [[ -n $root ]]; then
+        sed "s@/usr/@$root/usr/@g" "$specs" > "$scratch/target.specs"
+        specs=$scratch/target.specs
+    fi
     printf '#!/bin/sh\nexec aarch64-linux-gnu-gcc -specs "%s" -idirafter "%s" "$@"\n' \
         "$specs" "$scratch/headers" > "$scratch/bin/aarch64-linux-musl-gcc"
     chmod +x "$scratch/bin/aarch64-linux-musl-gcc"

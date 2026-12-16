@@ -10,7 +10,7 @@ Stand 16.12.2026. **AntiGem hat bereits eine IDE.** Die Erweiterungen verwenden 
 - [Umgebungen und Android-Versionen](antigem-build-tools.md) mit PATH, Projektanforderungen, Mehrfachauswahl und Lizenzprüfung.
 - [Ubuntu ARM64 und aapt2](antigem-ubuntu-arm64-build-tools.md) mit den Gründen für das separate Werkzeug und einem reproduzierbaren Test.
 - [Freigaben und Mounts](antigem-chroot-mounts.md) mit der Korrektur für mksh sowie der Unterscheidung zwischen gesichertem Eintrag und aktivem Mount.
-- [Droidspaces als weitere Linux-Umgebung](antigem-droidspaces.md) mit dem neuen Terminal-Tab, dem systemd-Gerätetest, der Wahl des Netzwerks und dem Plan für die IDE. Referenz ist `../Droidspaces-OSS` auf `dev` mit Version 7.6.0.
+- [Droidspaces als weitere Linux-Umgebung](antigem-droidspaces.md) mit eigener ARM64-Engine, Gerätediagnose und dem [Plan für Ubuntu, IDE und Builds](antigem-droidspaces-plan.md). Referenz ist `../Droidspaces-OSS` auf `dev` mit Version 7.6.0.
 - [Tastaturkorrektur und Termux:X11 Dev](antigem-x11-tastatur.md) für XFCE und LXQt, gemeinsamer Build und Gerätetest.
 - [Schnellbefehle und Variablen](antigem-befehle-und-ssh.md) über den Blitz neben dem Sitzungsnamen. Terminal, Run und IDE teilen Kategorien, Favoriten und Sicherungen. Der SSH-Schlüsselgenerator und Wine sind zurückgestellt.
 
