@@ -20,6 +20,7 @@ Edit `scripts/changelog_dev.json` and run `python3 scripts/changelog_dev.py` to 
 - Document the Beta 7 update checks, Git and variable examples and local menu timings. The targeted suite passed 88 Android unit tests, 217 bridge tests and six Python tests. All 141 templates passed shell syntax checks, including 53 Git commands also exercised in isolated test repositories.
 - Follow the manifest resource ID to verify the X11 shortcut target in optimized Release APKs. Cover shortened resource paths, missing entries and multiple configurations in two additional tests. Record the verified Beta 7 APK checksum and signing checks.
 - Ignore PKCS12 key files in Git. Explain Gitea’s empty secret fields, key aliases and certificate names, how to verify the Base64 copy, and which signing key to keep for Dev and X11 updates.
+- Add English and German labels for sorting, Bash shortcuts and optional variable defaults. Pin the verified languages-dev pack for Gitea builds.
 
 ## 2.0.9-beta.6
 

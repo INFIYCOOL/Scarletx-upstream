@@ -12256,7 +12256,19 @@
     "quick.hintDockerPs": "Check services of the current Compose project.",
     "quick.hintDockerCompose": "List Compose projects known to this Docker engine.",
     "quick.hintDockerPorts": "Show the published ports for a container.",
-    "quick.hintDockerStatus": "Print only the container state without displaying its environment variables."
+    "quick.hintDockerStatus": "Print only the container state without displaying its environment variables.",
+    "quick.sortList": "Sort",
+    "quick.sortHint": "Drag a handle or tap the arrows. Only the entries shown here move. Save to apply the order.",
+    "quick.sortAscending": "A → Z",
+    "quick.sortDescending": "Z → A",
+    "quick.moveUp": "Move up",
+    "quick.moveDown": "Move down",
+    "quick.dragHandle": "Drag to move",
+    "quick.rememberValue": "Save this value for next time",
+    "quick.replaceValue": "Replace the saved value",
+    "quick.saveHint": "Unchecked values are used once. Checked values are saved when you insert, copy or run. Avoid passwords and tokens.",
+    "quick.slashHelp": "Try /git push or /q disk in a new Bash session or here. Search by command, name or description.",
+    "quick.slashCustom": "For your own categories use /q @Name or /q @Name: search terms."
   },
   "notes": {
     "settings.language.aiOff": "Segmented button: the agent picks its reply language",
