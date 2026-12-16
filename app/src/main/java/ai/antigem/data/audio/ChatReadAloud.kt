@@ -272,8 +272,10 @@ object ChatReadAloud {
         ensurePrefs(context)
         val clamped = newSpeed.coerceIn(SPEEDS.first(), SPEEDS.last())
         val tokenToRestart: Long?
+        val textToSpeak: String?
         synchronized(lock) {
             prefs?.edit()?.putFloat(KEY_SPEED, clamped)?.apply()
+            JarvisPreferences.ttsRate.set(clamped)
             val cur = _state.value
             if (cur.speed == clamped) return
             if (cur.isPlaying && segments.isNotEmpty()) {
@@ -281,13 +283,29 @@ object ChatReadAloud {
                 tokenToRestart = activeToken
                 retriedDeadEngine = false
                 _state.value = cur.copy(speed = clamped)
+                textToSpeak = segments.first().text
             } else {
                 tokenToRestart = null
                 _state.value = cur.copy(speed = clamped)
+                textToSpeak = null
             }
         }
         if (tokenToRestart != null) {
-            runOnMain { startSpeakingOnMain(tokenToRestart) }
+            val engine = JarvisVoice.effectiveEngine()
+            if (engine == "google_cloud" || engine == "openai") {
+                // API voice: stop current playback and re-request with new speed (no parallel Android TTS).
+                JarvisVoice.stop()
+                textToSpeak?.let { text ->
+                    scope.launch {
+                        val ok = runCatching { JarvisVoice.playOnline(engine, text) }.getOrDefault(false)
+                        if (!ok) {
+                            runOnMain { showToast(app, L.components.readAloud.ttsUnavailable) }
+                        }
+                    }
+                }
+            } else {
+                runOnMain { startSpeakingOnMain(tokenToRestart) }
+            }
         }
     }
 
