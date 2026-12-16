@@ -50,7 +50,7 @@ trap 'exit 1' INT TERM HUP
 sum=$("$bb" sha256sum "$stage/ubuntu.tar.xz")
 [ "${sum%% *}" = "$expected" ] || exit 50
 export BUSYBOX_PATH="$bb"
-"$bb" ash "$bin/validate_rootfs.sh" "$stage/ubuntu.tar.xz" || exit 50
+sh "$bin/validate_rootfs.sh" "$stage/ubuntu.tar.xz" || exit 50
 "$bb" mkdir -m 755 "$tree"
 root=$dest/rootfs
 if [ "$size" != 0 ]; then
@@ -70,7 +70,7 @@ if [ "$size" != 0 ]; then
 fi
 
 jail() {
-    "$bb" ash "$bin/rootfs_jail.sh" "$tree" "$@"
+    sh "$bin/rootfs_jail.sh" "$tree" "$@"
 }
 # The upstream jail runs only the bundled BusyBox. No guest program runs during install.
 jail tar -xJpf - --numeric-owner --exclude=container.config --exclude=./container.config \
@@ -84,14 +84,15 @@ jail ash -c '
     account=$1
     "$b" grep -qx "ID=ubuntu" /usr/lib/os-release
     "$b" grep -qx "VERSION_ID=\"24.04\"" /usr/lib/os-release
-    [ -x /usr/lib/systemd/systemd ] && [ -x /usr/bin/su ] && [ -x /usr/bin/bash ] || exit 1
+    # There are no PATH tools in the jail. This BusyBox build has no ash test or echo builtins.
+    "$b" test -x /usr/lib/systemd/systemd && "$b" test -x /usr/bin/su && "$b" test -x /usr/bin/bash || exit 1
     # The pinned minimal image has no regular account. Never take over an existing UID.
     if "$b" grep -Eq "^(ubuntu:|[^:]+:[^:]*:$account:)" /etc/passwd /etc/group; then exit 1; fi
     "$b" sed -i "s/^root:[^:]*:/root:!:/" /etc/shadow
-    echo "ubuntu:x:$account:$account:Ubuntu:/home/ubuntu:/bin/bash" >> /etc/passwd
-    echo "ubuntu:!:::::::" >> /etc/shadow
-    echo "ubuntu:x:$account:" >> /etc/group
-    echo "ubuntu:!::" >> /etc/gshadow
+    "$b" echo "ubuntu:x:$account:$account:Ubuntu:/home/ubuntu:/bin/bash" >> /etc/passwd
+    "$b" echo "ubuntu:!:::::::" >> /etc/shadow
+    "$b" echo "ubuntu:x:$account:" >> /etc/group
+    "$b" echo "ubuntu:!::" >> /etc/gshadow
     "$b" sed -i "/^aid_inet:/s/$/,ubuntu/;s/:,ubuntu$/:ubuntu/" /etc/group
     "$b" mkdir -m 750 /home/ubuntu
     "$b" mkdir -m 755 /home/ubuntu/projects

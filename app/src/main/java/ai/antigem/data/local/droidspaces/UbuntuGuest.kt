@@ -86,7 +86,8 @@ internal object UbuntuGuest {
                 else share.bind(account).removePrefix("--bind=")
             val args = listOf(archive.absolutePath, SHA256, share.source, share.owner.toString(),
                 size.toString(), bind, if (privileged) "privileged" else "isolated")
-            return "\"\$release/busybox\" unshare -m -f -- \"\$release/busybox\" ash -c " +
+            // Use Android sh for the host helpers. Inside the jail only the bundled BusyBox may run.
+            return "\"\$release/busybox\" unshare -m -f -- /system/bin/sh -c " +
                 RunCommand.quote(installer) + " setup \"\$release\" " +
                 args.joinToString(" ") { RunCommand.quote(it) } + " >/dev/null"
         }

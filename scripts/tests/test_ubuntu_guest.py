@@ -32,19 +32,16 @@ class GuestInstallerTest(unittest.TestCase):
         self.bin = self.target / "bin"
         self.bin.mkdir()
         (self.bin / "post_extract_fixes.sh").write_text("exit 66")
+        (self.bin / "validate_rootfs.sh").write_text('echo validated >> "$LOG"\n')
+        (self.bin / "rootfs_jail.sh").write_text("""set -eu
+[ -d "$1" ] || exit 1
+echo "jail $2" >> "$LOG"
+[ "${FAIL:-}" != "$2" ] || exit 1
+""")
         bb = self.bin / "busybox"
         bb.write_text("""#!/bin/sh
 set -eu
 case "$1" in
-    ash)
-        case "$2" in
-            */validate_rootfs.sh) echo validated >> "$LOG" ;;
-            */rootfs_jail.sh)
-                [ -d "$3" ] || exit 1
-                echo "jail $4" >> "$LOG"
-                [ "${FAIL:-}" != "$4" ] || exit 1 ;;
-            *) exit 99 ;;
-        esac ;;
     idshift)
         [ "$2" = 1024000000 ] && [ -d "$3" ] || exit 1
         case "$3" in "$BASE"/.ubuntu.*/rootfs) ;; *) exit 1 ;; esac
@@ -98,6 +95,18 @@ esac
         self.run_setup(code=50)
         self.assertFalse(self.trace.exists())
         self.assertFalse(self.guest.exists())
+
+    def test_jail_only_calls_explicit_applets(self):
+        # The bundled ash has no [ or echo builtins. The jail deliberately has no PATH tools.
+        setup = self.script.split("jail ash -c '\n", 1)[1].split("\n' setup", 1)[0]
+        self.assertIn('"$b" test -x /usr/lib/systemd/systemd', setup)
+        self.assertIn('"$b" echo "ubuntu:x:', setup)
+        for line in setup.splitlines():
+            command = line.strip()
+            if command and not command.startswith("#"):
+                self.assertTrue(command.startswith(('set ', 'b=', 'account=', '"$b" ', 'if "$b" ', 'for ', 'done')),
+                                command)
+                self.assertNotRegex(command, r'(?:&&|\|\|)\s+(?!exit |"\$b" )')
 
     def test_interrupted_setup_not_published(self):
         for fail, code in (("tar", 52), ("ash", 52), ("shift", 53)):

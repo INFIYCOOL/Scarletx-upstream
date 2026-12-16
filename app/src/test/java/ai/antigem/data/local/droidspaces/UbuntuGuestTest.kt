@@ -28,7 +28,7 @@ class UbuntuGuestTest {
     @Test fun installerRunsInItsOwnMountNamespaceAndPassesTheFullShareAsOneArgument() {
         val archive = File("/app/cache/a file's name")
         val cmd = UbuntuGuest.Install(archive, share, 64).command("echo 'test'")
-        assertTrue(cmd.contains("unshare -m -f --"))
+        assertTrue(cmd.contains("unshare -m -f -- /system/bin/sh -c"))
         assertTrue(cmd.contains("'/app/cache/a file'\\''s name'"))
         assertTrue(cmd.contains("'${share.source}:/home/ubuntu/projects:rw:owner=1000'"))
         assertTrue(cmd.contains(UbuntuGuest.SHA256))
