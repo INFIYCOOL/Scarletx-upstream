@@ -2,7 +2,20 @@
 
 Stand 16.12.2026 · [Übersicht](antigem-integration.md) · [Sicherung und Wiederherstellung](antigem-sichern.md) · [Gitea Actions](antigem-gitea.md)
 
-## Canary mit Droidspaces
+## Canary mit eigener Droidspaces-Engine
+
+**AntiGem-Canary-2.0.9-beta.7-Engine.apk** aus `9df44954` aktualisiert `ai.antidev` mit Versionscode 168 und derselben Debug-Signatur wie die vorherige Canary-APK. Die separate App `ai.antigem` und der X11-Begleiter bleiben erhalten. Vor dem Installieren Arbeit sichern, Schnellbefehle exportieren und laufende Sitzungen beenden.
+
+| Prüfung | Ergebnis |
+| --- | --- |
+| APK | 94.495.683 Bytes, SHA-256 `c354c93bfa6ebe3d84e68674f9a7765ec66fbc0267536d63d967d0a6411e5b29` |
+| Engine | Statische ARM64-Programme aus drei Builds bytegleich. Droidspaces 7.6.0 und BusyBox mit `idshift` im temporären Verzeichnis ohne Android-Root geprüft. Prüfsummen, beide Lizenzdateien, Pfade, Modul und fehlende Verweise auf den externen Starter in der APK kontrolliert. |
+| Tests | 112 ausgewählte Android-Unit-Tests, davon 16 für die Engine und Container. 22 Python-Tests, davon 8 für den Controller in einem isolierten Verzeichnis. |
+| Regression | X11-Zuordnung und Signatur, beide IDE-Bridges, Android-Setup, 60 englische und deutsche Droidspaces-Texte und 117 ausgewählte Klassendefinitionen geprüft. |
+
+**Gerätetest offen.** [Engine einrichten und prüfen](antigem-droidspaces.md#engine-auf-dem-gerät-testen). Zunächst im Direktmodus bleiben. Eine leere Containerliste ist beim ersten Aufruf korrekt. Ein systemd-Start, echte NAT-Verbindungen, der Schreibtest unter `~/projects` und der optionale Boot-Dienst wurden mit dieser APK noch nicht auf Android getestet. Die historische Messung unten stammt aus der früheren Fremdinstallation.
+
+## Vorherige Canary mit externer Droidspaces-App
 
 **AntiGem-Canary-2.0.9-beta.7-Droidspaces.apk** ist das ARM-Debug-Update für AntiGem Dev. Die APK hat dieselbe Signatur wie AliasCheck, den Paketnamen `ai.antidev` und den Versionscode 168. Sie ersetzt die Dev-App bei der Installation. Die bestehende Beta unter `ai.antigem` und der X11-Begleiter bleiben separat. Vor dem Aktualisieren Schnellbefehle exportieren, Arbeit sichern und laufende Sitzungen beenden. Den Chat im bisherigen Ubuntu vorher abschließen. Während des Builds wurde keine App installiert.
 
