@@ -74,13 +74,18 @@ internal object UbuntuGuest {
             throw Failure(Problem.ARCHIVE)
     }
 
-    data class Install(val archive: File, val share: ProjectsShare, val size: Int) {
-        init { require(size in sizes) }
+    data class Install(val archive: File, val share: ProjectsShare, val size: Int, val privileged: Boolean = false) {
+        init {
+            require(size in sizes)
+            require(!privileged || share.owner in 10000..65533)
+        }
 
         /** control.sh has verified $release against the APK and set a trusted system PATH. */
         fun command(installer: String): String {
+            val bind = if (privileged) "${share.source}:/home/ubuntu/projects:rw"
+                else share.bind(account).removePrefix("--bind=")
             val args = listOf(archive.absolutePath, SHA256, share.source, share.owner.toString(),
-                size.toString(), share.bind(account).removePrefix("--bind="))
+                size.toString(), bind, if (privileged) "privileged" else "isolated")
             return "\"\$release/busybox\" unshare -m -f -- \"\$release/busybox\" ash -c " +
                 RunCommand.quote(installer) + " setup \"\$release\" " +
                 args.joinToString(" ") { RunCommand.quote(it) } + " >/dev/null"

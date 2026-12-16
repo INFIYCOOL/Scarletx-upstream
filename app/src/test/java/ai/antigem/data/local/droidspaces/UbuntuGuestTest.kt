@@ -32,6 +32,10 @@ class UbuntuGuestTest {
         assertTrue(cmd.contains("'/app/cache/a file'\\''s name'"))
         assertTrue(cmd.contains("'${share.source}:/home/ubuntu/projects:rw:owner=1000'"))
         assertTrue(cmd.contains(UbuntuGuest.SHA256))
+        assertTrue(cmd.contains("'isolated'"))
+        val privileged = UbuntuGuest.Install(archive, share, 64, true).command("true")
+        assertTrue(privileged.contains("'/data/local/antigem/ubuntu-26.04/home/ubuntu/projects:/home/ubuntu/projects:rw' 'privileged'"))
+        assertTrue(runCatching { UbuntuGuest.Install(archive, share.copy(owner = 1000), 64, true) }.isFailure)
         assertTrue(runCatching { UbuntuGuest.Install(archive, share, -1) }.isFailure)
         assertTrue(runCatching { UbuntuGuest.Install(archive, share, 99) }.isFailure)
     }
@@ -69,10 +73,11 @@ class UbuntuGuestTest {
             """.trimIndent())
             command.setExecutable(true)
             val marker = File(tmp, ".antigem-projects")
-            marker.writeText("${projects.absolutePath}\n$account\n")
+            marker.writeText("${projects.absolutePath}\n$account\n1\n")
+            val config = File(tmp, "container.config").apply { writeText("unprivileged=1\n") }
             var path = projects
             val client = Droidspaces { script, _ ->
-                val local = script.replace("${Droidspaces.BASE}/Containers/ubuntu-2404/.antigem-projects", marker.absolutePath)
+                val local = script.replace("${Droidspaces.BASE}/Containers/ubuntu-2404", tmp.absolutePath)
                     .replace(Droidspaces.BINARY, command.absolutePath)
                     .replace("cd /home/ubuntu/projects", "cd ${path.absolutePath}")
                     .replace(share.source, projects.absolutePath)
@@ -85,6 +90,9 @@ class UbuntuGuestTest {
                 output
             }
             client.checkProjects(guest, share)
+            config.writeText("unprivileged=0\n")
+            assertTrue(runCatching { client.checkProjects(guest, share) }.isFailure)
+            config.writeText("unprivileged=1\n")
             path = File(tmp, "guest-only").apply { mkdir() }
             assertTrue(runCatching { client.checkProjects(guest, share) }.isFailure)
             assertTrue(path.list()!!.isEmpty())

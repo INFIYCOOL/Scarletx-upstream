@@ -12349,7 +12349,7 @@
     "droidspaces.installUbuntu": "Install Ubuntu 24.04",
     "droidspaces.checkFirst": "Check device support to set up Ubuntu here.",
     "droidspaces.notReady": "Ubuntu needs an existing projects folder and the listed isolation, network, terminal and owner mapping features. The disk image is optional.",
-    "droidspaces.ubuntuSource": "Download Ubuntu 24.04 Minimal for ARM64 from Droidspaces (71 MB). AntiGem checks the pinned SHA-256 digest and installs a separate unprivileged container with systemd and NAT. It stays stopped until you start it.",
+    "droidspaces.ubuntuSource": "Download Ubuntu 24.04 Minimal for ARM64 from Droidspaces (71 MB). AntiGem verifies the SHA-256 digest and prepares a separate container with systemd and NAT. It stays stopped until you start it. The default uses a user namespace.",
     "droidspaces.shareHint": "The guest can change or delete files in your entire Ubuntu ~/projects folder. Both systems see the same files.",
     "droidspaces.guestPrivacy": "The account ubuntu uses the local terminal. SSH starts disabled. AntiGem requests read-only access to /sdcard where Android allows it.",
     "droidspaces.diskSize": "Guest storage",
@@ -12369,7 +12369,11 @@
     "droidspaces.writeVerified": "systemd is running. Write access to the original ~/projects folder verified.",
     "droidspaces.stop": "Stop container",
     "droidspaces.stopHint": "This ends all sessions and services in the container. Save your work first.",
-    "droidspaces.stopping": "Stopping container…"
+    "droidspaces.stopping": "Stopping container…",
+    "droidspaces.privilegedOption": "Privileged container without a user namespace",
+    "droidspaces.privilegedWarning": "Root inside this guest has the Android root identity. Isolation is weaker. Only install a trusted image. This choice applies to the new guest and cannot be changed while running.",
+    "droidspaces.confirmPrivileged": "Install privileged",
+    "droidspaces.noMapping": "User namespaces or owner mapping are unavailable. The default installation is disabled. AntiGem never switches to privileged mode automatically."
   },
   "notes": {
     "settings.language.aiOff": "Segmented button: the agent picks its reply language",

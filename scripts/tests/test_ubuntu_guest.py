@@ -51,7 +51,9 @@ case "$1" in
         echo shifted >> "$LOG"
         [ "${FAIL:-}" != shift ] || exit 1 ;;
     stat)
-        if [ "$3" = %a ] && [ "$4" = "$BASE/.." ]; then echo 755; else exec "$@"; fi ;;
+        if [ "$3" = %u ] && [ -n "${FAKE_OWNER:-}" ]; then echo "$FAKE_OWNER"
+        elif [ "$3" = %a ] && [ "$4" = "$BASE/.." ]; then echo 755
+        else exec "$@"; fi ;;
     chown|chmod)
         [ "$3" = "$BASE" ] && [ "$4" = "$BASE/Containers" ] || exit 1
         case "$5" in "$BASE"/.ubuntu.*) ;; *) exit 1 ;; esac
@@ -64,10 +66,11 @@ esac
         self.script = SOURCE.read_text().replace("/data/local/antigem/droidspaces", str(self.target))
         self.script = self.script.replace("/storage/emulated/0", str(self.root / "android"))
 
-    def run_setup(self, fail="", code=0):
+    def run_setup(self, fail="", code=0, mode="isolated", fake_owner=""):
         result = subprocess.run(["/bin/sh", "-c", self.script, "guest", self.bin, self.archive,
-                                 self.expected, self.projects, str(os.getuid()), "0", self.bind],
-                                env={"PATH": "/usr/bin:/bin", "FAIL": fail, "LOG": str(self.trace),
+                                 self.expected, self.projects, fake_owner or str(os.getuid()), "0", self.bind, mode],
+                                env={"PATH": "/usr/bin:/bin", "FAIL": fail, "FAKE_OWNER": fake_owner,
+                                     "LOG": str(self.trace),
                                      "BASE": str(self.target)}, timeout=10, text=True, capture_output=True)
         self.assertEqual(code, result.returncode, result.stderr)
         self.assertEqual([], list(self.target.glob(".ubuntu.*")))
@@ -87,7 +90,7 @@ esac
         self.assertEqual(config["selinux_permissive"], "0")
         self.assertEqual(config["bind_mounts"], f"{self.bind},{self.root}/android:/sdcard:ro")
         self.assertEqual((self.guest / ".antigem-projects").read_text().splitlines(),
-                         [str(self.projects), str(os.getuid())])
+                         [str(self.projects), str(os.getuid()), "1"])
         self.run_setup(code=46)
 
     def test_bad_digest_cannot_reach_jail(self):
@@ -106,6 +109,23 @@ esac
         self.run_setup(code=49)
         self.assertFalse(self.trace.exists())
         self.assertFalse(self.guest.exists())
+
+    def test_bad_mode_does_not_fall_back_to_privileged(self):
+        self.run_setup(code=46, mode="something-else")
+        self.assertFalse(self.trace.exists())
+        self.assertFalse(self.guest.exists())
+
+    def test_explicit_privileged_mode_uses_app_uid_without_shifting(self):
+        self.bind = f"{self.projects}:/home/ubuntu/projects:rw"
+        self.run_setup(code=49, mode="privileged", fake_owner="1000")
+        self.run_setup(mode="privileged", fake_owner="10459")
+        config = (self.guest / "container.config").read_text().splitlines()
+        self.assertIn("unprivileged=0", config)
+        self.assertIn(f"bind_mounts={self.bind}", config)
+        self.assertIn("net_mode=nat", config)
+        self.assertNotIn("shifted", self.trace.read_text())
+        self.assertEqual((self.guest / ".antigem-projects").read_text().splitlines(),
+                         [str(self.projects), "10459", "0"])
 
 
 if __name__ == "__main__":

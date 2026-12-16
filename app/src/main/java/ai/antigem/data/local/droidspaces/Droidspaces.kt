@@ -79,15 +79,16 @@ internal class Droidspaces(
     }
 
     /** A plain bind fallback can succeed without actually giving the mapped user write access. */
-    suspend fun checkProjects(container: Container, share: ProjectsShare?) {
+    suspend fun checkProjects(container: Container, share: ProjectsShare?, unprivileged: Boolean = true) {
         require(container.name == UbuntuGuest.NAME)
         val preflight = workspaceGuard(share)
         val projects = requireNotNull(share).source
+        val uid = if (unprivileged) UbuntuGuest.account.uid else share.owner
         val token = ".antigem-write-" + java.util.UUID.randomUUID()
         val guest = "${named(container)} --user=ubuntu run -- /bin/sh -c "
         val create = """
             set -eu
-            [ "$(id -u)" = 1000 ] && [ "$(cat /proc/1/comm)" = systemd ] || exit 1
+            [ "$(id -u)" = $uid ] && [ "$(cat /proc/1/comm)" = systemd ] || exit 1
             cd /home/ubuntu/projects
             umask 077
             set -C
@@ -128,11 +129,14 @@ internal class Droidspaces(
         const val BINARY = "$BASE/bin/droidspaces"
         private fun workspaceGuard(share: ProjectsShare?): String {
             if (share == null) throw Failure(Problem.WORKSPACE)
-            val marker = "$BASE/Containers/${UbuntuGuest.NAME}/.antigem-projects"
+            val dir = "$BASE/Containers/${UbuntuGuest.NAME}"
+            val marker = "$dir/.antigem-projects"
             val path = RunCommand.quote(share.source)
             return "[ -f '$marker' ] && [ ! -L '$marker' ] && " +
                 "[ \"\$(sed -n '1p' '$marker')\" = $path ] && " +
                 "[ \"\$(sed -n '2p' '$marker')\" = '${share.owner}' ] && " +
+                "[ -f '$dir/container.config' ] && [ ! -L '$dir/container.config' ] && " +
+                "grep -qx \"unprivileged=\$(sed -n '3p' '$marker')\" '$dir/container.config' && " +
                 "[ -d $path ] && [ \"\$(readlink -f $path)\" = $path ] && " +
                 "[ \"\$(stat -c %u $path)\" = '${share.owner}' ] || exit 49; "
         }

@@ -105,10 +105,10 @@ internal fun DroidspacesDialog(onClose: () -> Unit) {
 
     LaunchedEffect(Unit) { perform(t.loading) { refresh(null) } }
     setup?.let { current ->
-        UbuntuSetupDialog(current, onClose = { setup = null }) { size ->
+        UbuntuSetupDialog(current, onClose = { setup = null }) { size, privileged ->
             setup = null
             perform(t.checking) {
-                engine.installUbuntu(requireNotNull(current.projects), size) {
+                engine.installUbuntu(requireNotNull(current.projects), size, privileged) {
                     busy = if (it < 0) t.extracting else "${t.downloading} $it %"
                 }
                 refresh(UbuntuGuest.NAME)
@@ -194,7 +194,8 @@ internal fun DroidspacesDialog(onClose: () -> Unit) {
                         } else if (guest == null) {
                             val current = status
                             if (ready && current != null && containers.none { it.name == UbuntuGuest.NAME }) {
-                                val canInstall = current.projects != null && current.checks?.ubuntuReady == true
+                                val canInstall = current.projects != null && current.checks?.ubuntuBase == true &&
+                                    (current.checks.ubuntuReady || current.projects.owner in 10000..65533)
                                 if (canInstall) {
                                     Button(onClick = { setup = current }, modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp)) {
                                         Text(t.installUbuntu)
@@ -242,7 +243,7 @@ internal fun DroidspacesDialog(onClose: () -> Unit) {
                                     Text(t.writeHint)
                                     OutlinedButton(enabled = ready, onClick = {
                                         perform(t.checking) {
-                                            client.checkProjects(guest, status?.projects)
+                                            client.checkProjects(guest, status?.projects, info.unprivileged != false)
                                             verified = true
                                         }
                                     }, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) { Text(t.writeCheck) }

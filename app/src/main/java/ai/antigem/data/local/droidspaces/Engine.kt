@@ -43,7 +43,8 @@ internal data class EngineChecks(val passed: Set<String>) {
     val image get() = passed.containsAll(listOf("loop", "ext4"))
     val terminal get() = passed.containsAll(listOf("pty", "devpts"))
     val mapping get() = "idmapped_binds" in passed
-    val ubuntuReady get() = supported && nat && isolated && systemd && terminal && mapping
+    val ubuntuBase get() = supported && nat && systemd && terminal
+    val ubuntuReady get() = ubuntuBase && isolated && mapping
 
     companion object {
         // The CLI returns success even if a MUST probe failed.
@@ -87,10 +88,12 @@ internal class Engine(context: Context) {
     suspend fun check() = execute("probe")
     suspend fun installConfirmedModule() = execute("module")
 
-    suspend fun installUbuntu(share: ProjectsShare, size: Int, progress: suspend (Int) -> Unit) {
+    suspend fun installUbuntu(share: ProjectsShare, size: Int, privileged: Boolean, progress: suspend (Int) -> Unit) {
         val before = check()
         val checks = before.checks ?: throw Failure(Problem.FAILED)
-        if (before.projects != share || !checks.ubuntuReady || (size != 0 && !checks.image))
+        if (before.projects != share || !checks.ubuntuBase ||
+            (if (privileged) share.owner !in 10000..65533 else !checks.ubuntuReady) ||
+            (size != 0 && !checks.image))
             throw Failure(Problem.WORKSPACE)
         val file = File.createTempFile("ubuntu-", ".tar.xz", app.cacheDir)
         try {
@@ -98,7 +101,7 @@ internal class Engine(context: Context) {
             progress(-1)
             // A configuration change can cancel the screen. Finish publication or cleanup first.
             withContext(NonCancellable) {
-                execute("status", UbuntuGuest.Install(file, share, size))
+                execute("status", UbuntuGuest.Install(file, share, size, privileged))
             }
         } finally {
             file.delete()

@@ -47,6 +47,7 @@ Edit `scripts/changelog_dev.json` and run `python3 scripts/changelog_dev.py` to 
 - Add explicit Ubuntu 24.04 Minimal ARM64 setup from a pinned, size-checked and SHA-256 verified official image. Prepare a stopped unprivileged systemd guest with NAT, a regular user and disabled SSH, in an ext4 sparse image or directory.
 - Share the entire selected Ubuntu ~/projects with owner mapping and request read-only Android storage. Add a guest write-and-cleanup test, guarded stop and a searchable settings entry. Refuse mismatched source folders without changing project ownership.
 - Check for a mounted cgroup v2 hierarchy and give mapped guest root just the directory traversal needed to start a folder-backed guest. Never change permissions on the source Ubuntu or its projects.
+- Keep unprivileged NAT as the default. Offer a separately labelled privileged Ubuntu installation only on compatible Android IDs and verify the saved mode before starting. Never select it automatically.
 
 ## 2.0.9-beta.6
 
