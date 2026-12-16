@@ -176,7 +176,7 @@ class LocalPtySession(
             "[$id] Initializing session: name=$name, isSsh=$isSsh, winIdx=$tmuxWindowIndex, paneId=$initialPaneId, dir=$workingDirectory"
         )
         val androidShell = !isSsh && (droidspaces != null || rawShellArgs != null ||
-            ai.antigem.data.local.chroot.ChrootManager.isActive(context))
+            LinuxRuntime.phone(context) is LinuxRuntime.Ubuntu)
         if (droidspaces == null && (isSsh || preparedForChroot != androidShell))
             prepareRuntime(context, termux = !isSsh && !androidShell)
         if (isSsh) {
@@ -1562,13 +1562,19 @@ object LocalTerminalManager {
         if (!path.startsWith('/') || path.trimEnd('/').isBlank() || !current()) return null
         existing()?.let { return it }
         val chroot = withContext(Dispatchers.IO) {
-            val ubuntu = ai.antigem.data.local.chroot.ChrootManager.isActive(app)
+            val runtime = LinuxRuntime.phone(app)
+            if (runtime.key != target) return@withContext null
+            val ubuntu = when (runtime) {
+                is LinuxRuntime.Ubuntu -> true
+                LinuxRuntime.Termux -> false
+                else -> return@withContext null
+            }
             if (!ubuntu && !File(path).isDirectory) return@withContext null
             LocalPtySession.prepareRuntime(app, termux = !ubuntu)
             ubuntu
         } ?: return null
         return withContext(Dispatchers.Main.immediate) {
-            if (!current() || chroot != target.startsWith("ubuntu:")) return@withContext null
+            if (!current() || LinuxRuntime.phone(app).key != target) return@withContext null
             existing()?.let { return@withContext it }
             val session = LocalPtySession(
                 id = "ide-${java.util.UUID.randomUUID()}",

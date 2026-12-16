@@ -1,0 +1,30 @@
+package ai.antigem.data.local
+
+import ai.antigem.data.local.chroot.ChrootInstall
+import ai.antigem.data.local.droidspaces.Droidspaces
+import org.junit.Assert.*
+import org.junit.Test
+
+class LinuxRuntimeTest {
+    private val install = ChrootInstall("/data/local/antigem/ubuntu", "linux", "Ubuntu", "aarch64",
+        "ubuntu", 10459, "", 1)
+
+    @Test fun existingScopesKeepTheirProfileKeys() {
+        assertEquals("local", LinuxRuntime.Termux.key)
+        assertEquals("ubuntu:/data/local/antigem/ubuntu", LinuxRuntime.Ubuntu(install).key)
+        assertNotEquals(LinuxRuntime.Ubuntu(install).key, LinuxRuntime.Ubuntu(install.copy(path = "/data/local/other")).key)
+        assertEquals("remote:https://example.invalid", LinuxRuntime.Remote("https://example.invalid").key)
+    }
+
+    @Test fun guestProfilesSurviveRestartButSessionsAndUsersAreDistinct() {
+        val guest = Droidspaces.Container("ubuntu", 38)
+        val user = Droidspaces.Account("ubuntu", 1000, "/bin/bash")
+        val first = LinuxRuntime.Guest(guest, user)
+        val restart = LinuxRuntime.Guest(guest.copy(pid = 82), user)
+        assertEquals("droidspaces:ubuntu:ubuntu", first.key)
+        assertEquals(first.key, restart.key)
+        assertNotEquals(first, restart)
+        assertNotEquals(first.key, LinuxRuntime.Guest(guest, user.copy(name = "other", uid = 1001)).key)
+        assertNotEquals(first.key, LinuxRuntime.Ubuntu(install).key)
+    }
+}

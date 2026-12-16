@@ -5,7 +5,7 @@ import android.util.Log
 import ai.antigem.data.ide.RunCommand
 import ai.antigem.data.ide.RunConfigManager
 import ai.antigem.data.local.LocalPtySession
-import ai.antigem.data.local.chroot.ChrootManager
+import ai.antigem.data.local.LinuxRuntime
 import ai.antigem.data.preferences.AuthPreferences
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -103,7 +103,7 @@ object RunManager {
     internal suspend fun startHomeScript(context: Context, name: String, command: String, folder: String): RunEntry {
         val chroot = homeRuntimePreparation.withLock {
             withContext(Dispatchers.IO) {
-                val active = ChrootManager.isActive(context)
+                val active = LinuxRuntime.phone(context) is LinuxRuntime.Ubuntu
                 LocalPtySession.prepareRuntime(context, termux = !active)
                 active
             }

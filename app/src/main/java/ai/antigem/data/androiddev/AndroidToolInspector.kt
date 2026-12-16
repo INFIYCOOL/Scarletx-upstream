@@ -3,7 +3,7 @@ package ai.antigem.data.androiddev
 import ai.antigem.data.daemon.IdeApiClient
 import ai.antigem.data.ide.RunConfigManager
 import ai.antigem.data.local.LocalEnvironmentManager
-import ai.antigem.data.local.chroot.ChrootManager
+import ai.antigem.data.local.LinuxRuntime
 import ai.antigem.data.local.chroot.ChrootSetup
 import ai.antigem.data.preferences.AuthPreferences
 import android.content.Context
@@ -23,9 +23,11 @@ internal object AndroidToolInspector {
     }
 
     fun target(): ToolTarget? {
-        if (AuthPreferences.currentRemoteMode) return null
-        val install = ChrootSetup.install()
-        if (ChrootManager.isActiveNow() && install == null) return null
+        val install = when (val current = LinuxRuntime.current()) {
+            is LinuxRuntime.Ubuntu -> current.install
+            LinuxRuntime.Termux -> null
+            else -> return null
+        }
         val runtime = if (install == null) "PRoot · ${AndroidDevManager.CONTAINER}"
             else "${install.name} · ${install.user} · ${install.path}"
         return ToolTarget(runtime, if (install != null) "${ChrootSetup.OPT}/android-sdk" else "/root/android-sdk",

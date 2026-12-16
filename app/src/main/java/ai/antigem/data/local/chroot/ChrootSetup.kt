@@ -1,6 +1,6 @@
 package ai.antigem.data.local.chroot
 
-import ai.antigem.data.preferences.AuthPreferences
+import ai.antigem.data.local.LinuxRuntime
 import android.content.Context
 import org.apache.commons.compress.archivers.tar.TarArchiveEntry
 import org.apache.commons.compress.archivers.tar.TarArchiveOutputStream
@@ -27,9 +27,7 @@ object ChrootSetup {
      * The chroot the plugins run in: the phone's runtime when it is the Ubuntu chroot, null in AntiGem's own
      * environment and in server mode.
      */
-    fun install(): ChrootInstall? =
-        // the active install alone is not enough: it stays selected when the user switches back to AntiGem's environment
-        if (AuthPreferences.currentRemoteMode || !ChrootManager.isActiveNow()) null else ChrootManager.activeInstallNow()
+    fun install(): ChrootInstall? = (LinuxRuntime.current() as? LinuxRuntime.Ubuntu)?.install
 
     fun quote(value: String) = "'" + value.replace("'", "'\\''") + "'"
 

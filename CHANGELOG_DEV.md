@@ -43,6 +43,7 @@ Edit `scripts/changelog_dev.json` and run `python3 scripts/changelog_dev.py` to 
 - Canary builds can package a pinned ARM64 Droidspaces 7.6.0 engine from dev and its matching BusyBox, with dedicated data, daemon, mount, control group and NAT names. AntiGem uses its own binaries and leaves host SELinux enforcement unchanged.
 - The terminal now offers explicit engine installation, device and Ubuntu projects folder checks, and a separately confirmed AntiGem boot module. It never starts containers at boot. Reserve this storage from chroot installs and provide English and German prompts.
 - Add Gitea check and verify jobs for the Canary branch, build the matching ARM64 tools from pinned sources and check both APK variants without using publication keys. Document the nine implementation steps and the full Ubuntu ~/projects share.
+- Use shared runtime identities for the local bridge, project sessions, IDE profiles, Run and Android tooling. Preserve the existing Termux, Ubuntu and remote keys. Recheck the exact selected Ubuntu before attaching a prepared project terminal.
 
 ## 2.0.9-beta.6
 

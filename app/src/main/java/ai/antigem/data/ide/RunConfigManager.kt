@@ -5,8 +5,7 @@ import ai.antigem.data.daemon.FileSaveResult
 import ai.antigem.data.daemon.IdeApiClient
 import ai.antigem.data.daemon.computeSha256
 import ai.antigem.data.local.LocalEnvironmentManager
-import ai.antigem.data.local.chroot.ChrootManager
-import ai.antigem.data.preferences.AuthPreferences
+import ai.antigem.data.local.LinuxRuntime
 import android.content.Context
 import android.system.ErrnoException
 import android.system.Os
@@ -21,11 +20,7 @@ object RunConfigManager {
     const val GLOBAL_FILE = ".antigem/global-run.json"
     private const val MAX_PROFILE_BYTES = 2L * 1024 * 1024
 
-    val target: String get() = when {
-        AuthPreferences.currentRemoteMode -> "remote:${IdeApiClient.baseUrl}"
-        ChrootManager.isActiveNow() -> "ubuntu:${ChrootManager.activeInstallNow()?.path}"
-        else -> "local"
-    }
+    val target: String get() = LinuxRuntime.current().key
 
     private fun readLocal(path: String): ProfileRead {
         val file = File(path)

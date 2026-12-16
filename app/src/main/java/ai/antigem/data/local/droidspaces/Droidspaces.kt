@@ -3,6 +3,7 @@ package ai.antigem.data.local.droidspaces
 import ai.antigem.data.ide.QuickLibrary
 import ai.antigem.data.ide.QuickSlash
 import ai.antigem.data.ide.RunCommand
+import ai.antigem.data.local.LinuxRuntime
 import ai.antigem.data.local.destroyForciblyCompat
 import ai.antigem.data.local.waitForCompat
 import java.io.ByteArrayOutputStream
@@ -23,7 +24,7 @@ class DroidspacesTab internal constructor(
     container: Droidspaces.Container, account: Droidspaces.Account, book: QuickLibrary
 ) {
     val title = "DS · ${account.name}@${container.name}"
-    val target = "droidspaces:${container.name}:${account.name}"
+    val target = LinuxRuntime.Guest(container, account).key
     internal val slash = QuickSlash()
     internal val args = Droidspaces.terminalArgs(container, account, slash.guestPrompt(book))
 }
