@@ -2,11 +2,15 @@
 
 Stand 16.12.2026 · [Übersicht](antigem-integration.md) · [Teststand](antigem-teststand.md) · [Schnellbefehle](antigem-befehle-und-ssh.md)
 
-Im Zweig `antigem-canary` enthält die ARM64-Test-APK eine **eigene Droidspaces-Engine**. Die separate Droidspaces-App kann deinstalliert bleiben. Ihre Container und ihr Boot-Modul werden weder gesucht noch verändert. Der [Neun-Schritte-Plan](antigem-droidspaces-plan.md) beschreibt den Weg zur gemeinsamen Umgebung. Die Canary-APK **Environments** enthält auch den Ubuntu-Installer. Wer bereits einen Gast hat, kann ihn weiterverwenden. IDE, Agenten, Dateiansicht und Builds verwenden weiterhin ihre bisherige Umgebung.
+Im Zweig `antigem-canary` enthält die ARM64-Test-APK eine **eigene Droidspaces-Engine**. Die separate Droidspaces-App kann deinstalliert bleiben. Ihre Container und ihr Boot-Modul werden weder gesucht noch verändert. Der [Neun-Schritte-Plan](antigem-droidspaces-plan.md) beschreibt den Weg zur gemeinsamen Umgebung. Die Canary-APK **DS-Shell** enthält auch den Ubuntu-Installer. Wer bereits einen Gast hat, kann ihn weiterverwenden. IDE, Agenten, Dateiansicht und Builds verwenden weiterhin ihre bisherige Umgebung.
 
 ## Das richtige Ubuntu finden
 
-Das normale **Plus** öffnet die eingestellte Standardumgebung. Für einen weiteren Gast-Tab im Sitzungsmenü **Droidspaces-Engine → ubuntu-2404 → Tab öffnen** wählen. Das Präfix **DS** oder **Chroot** bleibt auch dann sichtbar, wenn Codex den Fenstertitel ändert. Die folgenden Werte stammen vom Testgerät. Die Benutzerkennung im Chroot kann auf einem anderen Gerät abweichen.
+Das normale **Plus** öffnet die eingestellte Standardumgebung. Für einen Gast-Tab im Sitzungsmenü oder in der Seitenleiste **Neue Droidspaces-Shell** wählen. Beim ersten Aufruf erkennt AntiGem einen einzelnen laufenden Ubuntu-Gast mit eindeutigem Benutzer automatisch. Andernfalls öffnet sich die Verwaltung. Für weitere Tabs merkt sich die App das geprüfte Ziel bis zum Ende des App-Prozesses. Eine kurze Prüfung der Prozesskennung bleibt erhalten. Der Login prüft erneut die Kennung und das Benutzerkonto. Der Kerneltest läuft nur bei der Einrichtung und auf ausdrückliche Anforderung.
+
+Unter **Where agents run** befindet sich unter der lokalen Umgebung die eigene **Droidspaces-Engine**-Karte. Die Zeile **ubuntu-2404** öffnet die Verwaltung des Gasts. **Engine und Einrichtung** öffnet die Gesamtübersicht. **Läuft** zeigt den Zustand des Gasts. Die Auswahl der Agentenumgebung steht weiter oben.
+
+Das Präfix **DS** oder **Chroot** bleibt auch dann sichtbar, wenn Codex den Fenstertitel ändert. Die folgenden Werte stammen vom Testgerät. Die Benutzerkennung im Chroot kann auf einem anderen Gerät abweichen.
 
 | Merkmal | Ubuntu-Chroot | Droidspaces |
 | --- | --- | --- |
@@ -24,7 +28,7 @@ Die Auswahl gilt nur für die Diagnose. Die Codex-Einstellungen zeigen an, wo ei
 
 ## Engine auf dem Gerät testen
 
-1. Im vollständigen Terminal das Sitzungsmenü oder die Seitenleiste öffnen und **Droidspaces-Engine** wählen. Für Einrichtung und Verwaltung der Engine benötigt AntiGem Android-Root. Der Aufruf prüft zunächst den Installationsstand.
+1. In **Where agents run** die **Droidspaces-Engine** öffnen. Für Einrichtung und Verwaltung der Engine benötigt AntiGem Android-Root. Der Aufruf prüft zunächst den Installationsstand.
 2. **Engine einrichten und prüfen** wählen. Die Dateien kommen aus der APK. Android-Root kopiert sie nach `/data/local/antigem/droidspaces/releases/<Prüfsumme>`. AntiGem prüft alle acht Dateien anhand des Manifests aus der APK. Erst nach erfolgreicher Prüfung ersetzt es den Verweis `bin`. Unerwartete Verzeichnisse oder Prüfsummen führen zum Abbruch. Ein Update setzt voraus, dass der eigene Dienst und die Container gestoppt sind.
 3. **Droidspaces 7.6.0 · ARM64**, **Direktmodus** und den Pfad zum bisherigen Ubuntu kontrollieren. Auf dem Testgerät ist das `/data/local/antigem/ubuntu-26.04/home/ubuntu/projects`. Ein vorhandener Ordner und die passende UID belegen noch keinen Schreibzugriff im Gast.
 4. Die Prüfungen für Namespaces, systemd, NAT, Terminal, Loop und ext4 sowie Besitzerzuordnung ablesen. Ein fehlender Netzwerk-Bridge-Treiber allein verhindert NAT mit veth nicht. Die Engine verwendet für die Diagnose kurzlebige Testgeräte und speichert Netzwerkmerkmale pro Boot. Die Prüfung startet keinen Gast. Beim erneuten Öffnen führt **Geräteunterstützung prüfen** die Tests noch einmal aus.
@@ -62,7 +66,25 @@ Mit `exit` endet der Tab. Der Gast läuft weiter. Zum Beenden im Engine-Dialog *
 | `/sdcard` | Falls `/storage/emulated/0` existiert, wird ein schreibgeschützter Bind-Mount angefordert. Android-FUSE und SELinux können auch den Lesezugriff einschränken. |
 | `/opt/antigem` | Gehört zum jeweiligen System. Die Anbindung von `adev` und der IDE-Bridge im Gast ist noch offen. |
 
-Das Standardkonto heißt `ubuntu`. Die Passwörter für root und ubuntu sind gesperrt. Der Installer entfernt die mitgelieferten SSH-Hostschlüssel und deaktiviert die SSH-Dienste einschließlich Socket-Aktivierung. Das Terminal verwendet die lokale Engine. Bei der optionalen privilegierten Installation entfällt die Isolation der Benutzerkennungen. Dann erhält der normale Gastbenutzer die UID des Quellordners, sofern diese zwischen 10000 und 65533 liegt. Die Wahl erfolgt nur bei der Einrichtung und erfordert die separate Bestätigung **Privilegiert installieren**.
+Das Standardkonto heißt `ubuntu`. Direkt nach der Installation sind die Passwörter für root und ubuntu gesperrt. Der Installer entfernt die mitgelieferten SSH-Hostschlüssel und deaktiviert die SSH-Dienste einschließlich Socket-Aktivierung. Das Terminal verwendet die lokale Engine. Bei der optionalen privilegierten Installation entfällt die Isolation der Benutzerkennungen. Dann erhält der normale Gastbenutzer die UID des Quellordners, sofern diese zwischen 10000 und 65533 liegt. Die Wahl erfolgt nur bei der Einrichtung und erfordert die separate Bestätigung **Privilegiert installieren**.
+
+### sudo mit eigenem Passwort einrichten
+
+Es gibt kein Standardpasswort. Eine frische Installation hat auch keine Mitgliedschaft für `ubuntu` in der Gruppe `sudo`. Daher scheitert die Paketverwaltung selbst dann, wenn bereits ein anderes Ubuntu auf dem Gerät eingerichtet ist.
+
+1. In **Where agents run → Droidspaces-Engine** die Zeile **ubuntu-2404** öffnen. Den Gast bei Bedarf starten und **ubuntu** auswählen.
+2. **sudo für ubuntu einrichten** wählen und den Hinweis bestätigen. Die Schaltfläche setzt den laufenden, von AntiGem eingerichteten Ubuntu-Gast mit passender Projektfreigabe und Benutzerkennung voraus.
+3. Im separaten Terminal auf die Aufforderung von `passwd` warten. Das neue Passwort zweimal direkt auf der Tastatur eingeben. Während der Eingabe bleiben die Zeichen unsichtbar. Das Passwort gehört weder in den Chat noch in eine Befehlszeile oder die Schnellbefehle.
+4. Nach der Erfolgsmeldung das Einrichtungsfenster schließen und **Neue Droidspaces-Shell** öffnen. Bereits laufende Prozesse behalten ihre bisherige Gruppenzugehörigkeit. Ein Container-Neustart ist für eine neue Anmeldung nicht erforderlich.
+5. In der neuen Shell die folgenden Befehle einzeln aufrufen. `id -nG` muss `sudo` enthalten. Zum Aktualisieren das gerade gesetzte Passwort verwenden.
+
+```bash
+cat /proc/1/comm
+id -nG
+sudo apt update
+```
+
+Spätere Passwortänderungen sind direkt im Gast mit `passwd` möglich. Die Einrichtung über AntiGem setzt auch ein vorhandenes Passwort neu. Das Root-Konto bleibt gesperrt. Die Aufgabe erteilt keine pauschale passwortlose Freigabe. Bei einem Abbruch nach erfolgreicher Passwortänderung, aber vor der Aufnahme in die Gruppe, die Einrichtung erneut ausführen. Die Meldung zu `/var/lib/apt/lists/partial` rechtfertigt keine pauschale Änderung von Dateirechten.
 
 ### Optionaler Root-Dienst
 

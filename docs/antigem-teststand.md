@@ -2,7 +2,24 @@
 
 Stand 16.12.2026 · [Übersicht](antigem-integration.md) · [Sicherung und Wiederherstellung](antigem-sichern.md) · [Gitea Actions](antigem-gitea.md)
 
-## Canary mit separater Build-Diagnose und Jobsteuerung
+## Canary mit direkter DS-Shell und eigener Containerkarte
+
+Der Stand für **AntiGem-Canary-2.0.9-beta.7-DS-Shell.apk** ist `7fc86965`, das Sprachpaket liegt bei `73fd28b`. Die zugehörige lokale Sicherung enthält nach erfolgreicher Paketprüfung `Pruefung.txt` und `SHA256SUMS`. Die App-Kennung bleibt `ai.antidev`. Vor dem Aktualisieren Arbeit sichern und laufende Sitzungen beenden. Das Gastabbild bleibt erhalten.
+
+| Prüfung | Ergebnis |
+| --- | --- |
+| Bestand | Der Nutzer bestätigte die getrennte Anzeige der beiden Build-Umgebungen in der vorherigen APK. Das DS-Konto `ubuntu` hatte auf dem Gerät ein gesperrtes Passwort und keine sudo-Berechtigung. |
+| Tests | 131 Android-Unit-Tests in 24 Gruppen bestanden, davon 27 für Droidspaces. Alle 29 ausgewählten Python-Tests bestanden. Der deutsche Sprachbestand enthält alle 97 Droidspaces-Texte. |
+| Schnellstart | Den kompilierten Code zur Zielauswahl im bisherigen Chroot mit der laufenden AntiGem-Engine geprüft. Die erste Auswahl dauerte über `android-su` 1.789 ms einschließlich Engine-Status, Liste, Konto und Prüfung. Die drei folgenden Abfragen derselben PID dauerten 114, 108 und 109 ms. Die Messung endet vor dem PTY-Start und enthält keine UI-Zeiten. |
+| Passwort | Der Test prüfte das Hostverzeichnis, die PID, die Benutzerkennung und die sudo-Konfiguration im laufenden Gast. Die Änderungen an Passwort und Gruppe waren durch Testbefehle ersetzt. Mit und ohne steuerndes Terminal verhinderten ein Abbruch und ein gesperrtes Konto die Gruppenvergabe. Beide Konten und die vorhandenen Gruppen blieben unverändert. |
+
+**Bedienprobe nach dem Update**
+
+1. In **Where agents run** die Karte unter der lokalen Installation prüfen. **ubuntu-2404** öffnet die Gastverwaltung. Nur das Chroot darf derzeit als aktive Agentenumgebung erscheinen, wenn es als Standard gewählt ist.
+2. Bei laufendem Ubuntu zweimal **Neue Droidspaces-Shell** wählen, einmal über das Sitzungsmenü und einmal über die Seitenleiste. Beide Tabs sollen ohne Verwaltungsdialog starten. Mit `echo $$` unterschiedliche Shell-Prozesse bestätigen. Das normale Plus behält das Standardziel.
+3. Die [optionale Passwortvergabe](antigem-droidspaces.md#sudo-mit-eigenem-passwort-einrichten) selbst ausführen. In einem neuen Tab `id -nG` und `sudo apt update` prüfen. Die echte Passwortvergabe und die Bedienprobe der neuen UI stehen aus.
+
+## Frühere Canary mit separater Build-Diagnose und Jobsteuerung
 
 **AntiGem-Canary-2.0.9-beta.7-Environments.apk** aus `b33f7e04` aktualisiert `ai.antidev` mit Versionscode 168 und derselben Debug-Signatur wie die Ubuntu-APK. Das Ubuntu-Abbild und der X11-Begleiter können weiterverwendet werden. Vor dem Update Arbeit sichern und laufende Sitzungen beenden. Die Installation und die Bedienprobe der neuen Oberfläche auf dem Telefon stehen noch aus.
 
