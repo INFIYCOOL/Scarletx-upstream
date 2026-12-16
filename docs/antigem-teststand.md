@@ -6,6 +6,10 @@ Stand 16.12.2026 · [Übersicht](antigem-integration.md) · [Sicherung und Wiede
 
 Für diesen Test `AntiGem-Dev-2.0.9-beta.7-AliasCheck.apk` verwenden. Vor dem Aktualisieren Befehle exportieren, Arbeit sichern und laufende Sitzungen beenden. X11 bleibt unverändert.
 
+Die ARM-Debug-APK aus `7db3cfe6` hat Paketname `ai.antidev`, Versionscode 168 und dieselbe Signatur wie die vorherige Aliases-APK. SHA-256 der Datei ist `71c9708d64592a091abc37ad399ccbd669977d4ff18d29999eff8f01fea9d223`. Das deutsche Paket ist auf `c5c505e` festgelegt. Beide Sprachen enthalten alle 283 Texte der Schnellbefehle.
+
+Bestanden haben 96 ausgewählte Android-Unit-Tests, 217 Go-Tests und 14 Python-Tests. Der neue Test prüft Auswahl, Widerruf, Verlauf und konkurrierende Änderungen. Der separate Bash-Test lief mit den Ubuntu-Profilen, einem lokalen SSH-Ersatz und dem Terminalparser. APK, IDE-Bridges, X11-Paar und Setup-Dateien wurden geprüft. Die APK wurde für diese Prüfung nicht installiert. Folgende Bedienprobe bleibt auf dem Gerät offen.
+
 1. Dem globalen Befehl `pwd` den Alias `wo` geben und den Direktstart ausgeschaltet lassen. In einem neuen Bash-Tab `/wo` eingeben. Unter der Vorschau den Haken setzen. Dabei darf kein Befehl ins Terminal geschrieben werden.
 2. In einem neuen Tab muss `/wo` den Pfad ohne Dialog ausgeben. Über das Blitzmenü den Befehl öffnen und den Haken entfernen. Ein weiterer neuer Tab muss wieder die Vorschau öffnen.
 3. Ein Alias mit einer Eingabevariable oder einer Ordnerbindung muss weiter die Vorschau anzeigen. Der Hinweis erklärt, warum der Haken dort fehlt. Ein Import setzt den Direktstart zurück.

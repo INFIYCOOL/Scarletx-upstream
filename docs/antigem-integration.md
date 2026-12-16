@@ -10,6 +10,7 @@ Stand 15.12.2026. **AntiGem hat bereits eine IDE.** Die Erweiterungen verwenden 
 - [Umgebungen und Android-Versionen](antigem-build-tools.md) mit PATH, Projektanforderungen, Mehrfachauswahl und Lizenzprüfung.
 - [Ubuntu ARM64 und aapt2](antigem-ubuntu-arm64-build-tools.md) mit den Gründen für das separate Werkzeug und einem reproduzierbaren Test.
 - [Freigaben und Mounts](antigem-chroot-mounts.md) mit der Korrektur für mksh sowie der Unterscheidung zwischen gesichertem Eintrag und aktivem Mount.
+- [Droidspaces als weitere Linux-Umgebung](antigem-droidspaces.md) mit dem systemd-Gerätetest, der Wahl zwischen Host und NAT, dem Katalogfehler und dem Entwurf für Terminal und IDE.
 - [Tastaturkorrektur und Termux:X11 Dev](antigem-x11-tastatur.md) für XFCE und LXQt, gemeinsamer Build und Gerätetest.
 - [Schnellbefehle und Variablen](antigem-befehle-und-ssh.md) über den Blitz neben dem Sitzungsnamen. Terminal, Run und IDE teilen Kategorien, Favoriten und Sicherungen. Der SSH-Schlüsselgenerator und Wine sind zurückgestellt.
 

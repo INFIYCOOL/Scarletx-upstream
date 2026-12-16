@@ -32,6 +32,7 @@ Edit `scripts/changelog_dev.json` and run `python3 scripts/changelog_dev.py` to 
 - Add optional command aliases such as /ssh_nas. By default an alias opens review. A user can opt a fixed global one-line command into execution in a new Bash tab. Folder commands and variable templates stay in review. JSON and XML retain shortcuts and reset execution permissions on import.
 - Keep the dragged row under the same finger across direction changes. Animate the gap, scroll at the edges and change the draft list only on release. Add regression tests and German instructions for the Aliases APK.
 - Let users turn direct Bash execution on or off for one fixed global alias in the terminal preview. Save the choice immediately for new tabs without sending input to the current shell. Explain ineligible commands, update English and German, and test opt-in, revocation and stale previews.
+- Document the AliasCheck APK verification and a Droidspaces 7.5.0 feasibility test. Compare the existing chroot with systemd in a container, cover networking and permissions, explain the catalog TLS error and outline a terminal-first integration. No runtime switch is included.
 
 ## 2.0.9-beta.6
 
