@@ -3,10 +3,8 @@ package ai.antigem.data.jarvis
 import android.content.Context
 import android.media.AudioAttributes
 import android.media.AudioFocusRequest
-import android.media.AudioFormat
-import android.media.AudioManager
-import android.media.AudioTrack
 import android.media.MediaPlayer
+import android.media.PlaybackParams
 import android.os.Build
 import android.speech.tts.TextToSpeech
 import android.speech.tts.UtteranceProgressListener
@@ -500,68 +498,59 @@ object JarvisVoice {
         }
     }
 
-    private suspend fun playSpeech(audio: SpeechAudio) {
-        if (audio.format == "pcm") {
-            playPcm(audio.bytes, audio.pcmRate)
+    /** Start playback and return a Job immediately (non-blocking). Caller joins when it needs to wait. */
+    private fun playSpeech(audio: SpeechAudio): Job = scope.launch {
+        val bytes = if (audio.format == "pcm") {
+            // Wrap PCM in a WAV header so MediaPlayer (with setPlaybackParams speed control) can play it.
+            pcmToWav(audio.bytes, audio.pcmRate)
         } else {
-            val file = File(app.cacheDir, "jarvis_tts_${System.nanoTime()}.${audio.format}")
-            withContext(Dispatchers.IO) { file.writeBytes(audio.bytes) }
-            try {
-                playFile(file)
-            } finally {
-                file.delete()
-            }
+            audio.bytes
+        }
+        val ext = if (audio.format == "pcm") "wav" else audio.format
+        val file = File(app.cacheDir, "jarvis_tts_${System.nanoTime()}.$ext")
+        withContext(Dispatchers.IO) { file.writeBytes(bytes) }
+        try {
+            playFile(file, JarvisPreferences.ttsRate.value.coerceIn(0.4f, 2.5f))
+        } finally {
+            file.delete()
         }
     }
 
-    /** Raw PCM (16-bit mono) through AudioTrack: MediaPlayer cannot play a stream without a header. */
-    private suspend fun playPcm(bytes: ByteArray, rate: Int) {
-        if (bytes.isEmpty()) return
-        withContext(Dispatchers.IO) {
-            val minBuf = AudioTrack.getMinBufferSize(rate, AudioFormat.CHANNEL_OUT_MONO, AudioFormat.ENCODING_PCM_16BIT)
-            val track = try {
-                AudioTrack.Builder()
-                    .setAudioAttributes(
-                        AudioAttributes.Builder()
-                            .setUsage(AudioAttributes.USAGE_ASSISTANT)
-                            .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
-                            .build()
-                    )
-                    .setAudioFormat(
-                        AudioFormat.Builder()
-                            .setSampleRate(rate)
-                            .setEncoding(AudioFormat.ENCODING_PCM_16BIT)
-                            .setChannelMask(AudioFormat.CHANNEL_OUT_MONO)
-                            .build()
-                    )
-                    .setTransferMode(AudioTrack.MODE_STREAM)
-                    .setBufferSizeInBytes(maxOf(minBuf, rate))
-                    .build()
-            } catch (e: Exception) {
-                Log.w(TAG, "PCM AudioTrack: ${e.message}")
-                return@withContext
-            }
-            try {
-                track.play()
-                var off = 0
-                while (off < bytes.size) {
-                    val w = track.write(bytes, off, bytes.size - off)
-                    if (w <= 0) break
-                    off += w
-                }
-                // wait for the buffered tail to be heard (the head position counts played frames)
-                val frames = off / 2
-                val started = System.currentTimeMillis()
-                val cap = 5_000L + frames * 1000L / rate
-                while (track.playbackHeadPosition < frames && System.currentTimeMillis() - started < cap) delay(50)
-            } finally {
-                runCatching { track.stop() }
-                runCatching { track.release() }
-            }
+    /** 16-bit mono PCM → WAV in memory, so MediaPlayer can play it with native setPlaybackParams speed control. */
+    private fun pcmToWav(pcm: ByteArray, sampleRate: Int): ByteArray {
+        val channels = 1
+        val bitsPerSample = 16
+        val byteRate = sampleRate * channels * bitsPerSample / 8
+        val blockAlign = channels * bitsPerSample / 8
+        val dataSize = pcm.size
+        val header = ByteArray(44)
+        var off = 0
+        fun put(b: Byte) { header[off++] = b }
+        fun putInt(v: Int) {
+            put((v and 0xff).toByte()); put((v shr 8 and 0xff).toByte()); put((v shr 16 and 0xff).toByte()); put((v shr 24 and 0xff).toByte())
         }
+        fun putShort(v: Int) { put((v and 0xff).toByte()); put((v shr 8 and 0xff).toByte()) }
+        // RIFF header
+        put('R'.code.toByte()); put('I'.code.toByte()); put('F'.code.toByte()); put('F'.code.toByte())
+        putInt(36 + dataSize)
+        put('W'.code.toByte()); put('A'.code.toByte()); put('V'.code.toByte()); put('E'.code.toByte())
+        // fmt subchunk
+        put('f'.code.toByte()); put('m'.code.toByte()); put('t'.code.toByte()); put(' '.code.toByte())
+        putInt(16)        // subchunk size
+        putShort(1)       // audio format = PCM
+        putShort(channels)
+        putInt(sampleRate)
+        putInt(byteRate)
+        putShort(blockAlign)
+        putShort(bitsPerSample)
+        // data subchunk
+        put('d'.code.toByte()); put('a'.code.toByte()); put('t'.code.toByte()); put('a'.code.toByte())
+        putInt(dataSize)
+        return header + pcm
     }
 
-    private suspend fun playFile(file: File) {
+    /** Play an audio file via MediaPlayer with the given playback speed (API 23+). */
+    private suspend fun playFile(file: File, speed: Float) {
         suspendCancellableCoroutine<Unit> { cont ->
             val mp = MediaPlayer()
             player = mp
@@ -571,6 +560,9 @@ object JarvisVoice {
                     .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
                     .build()
             )
+            if (Build.VERSION.SDK_INT >= 23) {
+                mp.setPlaybackParams(PlaybackParams().setSpeed(speed.coerceIn(0.5f, 2.0f)))
+            }
             mp.setOnCompletionListener { runCatching { mp.release() }; if (player === mp) player = null; if (cont.isActive) cont.resume(Unit) }
             // a player that stops without "completed" (audio route changed, decoder hiccup) must not leave Jarvis
             // "speaking" forever: once it played and then stays silent for 3 s it counts as finished
@@ -599,6 +591,26 @@ object JarvisVoice {
                 if (cont.isActive) cont.resume(Unit)
             }
         }
+    }
+
+    /** Adjust playback speed of the currently playing MediaPlayer, if any (API 23+). No-op if no player is active. */
+    fun setPlaybackSpeed(speed: Float) {
+        val p = player
+        if (p != null && Build.VERSION.SDK_INT >= 23) {
+            p.setPlaybackParams(PlaybackParams().setSpeed(speed.coerceIn(0.5f, 2.0f)))
+        }
+    }
+
+    /** Pause the currently playing MediaPlayer if any (native MediaPlayer.pause). */
+    fun pausePlayback() {
+        val p = player
+        if (p != null && p.isPlaying) p.pause()
+    }
+
+    /** Resume the paused MediaPlayer if any (native MediaPlayer.start). */
+    fun resumePlayback() {
+        val p = player
+        if (p != null && !p.isPlaying) p.start()
     }
 
     // ---- voice picker: the speech models an API offers, with friendly labels, and a sample per choice
