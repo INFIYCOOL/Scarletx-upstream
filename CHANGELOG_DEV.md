@@ -8,6 +8,7 @@ Edit `scripts/changelog_dev.json` and run `python3 scripts/changelog_dev.py` to 
 ## 2.0.9
 
 - Merge AntiGem 2.0.9 Final (stable, version code 169) from standalone including its published changelog and upstream version feed. Keep the Canary package, the native Droidspaces engine, both terminal paths, Quick Commands, IDE and build tooling on the v2 codebase.
+- Bundle 63 additional German translations for message queues, OpenCode accounts, Teams and terminal settings. Preserve Canary's 1,577 existing strings and English fallback. Pin the verified language index in the Canary Gitea build.
 
 ## 2.0.9-beta.7
 

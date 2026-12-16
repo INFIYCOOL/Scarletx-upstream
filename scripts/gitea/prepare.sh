@@ -21,7 +21,7 @@ fetch_pinned() {
     [[ $(git -C "$dir" rev-parse HEAD) == "$2" ]]
 }
 if [[ ${CANARY_ENGINE:-false} == true ]]; then
-    fetch_pinned antigem_languages 73fd28b2458032a07e4645d241209803ebea2ea7
+    fetch_pinned antigem_languages 47dc974571f3f3f378ed9a8e836788496a3c6576
 else
     fetch_pinned antigem_languages 2f243c9a700c4f9cb764d7d3afd423574953e33f
 fi
