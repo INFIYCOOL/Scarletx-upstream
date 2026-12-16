@@ -19,13 +19,21 @@ check_repo() {
     fi
 }
 
-check_repo "$app" standalone-dev
+app_branch=$(git -C "$app" branch --show-current)
+case "$app_branch" in
+    standalone-dev|antigem-canary) check_repo "$app" "$app_branch" ;;
+    *) fail "In $app wird standalone-dev oder antigem-canary erwartet." ;;
+esac
 plugin_branch=$(git -C "$plugins" branch --show-current)
 case "$plugin_branch" in
     toolchain-dev|android-tools-dev) check_repo "$plugins" "$plugin_branch" ;;
     *) fail "In $plugins wird toolchain-dev oder android-tools-dev erwartet." ;;
 esac
-if [ -d "$languages" ]; then check_repo "$languages" languages-dev; fi
+if [ -d "$languages" ]; then
+    language_branch=languages-dev
+    if [ "$app_branch" = antigem-canary ]; then language_branch=antigem-canary; fi
+    check_repo "$languages" "$language_branch"
+fi
 if [ -d "$x11" ]; then check_repo "$x11" antigem-x11-dev; fi
 # Keep private reference images out of exports, including through older commits.
 sensitive=$(git -C "$app" log --full-history -1 --format=%H HEAD -- ':(top,icase)Screenshots/')
@@ -46,10 +54,10 @@ bundle() {
     git -C "$dir" log --reverse --format='%h  %s%n%b' "$base..$oid" > "$dest/$repo-Aenderungen.txt"
 }
 
-bundle antigem "$app" standalone-dev 464aa0b818cd2ecfd58323ebf70f7d8f94e1fd1d
+bundle antigem "$app" "$app_branch" 464aa0b818cd2ecfd58323ebf70f7d8f94e1fd1d
 bundle antigem_plugins "$plugins" "$plugin_branch" 35ebc3545923ffccf90d130c3259b553763f058e
 if [ -d "$languages" ]; then
-    bundle antigem_languages "$languages" languages-dev 3282c890c40c1cea0dab920439ab7995c3da6a2a
+    bundle antigem_languages "$languages" "$language_branch" 3282c890c40c1cea0dab920439ab7995c3da6a2a
 fi
 if [ -d "$x11" ]; then
     bundle termux-x11 "$x11" antigem-x11-dev 3b7cc0a6258dbce483de4b20bc62161ad8ef3e87
