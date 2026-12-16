@@ -1,6 +1,6 @@
 {
-  "version_code": 2090008,
-  "version_name": "F2.0.9-beta.7",
+  "version_code": 2090009,
+  "version_name": "F2.0.10",
   "min_supported_version_code": 2,
   "changelog": [
     "Removed the app message queue: messages sent while an agent is working now go straight to that agent (each agent's own queue applies; Stop still interrupts the current reply)",

@@ -400,7 +400,6 @@ object JarvisVoice {
             put("input", text)
             put("voice", voice)
             put("speed", JarvisPreferences.ttsRate.value.toDouble().coerceIn(0.25, 4.0))
-            put("response_format", "pcm")
         }.toString()
         val req = Request.Builder()
             .url("$base/audio/speech")
@@ -410,7 +409,6 @@ object JarvisVoice {
         http.newCall(req).execute().use { resp ->
             if (!resp.isSuccessful) error("HTTP ${resp.code} ${resp.body?.string().orEmpty().take(160)}")
             val bytes = resp.body?.bytes() ?: return null
-            // the API may send MP3 (what we ask), or WAV/OGG/FLAC/raw PCM whatever it has: keep its type
             return SpeechAudio(bytes, resp.header("Content-Type").orEmpty())
         }
     }
