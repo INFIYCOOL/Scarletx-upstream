@@ -54,6 +54,7 @@ Edit `scripts/changelog_dev.json` and run `python3 scripts/changelog_dev.py` to 
 - Show the install and update destination in Codex settings. Include English and German environment labels and a read-only guest view.
 - Test shell inventory with a clean guest, a stopped guest, a changed account or PID, long scripts, and a mismatched zipalign alongside a working aapt2.
 - Keep the original Ubuntu runtime visible beside changing chat titles in the terminal switcher. Label the new-session command with its destination.
+- Restore Bash job control in new Droidspaces tabs when the guest user switch leaves the shell without a controlling terminal. Keep the existing login when a terminal is attached.
 
 ## 2.0.9-beta.6
 

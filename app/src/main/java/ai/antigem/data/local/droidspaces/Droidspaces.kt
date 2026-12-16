@@ -227,10 +227,15 @@ internal class Droidspaces(
             val login = buildString {
                 append("[ -t 0 ] && [ -t 1 ] && [ \"\$(id -u)\" = '${account.uid}' ] && ")
                 append("[ \"\$(id -un)\" = '${account.name}' ] && cd \"\$HOME\" || exit 45; ")
+                val shell = "exec ${account.shell} -il"
                 if (account.shell.endsWith("/bash")) {
                     append("export PROMPT_COMMAND=${RunCommand.quote(bashPrompt)}; ")
+                    // su -c can leave the PTY fds open but detach the controlling terminal.
+                    // Give Bash its own PTY only in that case. No session transcript is kept.
+                    append("if [ -x /usr/bin/script ] && ! ( : </dev/tty ) 2>/dev/null; then ")
+                    append("exec /usr/bin/script -qec '$shell' /dev/null; fi; ")
                 }
-                append("exec ${account.shell} -il")
+                append(shell)
             }
             // Droidspaces builds a 4096-byte su -c line. Keep the whole login in one argument.
             val script = "/bin/sh -c " + RunCommand.quote(login)

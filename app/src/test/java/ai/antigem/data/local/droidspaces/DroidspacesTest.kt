@@ -116,6 +116,17 @@ class DroidspacesTest {
         assertTrue(runCatching { Droidspaces.terminalArgs(Container("off"), user, "") }.isFailure)
     }
 
+    @Test fun interactiveBashOnlyReattachesWhenTheControllingTerminalIsMissing() {
+        val line = Droidspaces.terminalArgs(guest, user, "test_prompt").last()
+        assertTrue(line.contains("[ -x /usr/bin/script ] && ! ( : </dev/tty ) 2>/dev/null"))
+        assertTrue(line.indexOf("id -un") in 0 until line.indexOf("exec /usr/bin/script -qec"))
+        assertTrue(line.indexOf("export PROMPT_COMMAND") in 0 until line.indexOf("exec /usr/bin/script -qec"))
+        assertTrue(line.contains("/dev/null; fi; exec /bin/bash -il"))
+        val sh = Droidspaces.terminalArgs(guest, user.copy(shell = "/bin/sh"), "").last()
+        assertFalse(sh.contains("/usr/bin/script"))
+        assertTrue(sh.contains("exec /bin/sh -il"))
+    }
+
     @Test fun guestLoginReceivesGlobalAliasesButNoBodiesValuesOrProjectAliases() {
         val book = QuickLibrary(commands = listOf(
             QuickCommand(name = "NAS", body = "ssh hidden-host", alias = "ssh_nas", direct = true),
