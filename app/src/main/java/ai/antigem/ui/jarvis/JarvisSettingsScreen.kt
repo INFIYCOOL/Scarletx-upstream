@@ -116,13 +116,12 @@ fun JarvisSettingsScreen(cardBg: Color, cardBorder: BorderStroke, onOpen: (Jarvi
             Text(L.jarvis.settings.jarvisIsStarting, fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f))
             return@Column
         }
-        val c = ai.antigem.theme.AppColors
         val I = androidx.compose.material.icons.Icons.Outlined
         fun row(page: JarvisSettingsPage, icon: androidx.compose.ui.graphics.vector.ImageVector, tint: Color, title: String, value: String? = null) =
             ai.antigem.ui.settings.SettingsRowItem(icon, tint, title, value) { onOpen(page) }
         listOf(
             listOfNotNull(
-                row(JarvisSettingsPage.AGENT, I.SmartToy, c.info, L.jarvis.settings.voiceAgentModel, when (agentName) {
+                row(JarvisSettingsPage.AGENT, I.SmartToy, AppColors.info, L.jarvis.settings.voiceAgentModel, when (agentName) {
                     AgentKind.AGY.name -> L.common.antigravity
                     AgentKind.CLAUDE.name -> L.common.claudeCode
                     AgentKind.OPENCODE.name -> "OpenCode"
@@ -130,15 +129,15 @@ fun JarvisSettingsScreen(cardBg: Color, cardBorder: BorderStroke, onOpen: (Jarvi
                     AgentKind.DSH.name -> L.common.deepseekHarness
                     else -> L.jarvis.settings.notSet
                 }),
-                row(JarvisSettingsPage.PERSONALITY, I.Face, c.accentPink, L.jarvis.settings.personalityYou),
+                row(JarvisSettingsPage.PERSONALITY, I.Face, AppColors.accentPink, L.jarvis.settings.personalityYou),
                 // the setup checklist is only for a Jarvis that is turned on
-                if (enabled) row(JarvisSettingsPage.SETUP, I.Checklist, c.success, L.jarvis.settings.setup) else null
+                if (enabled) row(JarvisSettingsPage.SETUP, I.Checklist, AppColors.success, L.jarvis.settings.setup) else null
             ),
             // "chat only": nothing listens or speaks, so those pages are hidden
             if (!voiceSide) emptyList() else listOf(
-                row(JarvisSettingsPage.WAKE, I.Hearing, c.accentTeal, L.jarvis.settings.wakingJarvis, if (hotword == "phrase") L.jarvis.settings.wakePhrase else L.jarvis.settings.button),
-                row(JarvisSettingsPage.LISTEN, I.Mic, c.accentIndigo, L.jarvis.settings.listeningSending, if (autoSend) L.jarvis.settings.autoSend else L.jarvis.settings.manualSend),
-                row(JarvisSettingsPage.VOICE, I.RecordVoiceOver, c.accentAlt, L.jarvis.settings.voiceOutput, when {
+                row(JarvisSettingsPage.WAKE, I.Hearing, AppColors.accentTeal, L.jarvis.settings.wakingJarvis, if (hotword == "phrase") L.jarvis.settings.wakePhrase else L.jarvis.settings.button),
+                row(JarvisSettingsPage.LISTEN, I.Mic, AppColors.accentIndigo, L.jarvis.settings.listeningSending, if (autoSend) L.jarvis.settings.autoSend else L.jarvis.settings.manualSend),
+                row(JarvisSettingsPage.VOICE, I.RecordVoiceOver, AppColors.accentAlt, L.jarvis.settings.voiceOutput, when {
                     quiet -> L.jarvis.settings.quiet
                     engine == "google_cloud" -> L.jarvis.settings.googleCloud
                     engine == "openai" -> "OpenAI"
@@ -146,16 +145,16 @@ fun JarvisSettingsScreen(cardBg: Color, cardBorder: BorderStroke, onOpen: (Jarvi
                 })
             ),
             listOf(
-                row(JarvisSettingsPage.TASKS, I.TaskAlt, c.warning, L.jarvis.settings.managerTasks),
-                row(JarvisSettingsPage.APPROVALS, I.VerifiedUser, c.danger, L.common.approvals, when (policy) {
+                row(JarvisSettingsPage.TASKS, I.TaskAlt, AppColors.warning, L.jarvis.settings.managerTasks),
+                row(JarvisSettingsPage.APPROVALS, I.VerifiedUser, AppColors.danger, L.common.approvals, when (policy) {
                     "auto_readonly" -> L.jarvis.settings.autoReadOnly
                     "auto_except_risky" -> L.jarvis.settings.autoNotRisky
                     "auto_all" -> L.jarvis.settings.autoAll
                     else -> L.jarvis.settings.askEachTime
                 }),
-                row(JarvisSettingsPage.SCREEN, I.Visibility, c.info, L.jarvis.settings.screenLook),
-                row(JarvisSettingsPage.CHAT, I.ChatBubbleOutline, c.primary, L.jarvis.settings.jarvisChat),
-                row(JarvisSettingsPage.IN_CHAT, I.QuestionAnswer, c.accentTeal, L.jarvis.settings.jarvisInChat, if (inChat) L.common.on else L.common.off)
+                row(JarvisSettingsPage.SCREEN, I.Visibility, AppColors.info, L.jarvis.settings.screenLook),
+                row(JarvisSettingsPage.CHAT, I.ChatBubbleOutline, AppColors.primary, L.jarvis.settings.jarvisChat),
+                row(JarvisSettingsPage.IN_CHAT, I.QuestionAnswer, AppColors.accentTeal, L.jarvis.settings.jarvisInChat, if (inChat) L.common.on else L.common.off)
             )
         ).filter { it.isNotEmpty() }.forEach { ai.antigem.ui.settings.SettingsRowGroup(it, cardBg) }
     }
@@ -199,9 +198,9 @@ fun JarvisSettingsSectionPage(page: JarvisSettingsPage, cardBg: Color, cardBorde
                         agentName
                     ) { P.agent.set(it); P.modelId.set("") }
                     if (agent == null) {
-                        Text(L.jarvis.settings.pickTheAgentJarvisTalksTo, fontSize = 12.5.sp, color = c.warning)
+                        Text(L.jarvis.settings.pickTheAgentJarvisTalksTo, fontSize = 12.5.sp, color = AppColors.warning)
                     } else if (agent !in enabledAgents) {
-                        Text(L.jarvis.settings.agenttitleIsTurnedOffInSettings(agentTitle), fontSize = 12.5.sp, color = c.warning)
+                        Text(L.jarvis.settings.agenttitleIsTurnedOffInSettings(agentTitle), fontSize = 12.5.sp, color = AppColors.warning)
                     }
                     val models by (when (agent) {
                         AgentKind.CLAUDE -> vm.claudeBackend.availableModels
@@ -267,7 +266,7 @@ fun JarvisSettingsSectionPage(page: JarvisSettingsPage, cardBg: Color, cardBorde
                         if (mcpProblem) {
                             Text(
                                 L.jarvis.settings.jarvisReportedThatItsAppTools(agentTitle),
-                                fontSize = 12.5.sp, color = c.warning
+                                fontSize = 12.5.sp, color = AppColors.warning
                             )
                         }
 
@@ -1262,7 +1261,7 @@ private fun PhraseEditor(phrases: List<String>, other: List<String>, otherName: 
         Spacer(Modifier.width(8.dp))
         OutlinedButton(onClick = { add() }, enabled = input.isNotBlank()) { Text(L.common.add, fontSize = 12.sp) }
     }
-    note?.let { Text(it, fontSize = 12.sp, color = c.warning) }
+    note?.let { Text(it, fontSize = 12.sp, color = AppColors.warning) }
     // nothing is active until added: suggestions are offered, never applied by themselves
     val missing = defaults.map { J.normalize(it) }.filter { it !in phrases && it !in other }
     Row {
@@ -1345,12 +1344,12 @@ private fun JarvisAvatarSection(cardBg: Color, cardBorder: BorderStroke) {
                         Box(
                             Modifier.size(52.dp).clip(androidx.compose.foundation.shape.CircleShape)
                                 .background(AppColors.surface)
-                                .border(1.dp, if (img != null) c.primary else AppColors.onSurface.copy(alpha = 0.2f), androidx.compose.foundation.shape.CircleShape)
+                                .border(1.dp, if (img != null) AppColors.primary else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.2f), androidx.compose.foundation.shape.CircleShape)
                                 .clickable(enabled = !busy) { if (img != null) menuFor = slot else pick(slot) },
                             contentAlignment = Alignment.Center
                         ) {
                             if (img != null) androidx.compose.foundation.Image(img, label(slot), Modifier.fillMaxSize())
-                            else Text("+", fontSize = 20.sp, color = AppColors.onSurface.copy(alpha = 0.5f))
+                            else Text("+", fontSize = 20.sp, color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.5f))
                         }
                         DropdownMenu(expanded = menuFor == slot, onDismissRequest = { menuFor = null }) {
                             DropdownMenuItem(text = { Text(L.common.change) }, onClick = { menuFor = null; pick(slot) })
@@ -1416,7 +1415,7 @@ private fun JCard(bg: Color, border: BorderStroke, title: String, content: @Comp
         border = border
     ) {
         Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            if (title.isNotBlank()) Text(title, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = c.primary)
+            if (title.isNotBlank()) Text(title, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = AppColors.primary)
             content()
         }
     }
