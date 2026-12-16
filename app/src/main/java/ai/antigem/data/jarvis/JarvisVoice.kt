@@ -435,7 +435,8 @@ object JarvisVoice {
             put("model", model)
             put("input", text)
             put("voice", voice)
-            put("speed", JarvisPreferences.ttsRate.value.toDouble().coerceIn(0.25, 4.0))
+            val rate = JarvisPreferences.ttsRate.value
+            if (rate != 1.0f) put("speed", rate.toDouble().coerceIn(0.25, 4.0))
         }.toString()
         val req = Request.Builder()
             .url("$base/audio/speech")
@@ -547,9 +548,6 @@ object JarvisVoice {
                     .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
                     .build()
             )
-            if (Build.VERSION.SDK_INT >= 23) {
-                mp.setPlaybackParams(PlaybackParams().setSpeed(speed.coerceIn(0.5f, 2.0f)))
-            }
             mp.setOnCompletionListener { runCatching { mp.release() }; if (player === mp) player = null; if (cont.isActive) cont.resume(Unit) }
             // a player that stops without "completed" (audio route changed, decoder hiccup) must not leave Jarvis
             // "speaking" forever: once it played and then stays silent for 3 s it counts as finished
@@ -571,7 +569,12 @@ object JarvisVoice {
             cont.invokeOnCancellation { runCatching { mp.stop() }; runCatching { mp.release() }; if (player === mp) player = null }
             try {
                 mp.setDataSource(file.absolutePath)
-                mp.setOnPreparedListener { it.start() }
+                mp.setOnPreparedListener {
+                    if (Build.VERSION.SDK_INT >= 23 && speed != 1.0f) {
+                        runCatching { it.setPlaybackParams(PlaybackParams().setSpeed(speed.coerceIn(0.5f, 2.0f))) }
+                    }
+                    it.start()
+                }
                 mp.prepareAsync()
             } catch (e: Exception) {
                 runCatching { mp.release() }
@@ -582,22 +585,22 @@ object JarvisVoice {
 
     /** Adjust playback speed of the currently playing MediaPlayer, if any (API 23+). No-op if no player is active. */
     fun setPlaybackSpeed(speed: Float) {
-        val p = player
-        if (p != null && Build.VERSION.SDK_INT >= 23) {
-            p.setPlaybackParams(PlaybackParams().setSpeed(speed.coerceIn(0.5f, 2.0f)))
+        val p = player ?: return
+        if (Build.VERSION.SDK_INT >= 23) {
+            runCatching { p.setPlaybackParams(PlaybackParams().setSpeed(speed.coerceIn(0.5f, 2.0f))) }
         }
     }
 
     /** Pause the currently playing MediaPlayer if any (native MediaPlayer.pause). */
     fun pausePlayback() {
-        val p = player
-        if (p != null && p.isPlaying) p.pause()
+        val p = player ?: return
+        runCatching { if (p.isPlaying) p.pause() }
     }
 
     /** Resume the paused MediaPlayer if any (native MediaPlayer.start). */
     fun resumePlayback() {
-        val p = player
-        if (p != null && !p.isPlaying) p.start()
+        val p = player ?: return
+        runCatching { if (!p.isPlaying) p.start() }
     }
 
     // ---- voice picker: the speech models an API offers, with friendly labels, and a sample per choice
