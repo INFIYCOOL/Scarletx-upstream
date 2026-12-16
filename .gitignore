@@ -17,6 +17,7 @@
 local.properties
 *.jks
 *.keystore
+*.[pP]12
 release.jks
 
 # Go Daemon & Bridge Build Outputs

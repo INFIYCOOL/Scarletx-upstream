@@ -33,6 +33,8 @@ Die Paketwahl ändert die Standardports der lokalen Dienste nicht. Debug und Rel
 
 Im **privaten** Repo unter **Einstellungen → Actions → Secrets** nur die benötigten Einträge über eine geschützte Verbindung anlegen. Zugriff auf den Runner und auf Änderungen an den Workflows begrenzen. Ein Workflow mit Zugriff auf Secrets kann sie auslesen. Ein im Screenshot sichtbares Runner-Registrierungstoken in Gitea ersetzen und die Konfiguration in Portainer aktualisieren.
 
+**Einmal einrichten.** Gitea behält die Secrets für spätere Builds. Beim Bearbeiten bleibt das Wertfeld [absichtlich leer](https://github.com/go-gitea/gitea/blob/main/templates/shared/secrets/add_list.tmpl). Zum Prüfen des Namens genügt die Liste. Wer keinen neuen Wert setzen möchte, schließt den Dialog mit **Abbrechen**. Die Beschreibung dient nur der Orientierung.
+
 | Secret | Inhalt |
 | --- | --- |
 | `DEBUG_KEYSTORE_BASE64` | Base64 des bisherigen Debug-Keystores, Alias `androiddebugkey` und die üblichen Android-Debug-Passwörter `android` |
@@ -41,25 +43,50 @@ Im **privaten** Repo unter **Einstellungen → Actions → Secrets** nur die ben
 | `RELEASE_KEY_ALIAS` | Name des Schlüssels im Release-Keystore |
 | `RELEASE_KEY_PASSWORD` | Passwort des Schlüssels. Bei PKCS12 üblicherweise dasselbe wie das Store-Passwort. |
 
-Für Debug den Keystore der zuletzt installierten Dev-APK verwenden. Die Build-Umgebung unter `/tmp` ist keine dauerhafte Sicherung. Vor dem Aufräumen das Original an einem geschützten Ort sichern. Für einen neuen Release-Schlüssel eignet sich beispielsweise der folgende Aufruf in einem privaten Verzeichnis. Ein vorhandener Keystore bleibt erhalten.
+### Debug und Release unterscheiden
+
+Für Updates der Dev-App den Keystore der bisher installierten Dev-APK verwenden. Auch ein neu erzeugter Schlüssel mit demselben Alias und Passwort hat ein anderes Zertifikat. Den bisherigen Keystore aus einer temporären Build-Umgebung vor dem Aufräumen gesondert sichern. Die Quellcode-Sicherung enthält keine privaten Schlüssel.
+
+Die passende X11-App erhält automatisch die Kennung der Haupt-App mit angehängtem `.x11` und wird mit demselben Schlüssel signiert. Für sie sind keine weiteren Secrets oder Variablen nötig.
+
+### Einen Release-Schlüssel einmalig anlegen
+
+Wer bereits einen Release-Keystore hat, überspringt die Erzeugung und prüft unten den Alias. Für einen neuen Keystore unter Ubuntu ein privates Verzeichnis außerhalb des Projekts verwenden. Der folgende Aufruf lässt eine vorhandene Datei bestehen.
 
 ```bash
 umask 077
-test ! -e antigem-release.p12 && keytool -genkeypair -storetype PKCS12 \
-  -keystore antigem-release.p12 -alias antigem-release \
+key_dir="$HOME/.local/share/antigem-keys"
+mkdir -p -m 700 "$key_dir"
+release_store="$key_dir/antigem-release.p12"
+test ! -e "$release_store" && keytool -genkeypair -storetype PKCS12 \
+  -keystore "$release_store" -alias antigem-release \
   -keyalg RSA -keysize 3072 -validity 10000
 ```
 
-Passwörter am Prompt eingeben und zusammen mit dem Keystore geschützt sichern. Für den Secret-Wert den jeweiligen Keystore lokal mit `base64 -w 0` in eine temporäre Datei umwandeln. Beispiel für den neuen Release-Schlüssel unter Ubuntu in einer privaten Shell.
+**Alias und Zertifikatsname** haben zwei Funktionen. `-alias antigem-release` legt fest, unter welchem [Eintragsnamen](https://docs.oracle.com/en/java/javase/21/docs/specs/man/keytool.html) Gradle den privaten Schlüssel findet. Genau diesen Namen als `RELEASE_KEY_ALIAS` eintragen. Der bei der Erstellung abgefragte Personenname steht im Zertifikat unter `CN=…` und ist für Empfänger der APK einsehbar. Das Java-Werkzeug kann den Alias eines PKCS12-Eintrags in Kleinbuchstaben anzeigen.
+
+Mit dem folgenden Aufruf den Alias selbst prüfen. Bei einem vorhandenen Keystore zuerst `release_store` auf dessen Pfad setzen. Das Passwort am Prompt eingeben. Beim Eintrag `PrivateKeyEntry` steht der Alias. Das Passwort dieses PKCS12-Keystores für beide Passwort-Secrets verwenden, sofern der Schlüssel dasselbe Passwort hat.
+
+```bash
+keytool -list -v -keystore "$release_store" -storetype PKCS12
+```
+
+### Den Base64-Wert übertragen
+
+Den Keystore und seine Zugangsdaten gesichert aufbewahren. Für das Secret `RELEASE_KEYSTORE_BASE64` eine vorübergehende Textkopie erzeugen. Das Beispiel prüft die Kopie vor dem Öffnen und zeigt sie in einem lokalen Editor im Lesemodus an. Auf einem privaten Bildschirm arbeiten.
 
 ```bash
 umask 077
-secret_file=$(mktemp)
-base64 -w 0 antigem-release.p12 > "$secret_file"
-printf '%s\n' "$secret_file"
+key_file="$HOME/.local/share/antigem-keys/antigem-release.p12"
+secret_file=$(mktemp) &&
+  base64 -w 0 "$key_file" > "$secret_file" &&
+  base64 -d "$secret_file" | cmp -s "$key_file" - &&
+  nano --view --softwrap "$secret_file"
 ```
 
-Nur den Dateiinhalt in das entsprechende [Gitea-Secret](https://docs.gitea.com/usage/actions/secrets) übertragen. Anschließend die temporäre Datei mit `rm -- "$secret_file"` löschen und die Zwischenablage leeren. Base64 lässt sich vollständig zurückwandeln. Schlüsseldateien, Passwörter und Base64-Inhalte dürfen weder in Git noch in Chat, Logs oder Screenshots gelangen.
+Den **vollständigen Inhalt** der Textkopie als Wert des [Gitea-Secrets](https://docs.gitea.com/usage/actions/secrets) einsetzen. Ein Pfad wie `/tmp/tmp.abc123` bezeichnet nur die lokale Datei. Der Runner kann diesen Pfad auf dem Handy nicht lesen. Die Terminalausgabe von `cat` würde den privaten Schlüssel im Scrollverlauf hinterlassen. Base64 lässt sich vollständig zurückwandeln.
+
+Nach dem Speichern den Editor schließen, die temporäre Textkopie mit `rm -- "$secret_file"` löschen und die Zwischenablage leeren. Die ursprüngliche Keystore-Datei behalten. Für `DEBUG_KEYSTORE_BASE64` den Vorgang mit dem bisherigen Debug-Keystore als `key_file` wiederholen. Keine Schlüsseldateien, Passwörter oder Base64-Inhalte in Git, Chat, Logs oder Screenshots übertragen.
 
 ## Was ins Release gelangt
 
