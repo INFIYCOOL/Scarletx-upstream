@@ -1,6 +1,6 @@
 # AntiGem und Termux IDE Wine – Stand für die weitere Entwicklung
 
-Stand 15.12.2026. **AntiGem hat bereits eine IDE.** Die Erweiterungen verwenden den vorhandenen Editor, den Projektbaum, Git, die Bridge und Run. Die Tabellen nennen die untersuchten Ausgangsversionen. Der Entwicklungsstand ist in Git auf `standalone-dev`, `toolchain-dev`, `languages-dev` und `antigem-x11-dev` dokumentiert. Die laufende Beta im Ubuntu-Chroot bleibt unverändert.
+Stand 16.12.2026. **AntiGem hat bereits eine IDE.** Die Erweiterungen verwenden den vorhandenen Editor, den Projektbaum, Git, die Bridge und Run. Die Tabellen nennen die untersuchten Ausgangsversionen. Der Entwicklungsstand ist in Git auf `standalone-dev`, `toolchain-dev`, `languages-dev` und `antigem-x11-dev` dokumentiert. Für die Droidspaces-Integration stehen App und Sprach-Fork auf `antigem-canary`. Die laufende Beta im Ubuntu-Chroot bleibt unverändert.
 
 - [Arbeitsstand sichern](antigem-sichern.md) und die Entwicklung nach einer Unterbrechung fortsetzen.
 - [Dev-Änderungsprotokoll](../CHANGELOG_DEV.md) ab Beta 4. Für jede Änderung einen kurzen englischen Eintrag unter der passenden Version in [changelog_dev.json](../scripts/changelog_dev.json) ergänzen. Mit `python3 scripts/changelog_dev.py` aus der vollständigen Historie erzeugen und beide Dateien zusammen einchecken. `CHANGELOG.md` und `scripts/changelog_history.py` bleiben beim Originalprojekt. Die getesteten APKs stehen im Teststand.
@@ -10,7 +10,7 @@ Stand 15.12.2026. **AntiGem hat bereits eine IDE.** Die Erweiterungen verwenden 
 - [Umgebungen und Android-Versionen](antigem-build-tools.md) mit PATH, Projektanforderungen, Mehrfachauswahl und Lizenzprüfung.
 - [Ubuntu ARM64 und aapt2](antigem-ubuntu-arm64-build-tools.md) mit den Gründen für das separate Werkzeug und einem reproduzierbaren Test.
 - [Freigaben und Mounts](antigem-chroot-mounts.md) mit der Korrektur für mksh sowie der Unterscheidung zwischen gesichertem Eintrag und aktivem Mount.
-- [Droidspaces als weitere Linux-Umgebung](antigem-droidspaces.md) mit dem systemd-Gerätetest, der Wahl zwischen Host und NAT, dem Katalogfehler und dem Entwurf für Terminal und IDE.
+- [Droidspaces als weitere Linux-Umgebung](antigem-droidspaces.md) mit dem neuen Terminal-Tab, dem systemd-Gerätetest, der Wahl des Netzwerks und dem Plan für die IDE. Referenz ist `../Droidspaces-OSS` auf `dev` mit Version 7.6.0.
 - [Tastaturkorrektur und Termux:X11 Dev](antigem-x11-tastatur.md) für XFCE und LXQt, gemeinsamer Build und Gerätetest.
 - [Schnellbefehle und Variablen](antigem-befehle-und-ssh.md) über den Blitz neben dem Sitzungsnamen. Terminal, Run und IDE teilen Kategorien, Favoriten und Sicherungen. Der SSH-Schlüsselgenerator und Wine sind zurückgestellt.
 

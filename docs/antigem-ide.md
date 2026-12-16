@@ -35,6 +35,30 @@ git config --local antigem.mirrorUrl git@gitea-lan:EIGENTUEMER/antigem.git
 
 Diese beiden Angaben ändern weder `origin` noch das Push-Ziel. Sie liegen in der lokalen Git-Konfiguration und fehlen in einem neuen Klon oder einer wiederhergestellten Quellsicherung. Den Pfad des jeweiligen Repositories beachten. Der Spiegel kann einen anderen Namen haben. Zugangsdaten gehören nicht in die Adressen.
 
+### Neue Branches des Originalprojekts ansehen
+
+[Sync fork auf GitHub](https://docs.github.com/en/pull-requests/how-tos/work-with-forks/syncing-a-fork) aktualisiert den gewählten Branch im Fork. Bei uns zeigt `origin` auf den eigenen Fork. Daher holt `git fetch origin` nur die dort vorhandenen Branches. Zum Nachsehen im Original reicht im AntiGem-Ordner ein Lesetest.
+
+```bash
+git ls-remote --heads https://github.com/antigem/antigem.git new_ui
+```
+
+Um regelmäßig Änderungen des Originals zu vergleichen, erst `git remote -v` prüfen. Falls `upstream` noch fehlt, einmalig [das Original als Remote einrichten](https://docs.github.com/en/pull-requests/how-tos/work-with-forks/configuring-a-remote-repository-for-a-fork).
+
+```bash
+git remote add upstream https://github.com/antigem/antigem.git
+```
+
+Danach zeigen diese Befehle die Branches des Originals und die neuen Commits der Oberfläche gegenüber der Basis. Die Arbeitskopie bleibt auf dem bisherigen Zweig.
+
+```bash
+git fetch --no-tags upstream
+git branch -r --list 'upstream/*'
+git log --oneline upstream/standalone..upstream/new_ui
+```
+
+`upstream/new_ui` bleibt eine lokale Referenz auf das Original. Dadurch entsteht auf dem eigenen GitHub- oder Gitea-Server kein neuer Branch. Dieser Vergleich führt auch keinen Merge aus.
+
 ### Terminal-Agent für ein Projekt verbinden
 
 Wenn das Terminal erfolgreich zugreift und in der IDE „SSH-Anmeldung fehlgeschlagen“ steht, kann der Bridge der Zugang zum entsperrten Agenten fehlen. Ein Server kann den öffentlichen Schlüssel erkennen, obwohl die Anmeldung scheitert.
