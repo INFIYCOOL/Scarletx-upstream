@@ -115,6 +115,8 @@ class LocalPtySession(
         private set
 
     val terminalSession: TerminalSession
+    private val launchRuntime: LinuxRuntime?
+    internal fun tabLabel(title: String): String = launchRuntime?.tabLabel(title) ?: title
 
     private val _isExited = MutableStateFlow(false)
     val isExited: StateFlow<Boolean> = _isExited.asStateFlow()
@@ -175,8 +177,12 @@ class LocalPtySession(
             TAG,
             "[$id] Initializing session: name=$name, isSsh=$isSsh, winIdx=$tmuxWindowIndex, paneId=$initialPaneId, dir=$workingDirectory"
         )
-        val androidShell = !isSsh && (droidspaces != null || rawShellArgs != null ||
-            LinuxRuntime.phone(context) is LinuxRuntime.Ubuntu)
+        launchRuntime = when {
+            isSsh || rawShellArgs != null -> null
+            droidspaces != null -> droidspaces.runtime
+            else -> LinuxRuntime.phone(context)
+        }
+        val androidShell = !isSsh && (droidspaces != null || rawShellArgs != null || launchRuntime is LinuxRuntime.Ubuntu)
         if (droidspaces == null && (isSsh || preparedForChroot != androidShell))
             prepareRuntime(context, termux = !isSsh && !androidShell)
         if (isSsh) {

@@ -16,6 +16,16 @@ class LinuxRuntimeTest {
         assertEquals("remote:https://example.invalid", LinuxRuntime.Remote("https://example.invalid").key)
     }
 
+    @Test fun tabLabelsSurviveAGeneratedChatTitleAndARenamedGuest() {
+        val guest = LinuxRuntime.Guest(Droidspaces.Container("ubuntu-2404", 38),
+            Droidspaces.Account("ubuntu", 1000, "/bin/bash"))
+        assertEquals("Chroot · linux · Codex", LinuxRuntime.Ubuntu(install).tabLabel("Codex"))
+        assertEquals("DS · ubuntu-2404 · Project", guest.tabLabel("Project"))
+        val initial = "DS · ubuntu@ubuntu-2404"
+        assertEquals(initial, guest.tabLabel(initial))
+        assertEquals("Project", LinuxRuntime.Termux.tabLabel("Project"))
+    }
+
     @Test fun guestProfilesSurviveRestartButSessionsAndUsersAreDistinct() {
         val guest = Droidspaces.Container("ubuntu", 38)
         val user = Droidspaces.Account("ubuntu", 1000, "/bin/bash")

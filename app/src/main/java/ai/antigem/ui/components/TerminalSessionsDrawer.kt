@@ -388,7 +388,7 @@ fun TerminalSessionsDrawer(
                         )
                         DrawerButton(
                             icon = Icons.Outlined.Add,
-                            contentDescription = L.components.terminalSessionsDrawer.newSession,
+                            contentDescription = newTerminalLabel(L.components.terminalSessionsDrawer.newSession),
                             modifier = Modifier.weight(1f),
                             enabled = canCreateSession,
                             onClick = {
@@ -501,7 +501,7 @@ private fun DrawerSessionRow(
     ) {
         // like Termux: an ended session is struck through, in red
         Text(
-            text = title,
+            text = session.tabLabel(title),
             fontSize = 14.sp,
             fontWeight = if (isActive) FontWeight.Bold else FontWeight.Normal,
             color = if (exited) AppColors.danger else if (isActive) ClaudeTerracotta else Color.White,

@@ -54,6 +54,7 @@ import ai.antigem.data.local.LocalPtySession
 import ai.antigem.data.local.LocalTerminalManager
 import ai.antigem.data.local.TerminalExtraKeys
 import ai.antigem.data.preferences.AuthPreferences
+import ai.antigem.data.local.LinuxRuntime
 import ai.antigem.data.daemon.IdeDaemonManager
 import ai.antigem.data.ide.RunConfigManager
 import ai.antigem.ui.run.QuickCommandsDialog
@@ -657,7 +658,7 @@ fun LocalTerminalContent(
                             )
                             Spacer(modifier = Modifier.width(8.dp))
                             Text(
-                                text = activeTitle,
+                                text = activeSession.tabLabel(activeTitle),
                                 style = MaterialTheme.typography.titleSmall,
                                 fontWeight = FontWeight.Bold,
                                 color = ai.antigem.theme.ThemeTerminal.on(Color.White),
@@ -1095,7 +1096,7 @@ fun LocalTerminalContent(
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 Text(
-                                    text = activeTitle,
+                                    text = activeSession.tabLabel(activeTitle),
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis,
                                     modifier = Modifier.weight(1f, fill = false),
@@ -1150,7 +1151,7 @@ fun LocalTerminalContent(
                                                 )
                                                 Spacer(modifier = Modifier.width(8.dp))
                                                 Text(
-                                                    text = sessTitle,
+                                                    text = sess.tabLabel(sessTitle),
                                                     fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal,
                                                     color = if (isSelected) ClaudeTerracotta else Color.White,
                                                     fontSize = 13.sp,
@@ -1209,7 +1210,7 @@ fun LocalTerminalContent(
                                         Spacer(modifier = Modifier.width(8.dp))
                                         Column {
                                             Text(
-                                                text = L.components.localTerminal.newSession,
+                                                text = newTerminalLabel(L.components.localTerminal.newSession),
                                                 color = if (!isSyncingTmux) ClaudeTerracotta else Color.Gray,
                                                 fontSize = 13.sp,
                                                 fontWeight = FontWeight.SemiBold
@@ -1595,4 +1596,22 @@ private fun TerminalTextInputBox(
             )
         }
     }
+}
+
+/** The plus button uses the default terminal even when the visible tab is a guest. */
+@Composable
+internal fun newTerminalLabel(action: String): String {
+    val context = LocalContext.current
+    val prefs = remember(context) { AuthPreferences(context) }
+    val ssh by prefs.useSshTerminal.collectAsState(initial = null)
+    val destination = when {
+        AuthPreferences.remoteShell -> "SSH"
+        AuthPreferences.pcOverride == null && ssh == null -> return action
+        AuthPreferences.pcOverride == null && ssh == true -> "SSH"
+        else -> when (val phone = LinuxRuntime.phone(context)) {
+            is LinuxRuntime.Ubuntu -> "Chroot · ${phone.install.name}"
+            else -> L.common.termux
+        }
+    }
+    return "$action · $destination"
 }

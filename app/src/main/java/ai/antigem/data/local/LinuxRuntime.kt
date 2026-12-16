@@ -15,6 +15,13 @@ internal sealed class LinuxRuntime(val key: String) {
     data class Guest(val container: Droidspaces.Container, val user: Droidspaces.Account) :
         LinuxRuntime("droidspaces:${container.name}:${user.name}")
 
+    /** A shell or Codex can change the window title, but never the environment it was opened in. */
+    fun tabLabel(title: String): String = when (this) {
+        is Ubuntu -> "Chroot · ${install.name} · $title"
+        is Guest -> if (title == "DS · ${user.name}@${container.name}") title else "DS · ${container.name} · $title"
+        else -> title
+    }
+
     companion object {
         /** A remote IDE connection does not change the local phone's environment. */
         fun phone(context: Context): LinuxRuntime {

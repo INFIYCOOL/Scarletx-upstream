@@ -54,7 +54,7 @@ class EnvironmentReportTest {
         val tmp = Files.createTempDirectory("guest-env").toFile()
         try {
             val cli = tmp.resolve("ds")
-            cli.writeText("""#!/bin/sh
+            cli.writeText($$"""#!/bin/sh
                 [ "$1" = "--name=ubuntu-2404" ] || exit 90
                 if [ "$2" = pid ]; then cat "$HOME/pid"; exit; fi
                 [ "$2" = --user=ubuntu ] && [ "$3" = --stdin ] && [ "$4" = run ] && [ "$5" = -- ] || exit 91
