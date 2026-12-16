@@ -322,7 +322,7 @@ fun LocalTerminalContent(
     val drawerState = rememberTerminalDrawerState()
     var showDroidspaces by remember(activeSession, isVisible) { mutableStateOf(false) }
     if (showDroidspaces && hasSessionsDrawer && isVisible && wantedSession === activeSession) {
-        DroidspacesDialog { showDroidspaces = false }
+        DroidspacesNewShell { showDroidspaces = false }
     }
     var showCommands by remember(activeSession, isVisible) { mutableStateOf(false) }
     var favoriteCommands by remember(activeSession, isVisible) { mutableStateOf(false) }
@@ -1124,9 +1124,9 @@ fun LocalTerminalContent(
                                 modifier = Modifier.background(ai.antigem.theme.AppColors.editorPanel)
                             ) {
                                 DropdownMenuItem(
-                                    text = { Text(L.droidspaces.newTab, color = ai.antigem.theme.AppColors.editorText) },
+                                    text = { Text(L.droidspaces.newShell, color = ai.antigem.theme.AppColors.editorText) },
                                     leadingIcon = { Icon(Icons.Outlined.Dns, null, tint = ClaudeTerracotta) },
-                                    enabled = !isSyncingTmux,
+                                    enabled = !isSyncingTmux && !showDroidspaces,
                                     onClick = {
                                         isTabsMenuExpanded = false
                                         showDroidspaces = true

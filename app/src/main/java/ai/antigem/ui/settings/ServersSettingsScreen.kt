@@ -205,8 +205,22 @@ internal fun ServersSubScreen(
     // on this phone: the Termux environment or the rooted Ubuntu chroot
     // only the chroot and x86_64 builds have the Ubuntu chroot (the normal one has no Linux bridge for it)
     var phoneChroot by remember { mutableStateOf(BuildConfig.HAS_CHROOT && authPrefs.isChrootModeSync()) }
+    val hasGuestEngine = BuildConfig.HAS_CHROOT && BuildConfig.TARGET_ABI == "arm64"
     var showContainers by remember { mutableStateOf(false) }
-    if (showContainers) ai.antigem.ui.components.DroidspacesDialog { showContainers = false }
+    var selectedContainer by remember { mutableStateOf<String?>(null) }
+    var containerRefresh by remember { mutableIntStateOf(0) }
+    var showGuestShell by remember { mutableStateOf(false) }
+    fun manageGuest(name: String?) {
+        selectedContainer = name
+        showContainers = true
+    }
+    if (showContainers) ai.antigem.ui.components.DroidspacesDialog(
+        initialName = selectedContainer, onTabOpened = { showGuestShell = true }
+    ) {
+        showContainers = false
+        containerRefresh++
+    }
+    if (showGuestShell) ai.antigem.ui.components.LocalTerminalDialog(onDismiss = { showGuestShell = false })
     var showFactoryReset by remember { mutableStateOf(false) }
     var confirmNewPhoneKey by remember { mutableStateOf(false) }
     var hubText by remember { mutableStateOf(currentHubUrl.ifBlank { AuthPreferences.DEFAULT_HUB_URL }) }
@@ -639,10 +653,14 @@ internal fun ServersSubScreen(
                     // the normal build can't run the chroot: it isn't offered there
                     if (BuildConfig.HAS_CHROOT) ModeOption(L.common.ubuntuChroot, !remote && phoneChroot, Modifier.weight(1f)) { selectPhone(true) }
                 }
-                if (BuildConfig.HAS_CHROOT && BuildConfig.TARGET_ABI == "arm64") {
-                    OutlinedButton(onClick = { showContainers = true },
-                        modifier = Modifier.fillMaxWidth().searchableSetting(SettingsSection.SERVERS,
+                if (hasGuestEngine) {
+                    Spacer(Modifier.height(6.dp))
+                    androidx.compose.material3.FilledTonalButton(onClick = { manageGuest(null) },
+                        shape = RoundedCornerShape(10.dp),
+                        modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).searchableSetting(SettingsSection.SERVERS,
                             L.droidspaces.newTab, keywords = "Droidspaces Ubuntu container systemd NAT Linux")) {
+                        Icon(Icons.Outlined.Dns, null)
+                        Spacer(Modifier.width(8.dp))
                         Text(L.droidspaces.newTab)
                     }
                 }
@@ -697,6 +715,9 @@ internal fun ServersSubScreen(
                         savedSnapshot = snapshot()
                     })
             }
+        }
+        if (hasGuestEngine && !remote) {
+            DroidspacesRuntimeCard(cardBg, cardBorder, containerRefresh, ::manageGuest)
         }
         FactoryResetDialogs(showFactoryReset) { showFactoryReset = false }
 

@@ -357,7 +357,7 @@ fun TerminalSessionsDrawer(
                     TextButton(onClick = { state.snapClosed(); onDroidspaces() }, enabled = canCreateSession,
                         modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
                         Icon(Icons.Outlined.Dns, null, tint = AppColors.editorText)
-                        Text(L.droidspaces.newTab, Modifier.padding(start = 8.dp), color = AppColors.editorText)
+                        Text(L.droidspaces.newShell, Modifier.padding(start = 8.dp), color = AppColors.editorText)
                     }
                     TextButton(onClick = { state.snapClosed(); onCommands() },
                         modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {

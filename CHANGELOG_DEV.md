@@ -57,6 +57,8 @@ Edit `scripts/changelog_dev.json` and run `python3 scripts/changelog_dev.py` to 
 - Restore Bash job control in new Droidspaces tabs when the guest user switch leaves the shell without a controlling terminal. Keep the existing login when a terminal is attached.
 - Document the verified Canary APK, guest job-control test and separate Ubuntu inventories. Track Droidspaces repositories and per-container settings in the integration plan.
 - Add English and German labels for direct guest terminals, container management and optional password setup. Use the updated Canary language pack in Gitea builds.
+- Open the running Ubuntu guest directly from either terminal switcher. Reuse its verified destination, recheck the PID and verify the actual login in the new PTY. Return to management when the choice is unclear.
+- Show a separate Droidspaces card with live container state, direct management and shell access below the local runtime in Where agents run. Keep the current IDE and agent destination unchanged.
 
 ## 2.0.9-beta.6
 

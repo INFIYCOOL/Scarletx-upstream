@@ -7,6 +7,7 @@ import ai.antigem.data.local.droidspaces.DroidspacesTab
 import ai.antigem.i18n.L
 import ai.antigem.data.local.droidspaces.Engine
 import ai.antigem.data.local.droidspaces.EngineStatus
+import ai.antigem.data.local.droidspaces.GuestShortcut
 import ai.antigem.data.local.droidspaces.UbuntuGuest
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -31,9 +32,41 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
-/** Opening the picker is the first point at which the app asks for Android root access. */
+/** The terminal action stays on the current screen while resolving the target. */
 @Composable
-internal fun DroidspacesDialog(onClose: () -> Unit) {
+internal fun DroidspacesNewShell(onClose: () -> Unit) {
+    val context = LocalContext.current
+    var manage by remember { mutableStateOf(false) }
+    var failure by remember { mutableStateOf<Droidspaces.Problem?>(null) }
+    LaunchedEffect(Unit) {
+        val shortcut = GuestShortcut.terminal
+        try {
+            val target = shortcut.resolve(Droidspaces()) { Engine(context).status() }
+            if (target == null) {
+                manage = true
+                return@LaunchedEffect
+            }
+            val book = QuickCommandStore(context.noBackupFilesDir).load()
+            LocalTerminalManager.openDroidspaces(context, DroidspacesTab(target.container, target.user, book))
+            onClose()
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            shortcut.forget()
+            failure = (e as? Droidspaces.Failure)?.problem ?: Droidspaces.Problem.FAILED
+            manage = true
+        }
+    }
+    if (manage) DroidspacesDialog(initialFailure = failure, onClose = onClose)
+}
+
+@Composable
+internal fun DroidspacesDialog(
+    initialName: String? = null,
+    initialFailure: Droidspaces.Problem? = null,
+    onTabOpened: () -> Unit = {},
+    onClose: () -> Unit
+) {
     val context = LocalContext.current
     val t = L.droidspaces
     val client = remember { Droidspaces() }
@@ -49,7 +82,7 @@ internal fun DroidspacesDialog(onClose: () -> Unit) {
     var details by remember { mutableStateOf<Droidspaces.Details?>(null) }
     var account by remember { mutableStateOf<Droidspaces.Account?>(null) }
     var busy by remember { mutableStateOf<String?>(null) }
-    var failure by remember { mutableStateOf<Droidspaces.Problem?>(null) }
+    var failure by remember { mutableStateOf(initialFailure) }
 
     fun perform(label: String, work: suspend () -> Unit) {
         if (busy != null) return
@@ -103,7 +136,9 @@ internal fun DroidspacesDialog(onClose: () -> Unit) {
         }
     }
 
-    LaunchedEffect(Unit) { perform(t.loading) { refresh(null) } }
+    LaunchedEffect(Unit) {
+        if (initialFailure == null) perform(t.loading) { refresh(initialName) }
+    }
     setup?.let { current ->
         UbuntuSetupDialog(current, onClose = { setup = null }) { size, privileged ->
             setup = null
@@ -124,6 +159,7 @@ internal fun DroidspacesDialog(onClose: () -> Unit) {
                     stop = null
                     perform(t.stopping) {
                         client.stop(running)
+                        GuestShortcut.terminal.forget()
                         refresh(running.name)
                     }
                 }) { Text(t.stop) }
@@ -281,7 +317,10 @@ internal fun DroidspacesDialog(onClose: () -> Unit) {
                             modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) { Text(t.stop) }
                     }
                     if (problem == Droidspaces.Problem.MISSING || problem == Droidspaces.Problem.OUTDATED) {
-                        Button(onClick = { perform(t.installing) { refresh(null, engine::deploy) } },
+                        Button(onClick = { perform(t.installing) {
+                            GuestShortcut.terminal.forget()
+                            refresh(null, engine::deploy)
+                        } },
                             modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp)) {
                             Text(if (problem == Droidspaces.Problem.MISSING) t.deploy else t.update)
                         }
@@ -308,6 +347,7 @@ internal fun DroidspacesDialog(onClose: () -> Unit) {
                                 client.verify(info.container, user)
                                 LocalTerminalManager.openDroidspaces(context, DroidspacesTab(info.container, user, book))
                                 onClose()
+                                onTabOpened()
                             }
                         }, modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp)) {
                             Icon(Icons.Outlined.Terminal, null)

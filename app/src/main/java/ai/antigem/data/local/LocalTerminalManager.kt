@@ -6,6 +6,7 @@ import android.util.Log
 import ai.antigem.data.preferences.AuthPreferences
 import ai.antigem.data.ide.QuickSlash
 import ai.antigem.data.local.droidspaces.DroidspacesTab
+import ai.antigem.data.local.droidspaces.GuestShortcut
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import com.jcraft.jsch.ChannelExec
@@ -1607,6 +1608,7 @@ object LocalTerminalManager {
             initialCols = lastKnownCols, initialRows = lastKnownRows,
             initialWidthPx = lastKnownWidthPx, initialHeightPx = lastKnownHeightPx
         )
+        GuestShortcut.terminal.remember(tab.runtime)
         _sessions.value = _sessions.value + session
         _activeSessionId.value = session.id
     }

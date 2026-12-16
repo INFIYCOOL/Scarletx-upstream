@@ -125,6 +125,10 @@ internal class Droidspaces(
         if (execute(probe, 12_000).trim() != account.uid.toString()) throw Failure(Problem.CHANGED)
     }
 
+    /** A fast liveness check only. The PTY repeats the PID and account checks at exec. */
+    suspend fun stillRunning(container: Container): Boolean = container.pid != null &&
+        execute("${named(container)} pid", 5_000).trim().toIntOrNull() == container.pid
+
     /** A settings query can also select the managed Ubuntu without an open terminal. Never start it. */
     suspend fun runningUbuntu(): LinuxRuntime.Guest? {
         val container = containers().firstOrNull { it.name == UbuntuGuest.NAME && it.pid != null } ?: return null
