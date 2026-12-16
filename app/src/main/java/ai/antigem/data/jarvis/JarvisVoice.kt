@@ -400,7 +400,7 @@ object JarvisVoice {
             put("input", text)
             put("voice", voice)
             put("speed", JarvisPreferences.ttsRate.value.toDouble().coerceIn(0.25, 4.0))
-            put("response_format", "mp3")
+            put("response_format", "pcm")
         }.toString()
         val req = Request.Builder()
             .url("$base/audio/speech")
@@ -447,7 +447,7 @@ object JarvisVoice {
             "ogg" in ct -> "ogg"
             "flac" in ct -> "flac"
             "pcm" in ct || "l16" in ct -> "pcm"
-            else -> "mp3" // what we asked for
+            else -> "pcm" // what we asked for
         }
     }
 
