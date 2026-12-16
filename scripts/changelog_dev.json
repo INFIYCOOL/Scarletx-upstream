@@ -76,5 +76,8 @@
     "Fixed shared folder detection in chroot and avoided changing shell preferences or temporary directory permissions during inspection.",
     "Paired AntiGem Dev with its own X11 companion. Desktop setup now copies keyboard data through the Ubuntu XKB directory link.",
     "Added offline source backups for the Dev app, tool plugins and X11 dependencies. Excluded private screenshots."
+  ],
+  "2.0.9": [
+    "Merge AntiGem 2.0.9 Final (stable, version code 169) from standalone including its published changelog and upstream version feed. Keep the Canary package, the native Droidspaces engine, both terminal paths, Quick Commands, IDE and build tooling on the v2 codebase."
   ]
 }

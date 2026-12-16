@@ -5,6 +5,10 @@ See [CHANGELOG.md](CHANGELOG.md) for upstream changes.
 
 Edit `scripts/changelog_dev.json` and run `python3 scripts/changelog_dev.py` to regenerate this file.
 
+## 2.0.9
+
+- Merge AntiGem 2.0.9 Final (stable, version code 169) from standalone including its published changelog and upstream version feed. Keep the Canary package, the native Droidspaces engine, both terminal paths, Quick Commands, IDE and build tooling on the v2 codebase.
+
 ## 2.0.9-beta.7
 
 - Integrated the upstream Beta 7 fixes and reconciled the local and GitHub development histories. The fork now keeps its own changelog, including its Beta 4 to Beta 6 notes.
