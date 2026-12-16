@@ -4,6 +4,15 @@ Zweig `antigem-canary` · [Gerätetest und Build](antigem-droidspaces.md) · [Te
 
 Die App verwaltet die Engine selbst. Terminal, IDE, Dateiansicht, Agenten und Builds sollen dieselbe ausgewählte Linux-Umgebung verwenden. Termux, Ubuntu-Chroot und bestehende Remote-Verbindungen bleiben erhalten. Die erste Gastdistribution ist Ubuntu 24.04 ARM64 mit systemd, eigenem Benutzer und NAT.
 
+## Reihenfolge nach dem Gerätetest der Canary Environments
+
+Auf dem Telefon sind die beiden Build-Umgebungen jetzt getrennt sichtbar. Der Gast startet, aber die bisherige Installation sperrt das Passwort von `ubuntu` und erteilt keine sudo-Rechte. Die neue Verwaltung ergänzt die Schritte 2 und 4. Die übrigen Schritte behalten ihre Reihenfolge.
+
+1. **Terminal und Verwaltung trennen.** Das Sitzungsmenü öffnet eine weitere Shell im laufenden Gast. Bei einem fehlenden oder gestoppten Gast sowie unklarer Zuordnung öffnet sich die Verwaltung. Kein unbemerkter Start. Unter **Where agents run** eine eigene Containerkarte unter der lokalen Umgebung anzeigen. Laufstatus und aktive Agentenumgebung getrennt kennzeichnen.
+2. **Paketverwaltung.** Im laufenden verwalteten Ubuntu auf ausdrückliche Auswahl ein eigenes Passwort über ein separates Terminal setzen. Erst bei erfolgreicher Eingabe das normale Konto in die Gruppe `sudo` aufnehmen. Das Root-Konto bleibt gesperrt. Der Vorgang soll auch für die vorhandene Installation funktionieren.
+3. **Gemeinsames Ziel.** Den Transport aus Schritt 5 vor der globalen Umschaltung aus Schritt 2 prüfen. Erst dann Agenten, Dateien und Werkzeuge auf den Gast umstellen.
+4. **Freigaben und Sicherung.** Die Containerkarte wird auch der Einstieg zu den Schritten 7 und 8. Weitere Bind-Mounts mit Quelle, Gastziel und Lesemodus einzeln verwalten. Für ein Backup erst Dienste und offene Sitzungen prüfen. Gastabbild und Konfiguration getrennt von extern eingebundenen Daten wie `~/projects` sichern und die Wiederherstellung in einem Testgast prüfen.
+
 ## 1. Engine und Boot-Dienst
 
 **Eigene Engine auf Android geprüft. Der Boot-Dienst ist noch zu testen.** [Build](../scripts/droidspaces/build.sh), [Änderungen an Droidspaces](../scripts/droidspaces/antigem.patch), [Android-Controller](../app/src/main/assets/droidspaces/control.sh), [Statusauswertung](../app/src/main/java/ai/antigem/data/local/droidspaces/Engine.kt) und [Terminaldialog](../app/src/main/java/ai/antigem/ui/components/DroidspacesDialog.kt) gehören zusammen. Canary enthält die statische Engine aus `Droidspaces-OSS/dev`, die passende BusyBox und Installationsskripte. Die App prüft die Dateien vor der Freigabe und bei jeder Statusabfrage. Das optionale Root-Modul `antigem_droidspaces` startet nach Bestätigung und manuellem Neustart ausschließlich den eigenen Dienst. Ein direkter Aufruf ist ohne Modul möglich.

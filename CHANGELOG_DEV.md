@@ -56,6 +56,7 @@ Edit `scripts/changelog_dev.json` and run `python3 scripts/changelog_dev.py` to 
 - Keep the original Ubuntu runtime visible beside changing chat titles in the terminal switcher. Label the new-session command with its destination.
 - Restore Bash job control in new Droidspaces tabs when the guest user switch leaves the shell without a controlling terminal. Keep the existing login when a terminal is attached.
 - Document the verified Canary APK, guest job-control test and separate Ubuntu inventories. Track Droidspaces repositories and per-container settings in the integration plan.
+- Add English and German labels for direct guest terminals, container management and optional password setup. Use the updated Canary language pack in Gitea builds.
 
 ## 2.0.9-beta.6
 

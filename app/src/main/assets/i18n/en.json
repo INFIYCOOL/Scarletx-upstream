@@ -12384,7 +12384,16 @@
     "androiddev.tools.guestMissing": "Set up or update the Droidspaces engine to inspect Ubuntu 24.04.",
     "androiddev.tools.sdkMissing": "No managed Android SDK was found in this container.",
     "androiddev.tools.projectUnavailable": "The IDE project could not be read. The shell results are still available.",
-    "codex.settings.cliDestination": "Install and update on"
+    "codex.settings.cliDestination": "Install and update on",
+    "droidspaces.newShell": "New Droidspaces shell",
+    "droidspaces.cardHint": "Manage Linux containers and open a shell. The IDE and agents keep their current environment.",
+    "droidspaces.manage": "Manage",
+    "droidspaces.manageEngine": "Engine and setup",
+    "droidspaces.sudoSetup": "Set up sudo for ubuntu",
+    "droidspaces.sudoExplain": "Set or replace the password for ubuntu in this container and grant it administrator rights there. Use a new password. Anyone with this password and access to the account can run commands as root in the guest.",
+    "droidspaces.sudoPrompt": "Wait for the prompt, then type the new password twice. The terminal hides your input.",
+    "droidspaces.sudoReady": "Setup complete. Open a new Droidspaces shell and run sudo apt update.",
+    "droidspaces.sudoFailed": "Setup did not finish. Check the terminal output before trying again."
   },
   "notes": {
     "settings.language.aiOff": "Segmented button: the agent picks its reply language",
