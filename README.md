@@ -1,10 +1,11 @@
 # AntiGem Unified
 
 One app built from five AntiGem editions. The base is
-[pranay-shah-live/antigem-fork](https://github.com/pranay-shah-live/antigem-fork) (`vF2.0.9-beta.7`,
-the newest of the five and three commits behind upstream); the Kirino and Aura NextGen features are
-ported on top of it. This is the **chroot build** (`-Pchroot=true`): it drives the rooted Ubuntu
-chroot and its Linux bridge.
+[pranay-shah-live/antigem-fork](https://github.com/pranay-shah-live/antigem-fork) at `vF2.0.10-debug`,
+with the latest official AntiGem (`antigem/antigem` `standalone`, `v2.0.9`) merged into it, so the
+fork's own work and everything upstream shipped are both here. The Kirino and Aura NextGen features
+are ported on top of that. This is the **chroot build** (`-Pchroot=true`): it drives the rooted
+Ubuntu chroot and its Linux bridge.
 
 ## The five editions
 
@@ -60,8 +61,33 @@ npm --prefix web-sync-ui ci && npm --prefix web-sync-ui run build
 
 The APK lands in `app/build/outputs/apk/debug/`.
 
+## Installing it over your current AntiGem
+
+Android only replaces an installed app when the new APK carries the same signing key. This workflow
+signs with `RELEASE_KEYSTORE_BASE64` whenever that repository secret exists (the same keystore
+`debug.yml` uses), and every run prints the signing certificate's SHA-256 and the APK's
+`versionCode` in the *Report APK* step. The build here is `2.1.1` (`2100100`), above every released
+code, so the version check never blocks the install.
+
+1. Add the AntiGem release keystore (`release.jks`, alias `antigem`, store password `123456`) as the
+   secret `RELEASE_KEYSTORE_BASE64` — `base64 -w0 release.jks` — then run *Build Unified (chroot)*.
+2. Compare the digest the run prints with the one your installed app was signed with:
+   `adb shell dumpsys package antigem.ai | grep -i -A2 signatures`, or
+   `apksigner verify --print-certs` on the APK you installed.
+3. Same digest: `adb install -r antiGem-chroot-debug.apk` updates in place and keeps your data,
+   settings and chroot. The artifact is under the run's *Artifacts* section.
+4. No keystore, different digest: either re-sign the built APK with the key you installed with
+   (`apksigner sign --ks your.jks --ks-key-alias <alias> --out updated.apk antiGem-chroot-debug.apk`),
+   or keep your data across a reinstall with `adb uninstall -k antigem.ai` before installing. A plain
+   uninstall wipes app data, and with it the chroot.
+
+Without the secret the run still succeeds, but its APK is signed with a throwaway debug key and
+Android refuses it over an existing install.
+
 ## Notes
 
 * Package name stays `antigem.ai`, so this installs over an existing AntiGem Fork build.
-* Version: `2.1.0` (`version.json`, version code `2100000`).
+* Version: `2.1.1` (`version.json`, version code `2100100`).
 * `termux-am` and `termux-terminal-emulator` are vendored (no submodules), so a plain clone builds.
+* History is the fork's own, with upstream's commits behind it, so the next official release merges
+  with `git fetch upstream standalone && git merge upstream/standalone`.
