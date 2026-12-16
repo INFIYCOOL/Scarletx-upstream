@@ -25,6 +25,7 @@ Edit `scripts/changelog_dev.json` and run `python3 scripts/changelog_dev.py` to 
 - Choose which variable values to keep when copying, inserting or running a reviewed command. Preserve descriptions and folder overrides. Values are single-use by default.
 - Reorder categories, commands, favorites and variables with drag handles, one-step arrows or alphabetical sorting in either direction. Save only visible positions, keep history chronological and retain the order in JSON and XML.
 - Document the shortcuts, search filters, shared order and variable scopes. Test repeated requests through the bundled terminal parser, scoped changes, stale selections and both archive formats.
+- Make the German /q Speicherplatz example match all four storage templates. Update the Gitea language pin and document the Beta 7 Slash APK checks, including folder and history isolation, Bash integration and sorting.
 
 ## 2.0.9-beta.6
 

@@ -2,7 +2,24 @@
 
 Stand 16.12.2026 · [Übersicht](antigem-integration.md) · [Sicherung und Wiederherstellung](antigem-sichern.md) · [Gitea Actions](antigem-gitea.md)
 
-## Beta 7 mit Variablensuche und erweiterter Befehlssammlung
+## Beta 7 mit Slash-Suche, Sortierung und optionalen Vorgabewerten
+
+Für diesen Stand im Android-Ordner **Downloads** die Datei `AntiGem-Dev-2.0.9-beta.7-Slash.apk` verwenden. Paketname `ai.antidev` und Versionscode 168 bleiben gleich. Die [Schnellbefehle](antigem-befehle-und-ssh.md#mit-einem-schrägstrich-suchen) vor dem Update exportieren, die Arbeit sichern und laufende Sitzungen beenden. X11 bleibt unverändert.
+
+### Bedienprobe
+
+1. In einem neuen Ubuntu-Bash-Tab `/git push` eingeben. Enter öffnet die gefilterte Kategorie. Die Vorschau schließen, wiederholen und prüfen, ob der Titel erhalten bleibt. Für diese Probe keinen Push ausführen.
+2. Mit der eingebauten deutschen Übersetzung und den unveränderten Vorlagen `/q Speicherplatz` eingeben. Die vier Treffer decken Ordner, Dateisysteme, NAS-Volumes und Docker ab. Mit `/qnap Speicherplatz` bleibt die Abfrage der NAS-Volumes übrig. Eine eigene Kategorie „Mein NAS“ mit `/q '@Mein NAS'` öffnen.
+3. Eine Liste filtern. Über **Sortieren** erst A → Z testen, dann einen Eintrag am Griff über den sichtbaren Rand ziehen und per Pfeil zurückschieben. Mit **Abbrechen** verwerfen. Anschließend die Reihenfolge speichern, das Menü schließen und erneut öffnen. Die übrigen Einträge und der Verlauf sollen ihre Plätze behalten.
+4. Bei einer Testvorlage mit zwei Variablen nur einen Wert speichern. Nach dem Kopieren erneut öffnen und beide Felder prüfen. Mit aktivem Projekt einen globalen Wert für **Dieser Ordner** überschreiben. In einem anderen Projekt bleibt der globale Wert wirksam.
+
+### Automatische Prüfungen
+
+Der Funktionsstand `ba00b6f8` bestand 92 ausgewählte Android-Unit-Tests einschließlich 18 Tests für die Schnellbefehle, 217 Bridge-Tests und acht Python-Tests für Gitea und Changelog. Die vier deutschen Beschreibungen für die Speicherplatzsuche stammen aus `languages-dev` bei `5039f03`.
+
+Eine separate Bash über ein Pseudoterminal lieferte die Ausgaben aller zehn Kürzel. Der mitgelieferte Termux-Parser verarbeitete wiederholte Suchanfragen und Umlaute byteweise und stellte den Fenstertitel wieder her. Lokale JVM-Prüfungen deckten 500 zufällige Listenauswahlen, 40 JSON/XML-Rundläufe, 1.000 Verschiebungen und beide Sortierrichtungen mit Umlauten und doppelten Namen ab. Die Touch-Bedienung bei 580 dp bleibt eine Geräteprüfung.
+
+## Vorherige Beta 7 mit Variablensuche und erweiterter Befehlssammlung
 
 Vor dem Wechsel von Beta 6 über **Blitz → Zahnrad** die eigenen Befehle exportieren. Den Export mit Klartextwerten nur an einem geschützten Ort ablegen. Offene Dateien und Sitzungen sichern und AntiGem beenden. Im Android-Ordner **Downloads** die Datei **`AntiGem-Dev-2.0.9-beta.7-QuickAccess.apk`** öffnen und das vorhandene Paket `ai.antidev` aktualisieren. Die bisherige X11-Dev-App kann installiert bleiben. Bei einem Fehler die vorhandene App und ihre Daten behalten.
 
