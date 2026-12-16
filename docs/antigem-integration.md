@@ -1,7 +1,8 @@
 # AntiGem und Termux IDE Wine – Stand für die weitere Entwicklung
 
-Stand 16.12.2026. **AntiGem hat bereits eine IDE.** Die Erweiterungen verwenden den vorhandenen Editor, den Projektbaum, Git, die Bridge und Run. Die Tabellen nennen die untersuchten Ausgangsversionen. Der Entwicklungsstand ist in Git auf `standalone-dev`, `toolchain-dev`, `languages-dev` und `antigem-x11-dev` dokumentiert. Für die Droidspaces-Integration stehen App und Sprach-Fork auf `antigem-canary`. Die laufende Beta im Ubuntu-Chroot bleibt unverändert.
+Stand 17.12.2026. **AntiGem hat bereits eine IDE.** Die Erweiterungen verwenden den vorhandenen Editor, den Projektbaum, Git, die Bridge und Run. Die Tabellen nennen die untersuchten Ausgangsversionen. Der Entwicklungsstand ist in Git auf `standalone-dev`, `toolchain-dev`, `languages-dev` und `antigem-x11-dev` dokumentiert. Für die Droidspaces-Integration stehen App und Sprach-Fork auf `antigem-canary`. Die laufende Beta im Ubuntu-Chroot bleibt unverändert.
 
+- [Canary auf 2.0.9 Final und die v3-Alpha](antigem-2.0.9-und-v3.md) mit Branch-Vergleich, Hinweisen zur gemeinsamen Ubuntu-Installation und Kandidaten für spätere Übernahmen.
 - [Arbeitsstand sichern](antigem-sichern.md) und die Entwicklung nach einer Unterbrechung fortsetzen.
 - [Dev-Änderungsprotokoll](../CHANGELOG_DEV.md) ab Beta 4. Für jede Änderung einen kurzen englischen Eintrag unter der passenden Version in [changelog_dev.json](../scripts/changelog_dev.json) ergänzen. Mit `python3 scripts/changelog_dev.py` aus der vollständigen Historie erzeugen und beide Dateien zusammen einchecken. `CHANGELOG.md` und `scripts/changelog_history.py` bleiben beim Originalprojekt. Die getesteten APKs stehen im Teststand.
 - [Debug-APK und Teststand](antigem-teststand.md) mit Anleitung für den Laptop, bekannten Testfehlern und Checkliste für das Telefon.

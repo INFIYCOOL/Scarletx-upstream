@@ -1,8 +1,23 @@
 # AntiGem Dev ausprobieren und den Build prüfen
 
-Stand 16.12.2026 · [Übersicht](antigem-integration.md) · [Sicherung und Wiederherstellung](antigem-sichern.md) · [Gitea Actions](antigem-gitea.md)
+Stand 17.12.2026 · [Übersicht](antigem-integration.md) · [Sicherung und Wiederherstellung](antigem-sichern.md) · [Gitea Actions](antigem-gitea.md)
 
-## Canary mit direkter DS-Shell und eigener Containerkarte
+## Canary auf Basis von 2.0.9 Final
+
+**AntiGem-Canary-2.0.9-Final.apk** ist das ARM64-Debug-Update für `ai.antidev` von Code 168 auf 169. Die APK wurde aus `09c6ae72` mit dem deutschen Sprachpaket aus `4937ca4` gebaut. Der Gitea-Job verwendet `47dc974` mit identischen deutschen Texten und aktualisiertem Index. Der [Vergleich aller Branches](antigem-2.0.9-und-v3.md) beschreibt die getrennte Alpha und den gemeinsam erreichbaren Chroot.
+
+| Prüfung | Ergebnis |
+| --- | --- |
+| Quellstand | Beide Original-Referenzen `v2.0.9` und `standalone` sind Vorfahren des Builds. Die Versionsdatei, das Original-Changelog und der v2-Updater stimmen mit `a2d1a86a` überein. |
+| Automatische Tests | Alle 131 ausgewählten Android-Unit-Tests in 24 Gruppen, 34 Python-Tests und die Tests in 16 Go-Paketen bestanden. |
+| Paket und Signatur | Die Prüfsumme der auf dem Gerät installierten Beta 7 entspricht der gesicherten Vorgänger-APK. Das Zertifikat der Final stimmt mit dieser APK und dem X11-Begleiter überein. |
+| Inhalt | Die Android- und Linux-Bridge enthalten die vollständige Final-Versionsdatei. Geprüft wurden auch die Versionsauswahl der Bridge, X11, Engine, BusyBox, 120 DEX-Klassen, sechs Setup-Dateien, 283 Schnellbefehls- und 97 Droidspaces-Texte je Sprache. |
+| Sprachen | 12.043 englische und 1.640 deutsche Einträge. Keine veralteten deutschen Quelltexte oder Platzhalterwarnungen. |
+| SHA-256 der APK | `e5b1ef44df4fdb9ffc5e8152092897a71fa88e26e84e829c780c4a6017ec1e53` |
+
+**Noch offen ist die Bedienprobe der Final auf dem Gerät.** Laufende Arbeiten sichern, Canary beenden und die APK im Download-Ordner als Update öffnen. Daten und Ubuntu beibehalten. In Canary die Version 2.0.9 prüfen, eine DS-Shell öffnen und die getrennten Build-Umgebungen sowie die IDE-Projektsuche ausprobieren. Die Einstellungen der Nachrichtenwarteschlange eignen sich zum Prüfen der neuen deutschen Texte. Bei einem parallelen Alpha-Test dasselbe Ubuntu ausschließlich in Canary verwalten.
+
+## Vorherige Beta 7 mit direkter DS-Shell und eigener Containerkarte
 
 Der Stand für **AntiGem-Canary-2.0.9-beta.7-DS-Shell.apk** ist `7fc86965`, das Sprachpaket liegt bei `73fd28b`. Die zugehörige lokale Sicherung enthält nach erfolgreicher Paketprüfung `Pruefung.txt` und `SHA256SUMS`. Die App-Kennung bleibt `ai.antidev`. Vor dem Aktualisieren Arbeit sichern und laufende Sitzungen beenden. Das Gastabbild bleibt erhalten.
 
