@@ -3,8 +3,13 @@ package ai.antigem.ui.run
 import ai.antigem.i18n.L
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
-import androidx.compose.foundation.gestures.scrollBy
-import androidx.compose.foundation.gestures.verticalDrag
+import ai.antigem.data.ide.QuickDrag
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.unit.IntOffset
+import kotlin.math.roundToInt
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -23,7 +28,6 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
-import androidx.compose.ui.zIndex
 import java.text.Collator
 import kotlinx.coroutines.launch
 
@@ -38,8 +42,9 @@ internal fun <T> QuickOrderDialog(
     val state = rememberLazyListState()
     val scope = rememberCoroutineScope()
     val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
-    var dragging by remember { mutableIntStateOf(-1) }
-    var center by remember { mutableFloatStateOf(0f) }
+    var drag by remember { mutableStateOf<QuickDrag?>(null) }
+    var target by remember { mutableIntStateOf(-1) }
+    var top by remember { mutableFloatStateOf(0f) }
 
     fun move(from: Int, to: Int) {
         if (to == from || from !in order.indices || to !in order.indices) return
@@ -60,26 +65,21 @@ internal fun <T> QuickOrderDialog(
         order.addAll(sorted)
         scope.launch { state.scrollToItem(0) }
     }
-    fun follow() {
-        val info = state.layoutInfo
-        val target = info.visibleItemsInfo.minByOrNull { kotlin.math.abs(center - it.offset - it.size / 2f) } ?: return
-        if (dragging >= 0 && target.index != dragging) {
-            move(dragging, target.index)
-            dragging = target.index
-        }
+    fun follow(active: QuickDrag) {
+        target = active.destination(top, state.firstVisibleItemIndex, state.firstVisibleItemScrollOffset, order.lastIndex)
     }
-    LaunchedEffect(dragging >= 0) {
-        while (dragging >= 0) {
-            withFrameNanos { }
-            val info = state.layoutInfo
-            val row = info.visibleItemsInfo.firstOrNull()?.size ?: break
-            val edge = minOf(row * .7f, info.viewportEndOffset / 3f)
-            val delta = when {
-                center < edge -> -row / 12f
-                center > info.viewportEndOffset - edge -> row / 12f
-                else -> 0f
+    LaunchedEffect(drag) {
+        val active = drag ?: return@LaunchedEffect
+        state.scroll {
+            var previous = withFrameNanos { it }
+            while (drag === active) {
+                val now = withFrameNanos { it }
+                val seconds = ((now - previous) / 1_000_000_000f).coerceIn(0f, .05f)
+                previous = now
+                if (drag !== active) break
+                val speed = active.velocity(top, state.layoutInfo.viewportEndOffset)
+                if (speed != 0f && scrollBy(speed * seconds) != 0f) follow(active)
             }
-            if (delta != 0f && state.scrollBy(delta) != 0f) follow()
         }
     }
     Dialog(onDismissRequest = close, properties = DialogProperties(usePlatformDefaultWidth = false)) {
@@ -90,69 +90,94 @@ internal fun <T> QuickOrderDialog(
                     maxLines = 1, overflow = TextOverflow.Ellipsis)
                 Note(t.sortHint)
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedButton({ sort(false) }, Modifier.weight(1f), enabled = dragging < 0) { Text(t.sortAscending) }
-                    OutlinedButton({ sort(true) }, Modifier.weight(1f), enabled = dragging < 0) { Text(t.sortDescending) }
+                    OutlinedButton({ sort(false) }, Modifier.weight(1f), enabled = drag == null) { Text(t.sortAscending) }
+                    OutlinedButton({ sort(true) }, Modifier.weight(1f), enabled = drag == null) { Text(t.sortDescending) }
                 }
-                // The gesture belongs to the viewport. It survives the original row scrolling off screen.
-                LazyColumn(Modifier.weight(1f).fillMaxWidth().pointerInput(state, rtl) {
+                // The handle owns its pointer before LazyColumn can consume a direction
+                // change. An independent overlay stays under the finger while rows scroll.
+                Box(Modifier.weight(1f).fillMaxWidth().clipToBounds().pointerInput(state, rtl) {
                     awaitEachGesture {
-                        val down = awaitFirstDown(requireUnconsumed = false)
+                        val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
                         val x = if (rtl) size.width - down.position.x else down.position.x
                         if (x > 56.dp.toPx()) return@awaitEachGesture
                         val hit = state.layoutInfo.visibleItemsInfo.firstOrNull {
                             down.position.y >= it.offset && down.position.y < it.offset + it.size
                         } ?: return@awaitEachGesture
                         down.consume()
-                        center = hit.offset + hit.size / 2f
-                        dragging = hit.index
+                        val active = QuickDrag(hit.index, hit.size, down.position.y - hit.offset)
                         try {
-                            var last = down.position.y
-                            verticalDrag(down.id) { change ->
-                                center = (center + change.position.y - last).coerceIn(0f, size.height.toFloat())
-                                last = change.position.y
+                            while (true) {
+                                val event = awaitPointerEvent(PointerEventPass.Initial)
+                                val change = event.changes.firstOrNull { it.id == down.id } ?: break
+                                if (change.isConsumed) break
                                 change.consume()
-                                follow()
+                                if (!change.pressed) {
+                                    if (drag === active) move(active.source, target)
+                                    break
+                                }
+                                if (drag == null && kotlin.math.abs(change.position.y - down.position.y) < viewConfiguration.touchSlop) continue
+                                top = active.top(change.position.y, size.height)
+                                follow(active)
+                                drag = active
                             }
                         } finally {
-                            dragging = -1
+                            drag = null
+                            target = -1
                         }
                     }
-                }, state = state) {
-                    items(order.size) { position ->
-                        val entry = entries[order[position]]
-                        val active = position == dragging
-                        Surface(Modifier.fillMaxWidth().height(68.dp).zIndex(if (active) 1f else 0f)
-                            .graphicsLayer {
-                                val row = if (active) state.layoutInfo.visibleItemsInfo.find { it.index == position } else null
-                                translationY = if (row == null) 0f else center - row.offset - row.size / 2f
-                            }, shape = RoundedCornerShape(12.dp),
-                            color = if (active) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surface) {
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                Box(Modifier.width(56.dp).fillMaxHeight(), contentAlignment = Alignment.Center) {
-                                    Icon(Icons.Default.DragHandle, t.dragHandle, tint = MaterialTheme.colorScheme.primary)
+                }) {
+                    val active = drag
+                    LazyColumn(Modifier.fillMaxSize(), state = state, userScrollEnabled = active == null) {
+                        items(order.size) { position ->
+                            val entry = entries[order[position]]
+                            if (active?.source == position) {
+                                Spacer(Modifier.height(68.dp))
+                            } else {
+                                val row = if (active == null) Modifier else {
+                                    val offset = animateFloatAsState(active.shift(position, target).toFloat(),
+                                        animationSpec = tween(115), label = "row")
+                                    Modifier.graphicsLayer { translationY = offset.value }
                                 }
-                                Column(Modifier.weight(1f)) {
-                                    Text(label(entry), style = MaterialTheme.typography.titleSmall,
-                                        maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                    val extra = detail(entry)
-                                    if (extra.isNotEmpty()) Text(extra, maxLines = 1, overflow = TextOverflow.Ellipsis,
-                                        style = MaterialTheme.typography.bodySmall)
-                                }
-                                IconButton({ step(position, position - 1) }, enabled = position > 0 && dragging < 0) {
-                                    Icon(Icons.Default.KeyboardArrowUp, t.moveUp)
-                                }
-                                IconButton({ step(position, position + 1) }, enabled = position < order.lastIndex && dragging < 0) {
-                                    Icon(Icons.Default.KeyboardArrowDown, t.moveDown)
-                                }
+                                OrderEntry(label(entry), detail(entry), row, false,
+                                    up = if (active == null && position > 0) ({ step(position, position - 1) }) else null,
+                                    down = if (active == null && position < order.lastIndex) ({ step(position, position + 1) }) else null)
                             }
                         }
+                    }
+                    if (active != null) {
+                        val held = entries[order[active.source]]
+                        OrderEntry(label(held), detail(held), Modifier.offset { IntOffset(0, top.roundToInt()) },
+                            true, null, null)
                     }
                 }
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                     TextButton(onClick = close) { Text(L.common.cancel) }
-                    Button(onClick = { save(order.map(entries::get)) }, enabled = dragging < 0) { Text(L.common.save) }
+                    Button(onClick = { save(order.map(entries::get)) }, enabled = drag == null) { Text(L.common.save) }
                 }
             }
+        }
+    }
+}
+
+@Composable
+private fun OrderEntry(
+    title: String, extra: String, modifier: Modifier, active: Boolean, up: (() -> Unit)?, down: (() -> Unit)?
+) {
+    val t = L.quick
+    Surface(modifier.fillMaxWidth().height(68.dp), shape = RoundedCornerShape(12.dp),
+        shadowElevation = if (active) 6.dp else 0.dp,
+        color = if (active) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surface) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.width(56.dp).fillMaxHeight(), contentAlignment = Alignment.Center) {
+                Icon(Icons.Default.DragHandle, t.dragHandle, tint = MaterialTheme.colorScheme.primary)
+            }
+            Column(Modifier.weight(1f)) {
+                Text(title, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                if (extra.isNotEmpty()) Text(extra, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                    style = MaterialTheme.typography.bodySmall)
+            }
+            IconButton(up ?: {}, enabled = up != null) { Icon(Icons.Default.KeyboardArrowUp, t.moveUp) }
+            IconButton(down ?: {}, enabled = down != null) { Icon(Icons.Default.KeyboardArrowDown, t.moveDown) }
         }
     }
 }

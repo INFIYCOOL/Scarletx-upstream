@@ -321,7 +321,7 @@ fun LocalTerminalContent(
     val drawerState = rememberTerminalDrawerState()
     var showCommands by remember(activeSession, isVisible) { mutableStateOf(false) }
     var favoriteCommands by remember(activeSession, isVisible) { mutableStateOf(false) }
-    var search by remember(activeSession, isVisible) { mutableStateOf<ai.antigem.data.ide.QuickSearch?>(null) }
+    var search by remember(activeSession, isVisible) { mutableStateOf<String?>(null) }
     fun openCommands(favorites: Boolean = false) {
         search = null
         favoriteCommands = favorites

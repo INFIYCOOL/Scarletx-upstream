@@ -27,6 +27,7 @@ internal object QuickArchive {
 
     private fun checkBook(book: QuickLibrary) {
         require(book.version == 1)
+        QuickAliases.check(book)
         val categories = book.categories.map { it.id }.toSet()
         require(categories.size == book.categories.size && QuickCategory.defaults.all { it.id in categories })
         val names = mutableSetOf<String>()
@@ -72,7 +73,7 @@ internal object QuickArchive {
     }
 
     fun export(book: QuickLibrary, format: QuickFormat, includeValues: Boolean): ByteArray {
-        val safe = if (includeValues) book else book.copy(variables = book.variables.map { it.copy(value = "") })
+        val safe = QuickAliases.previews(if (includeValues) book else book.copy(variables = book.variables.map { it.copy(value = "") }))
         checkBook(safe)
         val text = when (format) {
             QuickFormat.JSON -> buildJsonObject {
@@ -104,7 +105,8 @@ internal object QuickArchive {
             require(menu.getValue("categories").jsonArray.all { "id" in it.jsonObject })
             json.decodeFromJsonElement<QuickLibrary>(menu)
         }
-        val migrated = upgrade(book)
+        // A file cannot grant permission to execute a command from a shell alias.
+        val migrated = QuickAliases.previews(upgrade(book))
         localBytes(migrated) // apply the exact same size and integrity checks before offering import
         return migrated
     }
@@ -116,16 +118,18 @@ internal object QuickArchive {
         fun attr(k: String, v: String?) { if (v != null) append(" $k=\"").append(escape(v)).append('"') }
         appendLine("<?xml version=\"1.0\" encoding=\"UTF-8\"?>")
         val order = if (book.customOrder) " customOrder=\"true\"" else ""
-        appendLine("<$FORMAT version=\"1\" largeTargets=\"${book.largeTargets}\"$order>")
+        appendLine("<$FORMAT version=\"1\" largeTargets=\"${book.largeTargets}\"$order searchAlias=\"${book.searchAlias}\">")
         for (c in book.categories) {
             append("  <category")
             attr("id", c.id); attr("name", c.name); attr("icon", c.icon.name)
+            attr("shortcut", c.shortcut)
             appendLine("/>")
         }
         for (c in book.commands) {
             append("  <command")
             attr("id", c.id); attr("name", c.name); attr("category", c.category)
             attr("project", c.project); attr("pinned", c.pinned.toString())
+            if (c.alias.isNotEmpty()) attr("alias", c.alias)
             attr("description", c.description); attr("icon", c.icon?.name)
             append('>').append(escape(c.body)).appendLine("</command>")
         }
@@ -147,6 +151,7 @@ internal object QuickArchive {
         val recent = mutableListOf<String>()
         var large = false
         var ordered = false
+        var searchAlias = "q"
         val handler = object : DefaultHandler() {
             var depth = 0
             var fields = emptyMap<String, String>()
@@ -156,7 +161,8 @@ internal object QuickArchive {
                 val keys = (0 until attributes.length).associate { attributes.getQName(it) to attributes.getValue(it) }
                 if (depth == 0) {
                     require(tag == FORMAT && keys["version"] == "1" &&
-                        keys.keys.all { it in setOf("version", "largeTargets", "customOrder") })
+                        keys.keys.all { it in setOf("version", "largeTargets", "customOrder", "searchAlias") })
+                    searchAlias = keys["searchAlias"] ?: "q"
                     ordered = keys["customOrder"]?.toBooleanStrict() ?: false
                     large = keys.getValue("largeTargets").toBooleanStrict()
                 } else {
@@ -177,13 +183,15 @@ internal object QuickArchive {
                 fun field(key: String) = fields.getValue(key)
                 when (tag) {
                     "category" -> {
-                        require(body.isEmpty() && fields.size == 3)
-                        categories += QuickCategory(field("id"), field("name"), QuickIcon.valueOf(field("icon")))
+                        require(body.isEmpty() && fields.keys.all { it in setOf("id", "name", "icon", "shortcut") })
+                        categories += QuickCategory(field("id"), field("name"), QuickIcon.valueOf(field("icon")),
+                            fields["shortcut"] ?: QuickAliases.defaultFor(field("id")))
                     }
                     "command" -> {
-                        require(fields.keys.all { it in setOf("id", "name", "category", "project", "pinned", "description", "icon") })
+                        require(fields.keys.all { it in setOf("id", "name", "category", "project", "pinned", "description", "icon", "alias") })
                         commands += QuickCommand(field("id"), field("name"), body.toString(), field("project"),
-                            field("pinned").toBooleanStrict(), field("category"), fields["description"], fields["icon"]?.let(QuickIcon::valueOf))
+                            field("pinned").toBooleanStrict(), field("category"), fields["description"], fields["icon"]?.let(QuickIcon::valueOf),
+                            fields["alias"].orEmpty())
                     }
                     "variable" -> {
                         require(fields.size == 3)
@@ -197,6 +205,6 @@ internal object QuickArchive {
             }
         }
         SAXParserFactory.newInstance().newSAXParser().parse(InputSource(StringReader(text)), handler)
-        return QuickLibrary(1, commands, variables, categories, recent, large, ordered)
+        return QuickLibrary(1, commands, variables, categories, recent, large, ordered, searchAlias)
     }
 }

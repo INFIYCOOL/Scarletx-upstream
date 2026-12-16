@@ -4,7 +4,6 @@ import android.content.Context
 import android.system.Os
 import android.util.Log
 import ai.antigem.data.preferences.AuthPreferences
-import ai.antigem.data.ide.QuickSearch
 import ai.antigem.data.ide.QuickSlash
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.asSharedFlow
@@ -122,7 +121,7 @@ class LocalPtySession(
     val title: StateFlow<String> = _title.asStateFlow()
     private val slash = QuickSlash()
     private var restoringQuickTitle = false
-    private val requests = MutableSharedFlow<QuickSearch>(extraBufferCapacity = 1)
+    private val requests = MutableSharedFlow<String>(extraBufferCapacity = 1)
     internal val quickRequests = requests.asSharedFlow()
 
     var name: String
@@ -297,6 +296,7 @@ class LocalPtySession(
                 if ((initialCommand.isNullOrBlank() || execShellAfterCommand) &&
                     File(shellBinary).name in setOf("bash", "login") && envMap["PROMPT_COMMAND"].isNullOrEmpty()) {
                     envMap["PROMPT_COMMAND"] = slash.prompt()
+                    envMap["ANTIGEM_QUICK_TABLE"] = File(context.noBackupFilesDir, "quick-bash-v1").absolutePath
                 }
 
                 val envList = envMap.map { "${it.key}=${it.value}" }.toTypedArray()

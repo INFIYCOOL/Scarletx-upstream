@@ -19,7 +19,11 @@
     "Reorder categories, commands, favorites and variables with drag handles, one-step arrows or alphabetical sorting in either direction. Save only visible positions, keep history chronological and retain the order in JSON and XML.",
     "Document the shortcuts, search filters, shared order and variable scopes. Test repeated requests through the bundled terminal parser, scoped changes, stale selections and both archive formats.",
     "Make the German /q Speicherplatz example match all four storage templates. Update the Gitea language pin and document the Beta 7 Slash APK checks, including folder and history isolation, Bash integration and sorting.",
-    "Add English and German shortcut editor labels, Bash execution warnings and import guidance. Pin the updated German language pack in Gitea builds."
+    "Add English and German shortcut editor labels, Bash execution warnings and import guidance. Pin the updated German language pack in Gitea builds.",
+    "Correct the Ubuntu login hand-off for systemd profiles that initialize PROMPT_COMMAND as a Bash array. Verify the launch with an isolated home and the original Ubuntu profile scripts. Keep the user's shell startup files intact.",
+    "Set the global search shortcut in the quick menu settings and assign editable shortcuts to built-in and custom categories. Suggest a short name for new categories, validate names across the collection and show shortcuts beside entries.",
+    "Add optional command aliases such as /ssh_nas. By default an alias opens review. A user can opt a fixed global one-line command into execution in a new Bash tab. Folder commands and variable templates stay in review. JSON and XML retain shortcuts and reset execution permissions on import.",
+    "Keep the dragged row under the same finger across direction changes. Animate the gap, scroll at the edges and change the draft list only on release. Add regression tests and German instructions for the Aliases APK."
   ],
   "2.0.9-beta.6": [
     "Tap the lightning button next to the terminal tabs to search commands by category. Hold it for favorites. Larger touch targets are available in the menu settings.",

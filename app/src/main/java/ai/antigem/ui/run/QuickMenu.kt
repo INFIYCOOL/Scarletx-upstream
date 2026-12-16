@@ -119,7 +119,7 @@ internal fun ColumnScope.QuickMenu(book: QuickLibrary, project: String, nav: Qui
     val page = nav.page
     val raw = nav.query.trim()
     val slash = if (page == QuickPage.Home || page == QuickPage.All)
-        QuickSearch.parse(raw)?.resolve(book.categories) else null
+        QuickSearch.parse(raw, book) else null
     val query = slash?.query ?: raw
     val commands = remember(book, project) { book.visible(project) }
     val recent = remember(book, project) { book.recentFor(project) }
@@ -127,16 +127,23 @@ internal fun ColumnScope.QuickMenu(book: QuickLibrary, project: String, nav: Qui
     val favorites = commands.filter { it.pinned }
     val variables = book.variables.filter { (it.project.isEmpty() || it.project == project) &&
         (it.name + " " + it.description).contains(query, true) }
-    val home = page == QuickPage.Home && query.isEmpty() && slash?.category.isNullOrEmpty()
+    val home = page == QuickPage.Home && query.isEmpty() && slash?.category.isNullOrEmpty() &&
+        slash?.command.isNullOrEmpty()
     val matches = when (page) {
         QuickPage.Favorites -> favorites
         QuickPage.Recent -> recent
         QuickPage.Category -> commands.filter { it.category == nav.category }
         QuickPage.Variables -> emptyList()
-        else -> if (slash == null || slash.category.isEmpty()) commands else commands.filter { it.category == slash.category }
+        else -> when {
+            slash == null -> commands
+            slash.command.isNotEmpty() -> commands.filter { it.id == slash.command }
+            slash.category.isNotEmpty() -> commands.filter { it.category == slash.category }
+            else -> commands
+        }
     }.let { source ->
         if (query.isEmpty()) source else source.filter { cmd ->
-            listOf(cmd.name, cmd.body, cmd.subtitle, categories.getValue(cmd.category).title).any { it.contains(query, true) }
+            listOf(cmd.name, cmd.body, cmd.subtitle, categories.getValue(cmd.category).title,
+                cmd.alias.takeIf(String::isNotEmpty)?.let { "/$it" }.orEmpty()).any { it.contains(query, true) }
         }
     }
     var sorting by remember(page, nav.category, raw) { mutableStateOf(false) }
@@ -197,15 +204,20 @@ internal fun ColumnScope.QuickMenu(book: QuickLibrary, project: String, nav: Qui
                         }
                     }
                     Note(t.holdCategory)
-                    Note(t.slashHelp)
-                    if (book.categories.any { it.id !in QuickSearch.shortcuts }) Note(t.slashCustom)
+                    Note(t.aliasExample("/${book.searchAlias} push"))
+                    book.categories.firstOrNull { it.shortcut.isEmpty() && it.name.isNotEmpty() }?.let {
+                        Note(t.aliasCustom("/${book.searchAlias} " + RunCommand.quote("@" + it.name)))
+                    }
                 }
                 items(book.categories, key = { it.id }) { category ->
                     MenuEntry(category.icon.image, category.title, commands.count { it.category == category.id },
                         book.largeTargets, open = { nav.open(QuickPage.Category, category.id) },
                         edit = { nav.editCategory = category },
-                        shortcut = if (category.id in QuickSearch.shortcuts) "/${category.id}"
-                            else "/q " + RunCommand.quote("@" + category.title))
+                        shortcut = when {
+                            category.shortcut.isNotEmpty() -> "/${category.shortcut}"
+                            category.name.isNotEmpty() -> "/${book.searchAlias} " + RunCommand.quote("@" + category.name)
+                            else -> null
+                        })
                 }
                 item {
                     OutlinedButton(onClick = nav::add, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
@@ -306,6 +318,9 @@ private fun CommandRow(
                             overflow = TextOverflow.Ellipsis)
                         if (item.project.isNotEmpty()) Icon(Icons.Default.Folder, t.project, Modifier.size(18.dp))
                     }
+                    if (item.alias.isNotEmpty()) Text("/${item.alias}" + if (item.direct) " · ${t.aliasDirectLabel}" else "",
+                        style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary,
+                        fontFamily = FontFamily.Monospace)
                     Text(item.body, maxLines = 2, overflow = TextOverflow.Ellipsis,
                         fontFamily = FontFamily.Monospace, style = MaterialTheme.typography.bodySmall)
                 }
@@ -338,6 +353,17 @@ internal fun IconPicker(icon: QuickIcon?, update: (QuickIcon) -> Unit) {
 }
 
 @Composable
+internal fun AliasField(label: String, alias: String, available: Boolean, change: (String) -> Unit) {
+    val t = L.quick
+    OutlinedTextField(alias, { change(it.removePrefix("/").lowercase()) }, modifier = Modifier.fillMaxWidth(),
+        singleLine = true, label = { Text(label) }, prefix = { Text("/") },
+        textStyle = MaterialTheme.typography.bodyLarge.copy(fontFamily = FontFamily.Monospace),
+        keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(autoCorrectEnabled = false),
+        isError = !available)
+    if (!available) Note(if (QuickAliases.valid(alias)) t.aliasTaken else t.aliasInvalid, true)
+}
+
+@Composable
 internal fun CategoryEditor(
     item: QuickCategory, book: QuickLibrary, writing: Boolean, close: () -> Unit,
     save: (QuickCategory) -> Unit, delete: () -> Unit
@@ -347,6 +373,9 @@ internal fun CategoryEditor(
     val initial = if (existing) item.title else ""
     var name by remember(item) { mutableStateOf(initial) }
     var icon by remember(item) { mutableStateOf(item.icon) }
+    var custom by remember(item) { mutableStateOf(if (existing) item.shortcut else null) }
+    val shortcut = custom ?: QuickAliases.suggest(name)
+    val available = QuickAliases.available(book, shortcut, categoryId = item.id)
     val duplicate = book.categories.any { it.id != item.id && it.title.equals(name.trim(), true) }
     var confirm by remember { mutableStateOf(false) }
     if (confirm) {
@@ -363,6 +392,9 @@ internal fun CategoryEditor(
                 OutlinedTextField(name, { name = it.take(64) }, singleLine = true, label = { Text(L.common.name) },
                     isError = duplicate)
                 if (duplicate) Note(t.categoryTaken, true)
+                AliasField(t.slashCategory, shortcut, available) { custom = it }
+                if (available) Note(t.aliasFormat)
+                if (shortcut != item.shortcut) Note(t.aliasTabs)
                 IconPicker(icon) { icon = it }
                 if (existing && QuickCategory.defaults.none { it.id == item.id }) {
                     TextButton(onClick = { confirm = true }) { Text(L.common.delete, color = MaterialTheme.colorScheme.error) }
@@ -370,8 +402,9 @@ internal fun CategoryEditor(
             }
         },
         confirmButton = {
-            TextButton(enabled = !writing && !duplicate && name.isNotBlank() && name.none { it.isISOControl() },
-                onClick = { save(item.copy(name = if (name == initial) item.name else name.trim(), icon = icon)) }) {
+            TextButton(enabled = !writing && available && !duplicate && name.isNotBlank() && name.none { it.isISOControl() },
+                onClick = { save(item.copy(name = if (name == initial) item.name else name.trim(), icon = icon,
+                    shortcut = shortcut)) }) {
                 Text(L.common.save)
             }
         },

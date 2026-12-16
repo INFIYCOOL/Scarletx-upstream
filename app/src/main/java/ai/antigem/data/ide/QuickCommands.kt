@@ -11,7 +11,8 @@ internal enum class QuickIcon { Git, Server, Key, Android, Terminal, Folder, Cod
 internal data class QuickCategory(
     val id: String = UUID.randomUUID().toString(),
     val name: String,
-    val icon: QuickIcon
+    val icon: QuickIcon,
+    val shortcut: String = QuickAliases.defaultFor(id)
 ) {
     companion object {
         // An empty name on a built-in category follows the current app language.
@@ -46,7 +47,9 @@ internal data class QuickCommand(
     val pinned: Boolean = false,
     val category: String = QuickCategory.forId(id),
     val description: String? = null,
-    val icon: QuickIcon? = null
+    val icon: QuickIcon? = null,
+    val alias: String = "",
+    val direct: Boolean = false
 )
 
 @Serializable
@@ -69,7 +72,8 @@ internal data class QuickLibrary(
     val categories: List<QuickCategory> = QuickCategory.defaults,
     val recent: List<String> = emptyList(),
     val largeTargets: Boolean = false,
-    val customOrder: Boolean = false
+    val customOrder: Boolean = false,
+    val searchAlias: String = "q"
 ) {
     companion object {
         val extraDefaults = listOf(
@@ -127,6 +131,7 @@ internal data class QuickLibrary(
     fun remove(item: QuickCommand) = copy(commands = commands - item, recent = recent - item.id)
 
     fun put(category: QuickCategory): QuickLibrary {
+        require(QuickAliases.available(this, category.shortcut, categoryId = category.id))
         if (category.name.isEmpty()) require(QuickCategory.defaults.any { it.id == category.id })
         else {
             require(category.name.isNotBlank() && category.name.length <= 64 && category.name.none(Char::isISOControl))
@@ -148,6 +153,8 @@ internal data class QuickLibrary(
         .sortedBy { it.project.isNotEmpty() }.associateBy { it.name }
 
     fun put(item: QuickCommand): QuickLibrary {
+        require(QuickAliases.available(this, item.alias, commandId = item.id))
+        require(!item.direct || QuickAliases.canRun(item))
         require(categories.any { it.id == item.category })
         require(item.description.orEmpty().let { it.length <= 512 && it.none(Char::isISOControl) })
         require(item.name.isNotBlank() && item.name.length <= 128 && item.name.none { it.isISOControl() })

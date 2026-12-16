@@ -46,7 +46,7 @@ internal fun QuickCommandsDialog(
     onRun: ((String, RunCommand) -> Boolean)? = null,
     startFavorites: Boolean = false,
     sessionFolder: (() -> String?)? = null,
-    startSearch: QuickSearch? = null,
+    startSearch: String? = null,
     onClose: () -> Unit
 ) = key(target, folder, activeFile) {
     val context = LocalContext.current
@@ -63,9 +63,13 @@ internal fun QuickCommandsDialog(
     LaunchedEffect(reload) {
         try {
             val loaded = store.load()
-            startSearch?.resolve(loaded.categories)?.let {
-                if (it.category.isNotEmpty()) nav.open(QuickPage.Category, it.category)
-                nav.query = it.query
+            if (startSearch != null) {
+                val route = QuickSearch.parse(startSearch, loaded)
+                if (route != null && route.category.isNotEmpty()) nav.open(QuickPage.Category, route.category)
+                if (route != null && route.command.isNotEmpty() && route.query.isEmpty()) {
+                    nav.review = loaded.visible(project).find { it.id == route.command }
+                }
+                nav.query = if (route == null || route.command.isNotEmpty()) startSearch.trim() else route.query
             }
             library = loaded
         } catch (e: CancellationException) { throw e }
@@ -291,6 +295,13 @@ private fun ColumnScope.CommandEditor(
     var icon by remember { mutableStateOf(item.icon) }
     var body by remember { mutableStateOf(TextFieldValue(item.body, TextRange(item.body.length))) }
     var scope by remember { mutableStateOf(item.project) }
+    var alias by remember(item) { mutableStateOf(item.alias) }
+    val available = QuickAliases.available(book, alias, commandId = item.id)
+    val canRun = QuickAliases.canRun(item.copy(alias = alias, project = scope, body = body.text))
+    // A changed target or command needs an explicit opt-in again.
+    var direct by remember(item, alias, scope, body.text) {
+        mutableStateOf(item.direct && alias == item.alias && scope == item.project && body.text == item.body)
+    }
     val parsed = remember(body.text) { QuickTemplate.parse(body.text) }
     Column(Modifier.weight(1f).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         OutlinedTextField(name, { name = it.take(128) }, Modifier.fillMaxWidth(), singleLine = true,
@@ -302,6 +313,18 @@ private fun ColumnScope.CommandEditor(
             label = { Text(t.body) }, minLines = 4, maxLines = 10, textStyle = LocalTextStyle.current.copy(fontFamily = FontFamily.Monospace),
             isError = parsed == null && body.text.isNotBlank())
         if (parsed == null && body.text.isNotBlank()) Note(t.invalidCommand, true)
+        AliasField(t.commandAlias, alias, available) { alias = it }
+        if (alias.isNotEmpty() && available) {
+            if (canRun) {
+                Row(Modifier.fillMaxWidth().toggleable(direct, enabled = !writing, role = Role.Switch) { direct = it }
+                    .heightIn(min = 52.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Text(t.aliasDirect, Modifier.weight(1f))
+                    Switch(direct, onCheckedChange = null)
+                }
+                Note(if (direct) t.aliasWarning else t.aliasReview)
+            } else Note(t.aliasLimited)
+        }
+        if (item.alias != alias || direct != item.direct) Note(t.aliasTabs)
         VariablePicker(book, project, onNew = { onNewVariable(scope) }) { variable ->
             val before = body.text.take(body.selection.min)
             val after = body.text.drop(body.selection.max)
@@ -331,8 +354,8 @@ private fun ColumnScope.CommandEditor(
     }
     Button(onClick = { onSave(item.copy(name = name.trim(), body = body.text, project = scope,
         description = if (description == item.subtitle) item.description else description.trim(),
-        category = category, icon = icon)) },
-        enabled = !writing && name.isNotBlank() && name.none { it.isISOControl() } && description.none { it.isISOControl() } && parsed != null,
+        category = category, icon = icon, alias = alias, direct = canRun && direct)) },
+        enabled = available && !writing && name.isNotBlank() && name.none { it.isISOControl() } && description.none { it.isISOControl() } && parsed != null,
         modifier = Modifier.fillMaxWidth()) { Text(L.common.save) }
 }
 

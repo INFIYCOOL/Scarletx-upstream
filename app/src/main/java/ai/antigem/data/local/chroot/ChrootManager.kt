@@ -765,6 +765,7 @@ object ChrootManager {
         val install = activeInstall(context) ?: error("No Ubuntu chroot is installed")
         val args = mutableListOf("exec", "--root", install.path, "--user", install.user, "--term", term)
         if (!cwd.isNullOrBlank()) args += listOf("--cwd", b64(cwd))
+        if (interactiveLogin != null && (command.isNullOrBlank() || execShellAfterCommand)) args += "--quick"
         if (!command.isNullOrBlank()) {
             val login = interactiveLogin ?: "exec \"\${SHELL:-/bin/bash}\" -l"
             val full = if (execShellAfterCommand) "$command\n$login" else command

@@ -2,7 +2,17 @@
 
 Stand 16.12.2026 · [Übersicht](antigem-integration.md) · [Sicherung und Wiederherstellung](antigem-sichern.md) · [Gitea Actions](antigem-gitea.md)
 
-## Beta 7 mit Slash-Suche, Sortierung und optionalen Vorgabewerten
+## Beta 7 mit Bash-Kürzeln und korrigiertem Ziehen
+
+Für diesen Stand `AntiGem-Dev-2.0.9-beta.7-Aliases.apk` aus **Downloads** verwenden. Vorher Befehle exportieren, die Arbeit speichern und die Sitzungen schließen. Paket `ai.antidev`, Versionscode 168 und X11 bleiben gleich.
+
+- In einem neuen Ubuntu-Tab `type -t /git` prüfen. Danach `/git push` eingeben. Erwartet werden `function` und anschließend die gefilterte Liste. Es wird nichts gepusht.
+- Die [Kürzel](antigem-befehle-und-ssh.md#eigene-kürzel-und-ein-ssh-alias) ändern, eine Kategorie anlegen und für `pwd` den Alias `/wo` vergeben. Im neuen Tab die Vorschau testen. Dann den Direktstart einschalten, wieder einen frischen Tab öffnen und mit `/wo` das Arbeitsverzeichnis ausgeben lassen. Ein exportiertes und wieder importiertes Menü muss beim nächsten Tabstart für `/wo` wieder die Vorschau öffnen.
+- Unter **Sortieren** am Griff nach unten ziehen, den Finger auf dem Display lassen und mehrmals die Richtung wechseln. Die gewählte Zeile muss bis zum Loslassen mitgehen. Auch am oberen und unteren Rand testen. **Abbrechen** verwirft die Änderung.
+
+Der Fehler der vorherigen APK ließ sich mit den tatsächlichen Ubuntu-Profilen in einem isolierten Terminal nachstellen. Der neue Startweg bestand dieselbe Probe mit wiederholten Suchen, eigenem Kürzel, Vorschau, einem lokalen Direktbefehl und einem Ordnerwechsel. Die Touch-Bedienung bei 580 dp bleibt eine Geräteprüfung.
+
+## Vorherige Beta 7 mit Slash-Suche, Sortierung und optionalen Vorgabewerten
 
 Für diesen Stand im Android-Ordner **Downloads** die Datei `AntiGem-Dev-2.0.9-beta.7-Slash.apk` verwenden. Paketname `ai.antidev` und Versionscode 168 bleiben gleich. Die [Schnellbefehle](antigem-befehle-und-ssh.md#mit-einem-schrägstrich-suchen) vor dem Update exportieren, die Arbeit sichern und laufende Sitzungen beenden. X11 bleibt unverändert.
 

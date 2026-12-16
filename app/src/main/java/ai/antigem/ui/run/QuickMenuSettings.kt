@@ -34,6 +34,8 @@ internal fun ColumnScope.QuickMenuSettings(
     var working by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
     val enabled = !working && !writing
+    var searchAlias by remember(book.searchAlias) { mutableStateOf(book.searchAlias) }
+    val available = QuickAliases.available(book, searchAlias, search = true)
 
     fun transfer(uri: Uri?, format: QuickFormat?) {
         if (uri == null || !enabled) return
@@ -84,6 +86,15 @@ internal fun ColumnScope.QuickMenuSettings(
             Switch(checked = book.largeTargets, onCheckedChange = null, enabled = enabled)
         }
         HorizontalDivider()
+        AliasField(t.slashSearch, searchAlias, available) { searchAlias = it }
+        Note(t.aliasTabs)
+        if (searchAlias != book.searchAlias) {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                TextButton({ searchAlias = book.searchAlias }, enabled = enabled) { Text(L.common.cancel) }
+                Button({ save(book.copy(searchAlias = searchAlias)) }, enabled = enabled && available) { Text(L.common.save) }
+            }
+        }
+        HorizontalDivider()
         Text(t.backup, style = MaterialTheme.typography.titleMedium)
         Note(t.exportHint)
         Row(Modifier.fillMaxWidth().toggleable(includeValues, enabled, Role.Checkbox) {
@@ -119,6 +130,7 @@ internal fun ColumnScope.QuickMenuSettings(
                     Text("${t.commands} · ${menu.commands.size}")
                     Text("${t.variables} · ${menu.variables.size}")
                     Text(t.replaceHint)
+                    Text(t.aliasImport)
                 }
             },
             confirmButton = { TextButton(onClick = { replace(menu) }, enabled = enabled) { Text(t.replaceMenu) } },

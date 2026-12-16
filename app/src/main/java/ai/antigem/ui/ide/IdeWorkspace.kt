@@ -123,7 +123,7 @@ internal fun WorkspaceTerminal(
     val title by session.title.collectAsState()
     var quick by remember(session) { mutableStateOf(false) }
     var favorites by remember(session) { mutableStateOf(false) }
-    var search by remember(session) { mutableStateOf<ai.antigem.data.ide.QuickSearch?>(null) }
+    var search by remember(session) { mutableStateOf<String?>(null) }
     if (!covered && !quick) LaunchedEffect(session) {
         session.quickRequests.collect {
             if (!quick) {

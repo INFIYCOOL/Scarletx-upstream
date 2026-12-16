@@ -12,21 +12,70 @@ import org.junit.rules.TemporaryFolder
 class QuickCommandsTest {
     @get:Rule val folder = TemporaryFolder()
 
+    @Test fun reversingDirectionKeepsTheOriginalDragSourceUntilRelease() {
+        val drag = QuickDrag(source = 2, height = 68, grab = 12f)
+        val trace = listOf(2, 3, 5, 4, 3, 2, 1, 0)
+        for (slot in trace) {
+            val top = drag.top(slot * 68 + 12f, 408)
+            assertEquals(slot, drag.destination(top, 0, 0, 15))
+            assertEquals(2, drag.source)
+            assertEquals(if (slot >= 3) -68 else 0, drag.shift(3, slot))
+            assertEquals(if (slot <= 1) 68 else 0, drag.shift(1, slot))
+            assertEquals(0, drag.shift(2, slot))
+        }
+        assertEquals(10, drag.destination(340f, 5, 4, 15))
+        assertEquals(15, drag.destination(340f, 10, 52, 15))
+        assertTrue(drag.velocity(drag.top(420f, 408), 408) > 0)
+        assertTrue(drag.velocity(drag.top(-30f, 408), 408) < 0)
+        assertEquals(0f, drag.velocity(drag.top(210f, 408), 408), 0f)
+    }
+
+    @Test fun bashArrayInOuterLoginDoesNotLoseShortcuts() {
+        org.junit.Assume.assumeTrue(File("/bin/bash").canExecute() && File("/usr/bin/env").canExecute())
+        val slash = QuickSlash()
+        val home = folder.newFolder()
+        val table = QuickAliases.table(QuickLibrary().put(QuickCommand(name = "Example",
+            alias = "say_hello", body = "printf '%s' passed", direct = true)))
+        // Simulate Ubuntu's su -l initial array. Isolate the child from local profiles
+        // and terminal history, but let Bash initialize its actual first prompt.
+        val init = "PROMPT_COMMAND=('' 'true')\n" +
+            "__ag_open_table() { exec 9<<'__END'\n${table}__END\n}\n" +
+            slash.login().replace("\"\$SHELL\" -l", "\"\$SHELL\" --noprofile --norc -i")
+        val builder = ProcessBuilder("/bin/bash", "--noprofile", "--norc", "-c", init)
+            .directory(home).redirectError(File(home, "diagnostic"))
+        builder.environment().apply {
+            clear()
+            put("HOME", home.absolutePath)
+            put("SHELL", "/bin/bash")
+            put("PATH", "/usr/bin:/bin")
+            put("HISTFILE", "/dev/null")
+        }
+        val shell = builder.start()
+        try {
+            shell.outputStream.bufferedWriter().use { it.write("type -t /git\n/say_hello\nexit\n") }
+            assertTrue(shell.waitFor(10, java.util.concurrent.TimeUnit.SECONDS))
+            assertEquals("function\npassed", shell.inputStream.bufferedReader().readText())
+        } finally {
+            shell.destroy()
+        }
+    }
+
     @Test fun slashShortcutsRecognizeOnlyWholeNamesAndThisSession() {
-        assertEquals(QuickSearch(), QuickSearch.parse("/q"))
-        assertEquals(QuickSearch("git", "push --tags"), QuickSearch.parse("/git   push --tags "))
-        assertEquals(QuickSearch("", "freier Speicher"), QuickSearch.parse("/q freier Speicher"))
+        val book = QuickLibrary()
+        assertEquals(QuickSearch(), QuickSearch.parse("/q", book))
+        assertEquals(QuickSearch("git", "push --tags"), QuickSearch.parse("/git   push --tags ", book))
+        assertEquals(QuickSearch("", "freier Speicher"), QuickSearch.parse("/q freier Speicher", book))
         val custom = QuickCategory(name = "Mein NAS", icon = QuickIcon.Server)
-        val search = QuickSearch.parse("/q @mein nas: status")!!
-        assertEquals(QuickSearch(custom.id, "status"), search.resolve(listOf(custom)))
-        assertEquals(search, search.resolve(QuickCategory.defaults))
-        listOf("/git/config", "/github", "/usr/bin", "git", " /q").forEach { assertNull(QuickSearch.parse(it)) }
+        val search = "/q @mein nas: status"
+        assertEquals(QuickSearch(custom.id, "status"), QuickSearch.parse(search, book.put(custom)))
+        assertEquals(QuickSearch(query = "@mein nas: status"), QuickSearch.parse(search, book))
+        listOf("/git/config", "/github", "/usr/bin", "git", " /q").forEach { assertNull(QuickSearch.parse(it, book)) }
         val slash = QuickSlash()
         val prefix = Regex("antigem-quick-[0-9a-f-]+:").find(slash.prompt())!!.value
         QuickCategory.defaults.forEach { category ->
-            assertTrue(slash.prompt().contains("function /${category.id} "))
+            assertTrue(category.id in QuickAliases.builtins)
             val text = "$prefix/${category.id} Größe"
-            assertEquals(QuickSearch(category.id, "Größe"), slash.receive(text))
+            assertEquals(QuickSearch(category.id, "Größe"), QuickSearch.parse(slash.receive(text)!!, book))
             assertNull(QuickSlash().receive(text))
         }
         assertNull(slash.receive("$prefix/git x\u001b]2;"))
@@ -39,7 +88,7 @@ class QuickCommandsTest {
         val requests = mutableListOf<QuickSearch>()
         val output = object : TerminalOutput() {
             override fun titleChanged(oldTitle: String?, newTitle: String?) {
-                slash.receive(newTitle.orEmpty())?.let(requests::add)
+                slash.receive(newTitle.orEmpty())?.let { QuickSearch.parse(it, QuickLibrary()) }?.let(requests::add)
             }
             override fun write(bytes: ByteArray, offset: Int, count: Int) = fail("unexpected response")
             override fun onCopyTextToClipboard(text: String) = fail("unexpected clipboard")
@@ -53,6 +102,45 @@ class QuickCommandsTest {
         bytes.forEach { terminal.append(byteArrayOf(it), 1) }
         assertEquals(listOf(QuickSearch("git", "Größe"), QuickSearch("git", "Größe")), requests)
         assertEquals("MyTab", terminal.title)
+    }
+
+    @Test fun editableSlashesAreUniqueAndImportsNeverAuthorizeDirectExecution() = runBlocking {
+        val store = QuickCommandStore(folder.root)
+        val before = store.load()
+        val git = before.categories.first { it.id == "git" }.copy(shortcut = "repo")
+        val category = QuickCategory(name = "Mein NAS", icon = QuickIcon.Server, shortcut = "nas")
+        val cmd = QuickCommand(name = "NAS", body = "ssh nas", alias = "ssh_nas", direct = true)
+        val book = before.copy(searchAlias = "find").put(category).put(git).put(cmd)
+        assertNull(QuickSearch.parse("/git", book))
+        assertNull(QuickSearch.parse("/q", book))
+        assertEquals(QuickSearch("git", "push"), QuickSearch.parse("/repo push", book))
+        assertEquals(QuickSearch(category.id, "df"), QuickSearch.parse("/nas df", book))
+        assertEquals(QuickSearch(command = cmd.id), QuickSearch.parse("/ssh_nas", book))
+        assertEquals(QuickSearch(query = "ssh"), QuickSearch.parse("/find ssh", book))
+        assertEquals("mein_nas", QuickAliases.suggest(category.name))
+        for (invalid in listOf("usr", "etc", "dev", "1a", "foo;echo", "a b", "a/b", "abc\n", "a".repeat(33),
+            "nas", "repo", "ssh_nas", "find")) {
+            assertFalse(invalid, QuickAliases.available(book, invalid))
+        }
+        assertTrue(runCatching { book.put(cmd.copy(body = "ssh @[\$HOST]")) }.isFailure)
+        assertTrue(runCatching { book.put(cmd.copy(project = QuickLibrary.scope("local", "/home"))) }.isFailure)
+        assertTrue(runCatching { book.put(cmd.copy(body = "pwd\nls")) }.isFailure)
+        store.save(before, book)
+        assertTrue(store.load().commands.first().direct)
+        val table = File(folder.root, "quick-bash-v1")
+        assertTrue("ssh_nas\tssh nas\n" in table.readText())
+        assertFalse("git push" in table.readText())
+        for (format in QuickFormat.entries) {
+            val saved = QuickArchive.export(book, format, true)
+            val imported = QuickArchive.read(saved.inputStream())
+            assertEquals(QuickAliases.previews(book), imported)
+        }
+        val forged = QuickArchive.export(book, QuickFormat.JSON, true).decodeToString()
+            .replaceFirst("\"direct\":false", "\"direct\":true")
+        assertFalse(QuickArchive.read(forged.byteInputStream()).commands.first().direct)
+        store.save(book, book, replace = true)
+        assertFalse(store.load().commands.first().direct)
+        assertFalse("ssh nas" in table.readText())
     }
 
     @Test fun movingVisibleCommandsPreservesOtherFoldersHistoryAndBothExportFormats() {

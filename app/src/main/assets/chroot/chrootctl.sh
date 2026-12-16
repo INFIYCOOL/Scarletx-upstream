@@ -58,6 +58,7 @@ CMD="$1"
 [ $# -gt 0 ] && shift
 ROOT=""; USER_NAME=""; AS_ROOT=0; CLEAN=0; CWD_B64=""; RUN_B64=""; DNS_ARG=""; TZ_ARG=""; BRIDGE_SRC=""
 TARGET=""; TERM_ARG="xterm-256color"; META_NAME=""; PID_ARG=""; EXTRA_PATH=""; EXEC_FILE=""
+QUICK=0
 while [ $# -gt 0 ]; do
     case "$1" in
         --root) ROOT="$2"; shift 2;;
@@ -66,6 +67,7 @@ while [ $# -gt 0 ]; do
         --clean) CLEAN=1; shift;;
         --cwd) CWD_B64="$2"; shift 2;;
         --cmd) RUN_B64="$2"; shift 2;;
+        --quick) QUICK=1; shift;;
         --dns) DNS_ARG="$2"; shift 2;;
         --tz) TZ_ARG="$2"; shift 2;;
         --bridge) BRIDGE_SRC="$2"; shift 2;;
@@ -519,7 +521,7 @@ write_exec_file() {  # $1 = uid, $2 = gid
     name=".antigem-exec.$$.$RANDOM"
     f="$ROOT/tmp/$name"
     rm -f "$f" 2>/dev/null
-    ( set -C; : > "$f" ) 2>/dev/null || die "cannot create $f"
+    ( umask 077; set -C; : > "$f" ) 2>/dev/null || die "cannot create $f"
     cwd=""
     [ -n "$CWD_B64" ] && cwd=$(b64d "$CWD_B64")
     # ls's colors, once per user (a marker in .antigem, made like the file above: never through a symlink): see below
@@ -529,6 +531,16 @@ write_exec_file() {  # $1 = uid, $2 = gid
     fi
     {
         echo "rm -f /tmp/$name"
+        # A tab takes a private snapshot. The user shell reads it as data on fd 9.
+        # Only rows starting with a lowercase letter can pass the quoted delimiter.
+        table="${SELF%/files/chroot/chrootctl.sh}/no_backup/quick-bash-v1"
+        if [ "$QUICK" = 1 ] && [ "$1" != 0 ] && [ -f "$table" ] && [ ! -L "$table" ]; then
+            echo '__ag_open_table() {'
+            echo "exec 9<<'__ANTIGEM_QUICK_END'"
+            LC_ALL=C sed -n '/^[a-z]/p' "$table"
+            echo '__ANTIGEM_QUICK_END'
+            echo '}'
+        fi
         echo "export TERM=$(sq "$TERM_ARG") COLORTERM=truecolor"
         echo '[ -n "$LANG" ] || export LANG=C.UTF-8'
         # ls without the colored boxes behind some names (777 and sticky folders, setuid files...): unreadable in most
