@@ -12268,7 +12268,22 @@
     "quick.replaceValue": "Replace the saved value",
     "quick.saveHint": "Unchecked values are used once. Checked values are saved when you insert, copy or run. Avoid passwords and tokens.",
     "quick.slashHelp": "Try /git push or /q disk in a new Bash session or here. Search by command, name or description.",
-    "quick.slashCustom": "For your own categories use /q @Name or /q @Name: search terms."
+    "quick.slashCustom": "For your own categories use /q @Name or /q @Name: search terms.",
+    "quick.slashSearch": "Global search shortcut",
+    "quick.slashCategory": "Category shortcut",
+    "quick.commandAlias": "Command alias (optional)",
+    "quick.aliasFormat": "Use 1–32 lowercase letters, digits, _ or -. Start with a letter. Leave empty to remove.",
+    "quick.aliasInvalid": "Use a–z first, then a–z, digits, _ or - (up to 32 characters). System paths are reserved.",
+    "quick.aliasTaken": "Another shortcut already uses this name.",
+    "quick.aliasTabs": "Menu changes apply immediately. Open a new Bash tab to use changed shortcuts. Existing tabs keep their original definitions until closed.",
+    "quick.aliasDirect": "Run directly in Bash",
+    "quick.aliasReview": "Enter opens the command preview. Imported aliases always start in this mode.",
+    "quick.aliasLimited": "A folder, variable or multi-line command always opens the preview. Direct execution requires a fixed global line.",
+    "quick.aliasWarning": "Typing this alias and pressing Enter runs the command immediately in this shell. Check the command before saving.",
+    "quick.aliasDirectLabel": "Direct",
+    "quick.aliasExample": "Open a new Bash tab and enter {example} to search. In other shells, enter the shortcut in the quick menu.",
+    "quick.aliasCustom": "For a named category, try {example}.",
+    "quick.aliasImport": "Aliases are imported in preview mode. Activate direct execution separately for trusted commands."
   },
   "notes": {
     "settings.language.aiOff": "Segmented button: the agent picks its reply language",
