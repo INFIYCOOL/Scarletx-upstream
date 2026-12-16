@@ -27,6 +27,24 @@ Die Referenz für die Entwicklung ist `../Droidspaces-OSS` auf **`dev`**. Am 16.
 
 Ab 7.6.0 meldet [`info`](https://github.com/kriz84/Droidspaces-OSS/blob/863eed3ccdefc265566d8d11c3dcd48bad86b9d0/src/container/info.c) das Feld `unprivileged`. Fehlt das Feld, erscheint **Containertyp nicht gemeldet**. Bei einem [unprivilegierten Container](https://github.com/kriz84/Droidspaces-OSS/blob/863eed3ccdefc265566d8d11c3dcd48bad86b9d0/Documentation/Features.md#unprivileged-container) ordnet ein Benutzer-Namensraum die UIDs des Gasts einem getrennten Bereich auf dem Gerät zu. Der Containertyp und die Wahl eines normalen Login-Kontos sind zwei getrennte Entscheidungen. Der neue Tab ändert weder Dateibesitz noch Containertyp.
 
+### Beide Droidspaces-Branches lokal aktualisieren
+
+Dieses Beispiel gilt in der Arbeitskopie `../Droidspaces-OSS` mit einem bereits synchronisierten GitHub-Fork als `origin`. Vorher mit `git status -sb` die Arbeitskopie prüfen. Bei eigenen noch offenen Änderungen zuerst die Arbeit sichern. `--ff-only` bricht bei auseinandergegangener Historie ab. Die Befehle enden wieder auf `dev`.
+
+```bash
+(
+  set -e
+  git fetch --no-tags origin refs/heads/main:refs/remotes/origin/main refs/heads/dev:refs/remotes/origin/dev
+  git switch main
+  git merge --ff-only origin/main
+  git switch dev
+  git merge --ff-only origin/dev
+  git branch -vv
+)
+```
+
+Der Ablauf holt beide Branches aus deinem Fork. Wie man [zusätzliche Branches des Originalprojekts betrachtet](antigem-ide.md#neue-branches-des-originalprojekts-ansehen), zeigt das Beispiel für AntiGem.
+
 ## Was bedeutet „ein eigenes Linux“?
 
 Ein *rootfs* ist der Dateibaum einer Distribution mit Programmen, Bibliotheken und Konfiguration. Beide Varianten benötigen ihn. Der Unterschied liegt im Start.

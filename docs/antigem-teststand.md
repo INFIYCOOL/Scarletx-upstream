@@ -2,6 +2,26 @@
 
 Stand 16.12.2026 · [Übersicht](antigem-integration.md) · [Sicherung und Wiederherstellung](antigem-sichern.md) · [Gitea Actions](antigem-gitea.md)
 
+## Canary mit Droidspaces
+
+**AntiGem-Canary-2.0.9-beta.7-Droidspaces.apk** ist das ARM-Debug-Update für AntiGem Dev. Die APK hat dieselbe Signatur wie AliasCheck, den Paketnamen `ai.antidev` und den Versionscode 168. Sie ersetzt die Dev-App bei der Installation. Die bestehende Beta unter `ai.antigem` und der X11-Begleiter bleiben separat. Vor dem Aktualisieren Schnellbefehle exportieren, Arbeit sichern und laufende Sitzungen beenden. Den Chat im bisherigen Ubuntu vorher abschließen. Während des Builds wurde keine App installiert.
+
+| Prüfung | Ergebnis |
+| --- | --- |
+| App und Sprach-Fork | `antigem-canary` bei `e28d3b0f` und `2f243c9`. Je 29 neue Texte für Englisch und Deutsch. |
+| SHA-256 der APK | `9374c58664439e0d23c7e8e7c5ffcb788d44175e4b93a5c7070f5baca17ee3bf` |
+| Tests | 107 ausgewählte Android-Unit-Tests einschließlich 11 für Droidspaces, 217 Go-Tests und 14 Python-Tests bestanden. |
+| Terminal | Bash mit Ubuntu-Profilen, interaktivem Pseudoterminal und simuliertem Droidspaces-Aufruf. Der mitgelieferte Terminalparser erkannte Kategorie, Umlaute und Alias-Vorschau. Eine abweichende PID oder UID und ein fehlendes Terminal verhinderten die Anmeldung. |
+| Gerät | Die Bestandsabfrage aus dem neuen Code fand im installierten Backend 7.5.0 einen gestoppten Container. Der Vergleich mit 7.6.0 erfolgte über den aktuellen Quellcode auf `dev` und Tests mit JSON-Beispielen. |
+| Paket | Signatur, Manifest, X11-Paar, beide IDE-Bridges, Android-Setup, Sprachdateien und kompilierte Klassen kontrolliert. |
+
+**Bedienprobe nach der Installation** gemäß [Anleitung](antigem-droidspaces.md#einen-container-im-terminal-öffnen). Die neue Oberfläche und der echte Login im Gast bleiben auf dem Telefon zu testen.
+
+1. Neben einem bestehenden Ubuntu-Tab das Sitzungsmenü und anschließend **Droidspaces-Terminal** öffnen. Einen gestoppten Container wählen und wieder zurückgehen. Der Container muss gestoppt bleiben.
+2. Nur bei gewünschtem Start **Container starten** wählen. Bei fehlendem normalen Konto muss die Anleitung erscheinen. Mit vorhandenem Konto **Tab öffnen** wählen und `id`, `pwd`, `tty` und `cat /proc/1/comm` prüfen.
+3. Im Gast-Tab mit Bash `/git push` öffnen und abbrechen. Auch bei einem im Chroot als direkt markierten Testalias muss im Gast die Vorschau erscheinen. Strg+C, Tastatur, Größenwechsel und den Tabwechsel zum bisherigen Ubuntu prüfen.
+4. Den Gast-Tab beenden. Der Container soll weiterlaufen. In Droidspaces bei Bedarf manuell stoppen. Die IDE und die lokalen Agenten sollen in ihrer ursprünglichen Umgebung bleiben.
+
 ## Beta 7 mit Direktstart aus der Vorschau
 
 Für diesen Test `AntiGem-Dev-2.0.9-beta.7-AliasCheck.apk` verwenden. Vor dem Aktualisieren Befehle exportieren, Arbeit sichern und laufende Sitzungen beenden. X11 bleibt unverändert.
