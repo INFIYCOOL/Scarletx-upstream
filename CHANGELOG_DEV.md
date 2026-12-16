@@ -49,6 +49,9 @@ Edit `scripts/changelog_dev.json` and run `python3 scripts/changelog_dev.py` to 
 - Check for a mounted cgroup v2 hierarchy and give mapped guest root just the directory traversal needed to start a folder-backed guest. Never change permissions on the source Ubuntu or its projects.
 - Keep unprivileged NAT as the default. Offer a separately labelled privileged Ubuntu installation only on compatible Android IDs and verify the saved mode before starting. Never select it automatically.
 - Fix Ubuntu account creation in the extraction jail. Invoke test and echo through the bundled BusyBox even when PATH has no tools, and use Android sh for the host-side helpers.
+- Separate the Ubuntu chroot and Droidspaces in Build environment. Default to the selected terminal, check the guest PID and login, and stream the packaged inspection script to the running system without starting it or changing the IDE or build destination.
+- Read the shell independently of IDE project files. Show separate errors for stopped systems, permission problems, timeouts and incomplete results. Point build-tools warnings at the failing binary, including zipalign.
+- Show the install and update destination in Codex settings. Include English and German environment labels and a read-only guest view.
 
 ## 2.0.9-beta.6
 

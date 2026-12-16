@@ -24,7 +24,8 @@ class DroidspacesTab internal constructor(
     container: Droidspaces.Container, account: Droidspaces.Account, book: QuickLibrary
 ) {
     val title = "DS · ${account.name}@${container.name}"
-    val target = LinuxRuntime.Guest(container, account).key
+    internal val runtime = LinuxRuntime.Guest(container, account)
+    val target = runtime.key
     internal val slash = QuickSlash()
     internal val args = Droidspaces.terminalArgs(container, account, slash.guestPrompt(book))
 }
@@ -122,6 +123,25 @@ internal class Droidspaces(
     suspend fun verify(container: Container, account: Account) {
         val probe = "${guard(container)}; exec ${named(container)} --user=${account.name} run -- id -u"
         if (execute(probe, 12_000).trim() != account.uid.toString()) throw Failure(Problem.CHANGED)
+    }
+
+    /** A settings query can also select the managed Ubuntu without an open terminal. Never start it. */
+    suspend fun runningUbuntu(): LinuxRuntime.Guest? {
+        val container = containers().firstOrNull { it.name == UbuntuGuest.NAME && it.pid != null } ?: return null
+        val user = details(container).users.singleOrNull { it.name == UbuntuGuest.account.name }
+            ?: throw Failure(Problem.CHANGED)
+        return LinuxRuntime.Guest(container, user)
+    }
+
+    /** Only the APK's inspector goes to stdin. The guest su command has a 4096-byte limit. */
+    suspend fun inspectEnvironment(guest: LinuxRuntime.Guest, inspector: String): List<String> {
+        val (container, user) = guest
+        val check = guard(container)
+        val login = "[ \"\$(id -u)\" = '${user.uid}' ] && [ \"\$(id -un)\" = '${user.name}' ] && " +
+            "cd \"\$HOME\" || exit 45; exec /bin/bash -s -- /opt/antigem/android-sdk /usr/lib/jvm"
+        val run = "${named(container)} --user=${user.name} --stdin run -- /bin/sh -c ${RunCommand.quote(login)}"
+        val command = "$check; printf '%s' ${RunCommand.quote(inspector)} | $run || exit \$?; $check"
+        return execute(command, 30_000).lines()
     }
 
     companion object {

@@ -1,10 +1,13 @@
 package ai.antigem.ui.settings
 
+import ai.antigem.BuildConfig
 import ai.antigem.data.androiddev.*
 import ai.antigem.data.daemon.IdeDaemonManager
 import ai.antigem.data.ide.RunConfigManager
+import ai.antigem.data.local.LocalTerminalManager
 import ai.antigem.data.local.chroot.ChrootManager
 import ai.antigem.data.local.chroot.ChrootSetup
+import ai.antigem.data.local.droidspaces.UbuntuGuest
 import ai.antigem.data.preferences.AuthPreferences
 import ai.antigem.i18n.L
 import ai.antigem.ui.settings.search.SettingsSearchNav
@@ -148,32 +151,56 @@ internal fun BuildEnvironmentDialog(onClose: () -> Unit) {
     val target = AndroidToolInspector.target()
     val runtime = RunConfigManager.target
     val t = L.androiddev.tools
-    var source by remember(runtime, active) {
+    val sessions by LocalTerminalManager.sessions.collectAsState()
+    val tabId by LocalTerminalManager.activeSessionId.collectAsState()
+    val opened = sessions.firstOrNull { it.id == tabId }?.droidspaces?.runtime
+    val canInspectGuest = !remote && BuildConfig.HAS_CHROOT && BuildConfig.TARGET_ABI == "arm64"
+    var guest by remember(runtime, active, tabId, opened, canInspectGuest) {
+        mutableStateOf(canInspectGuest && opened != null)
+    }
+    val chroot = ChrootSetup.install()
+    var source by remember(runtime, active, guest) {
         mutableStateOf(if (remote) EnvironmentSource.BRIDGE else EnvironmentSource.SHELL)
     }
     val search = SettingsSearchNav.target?.takeIf { it.section == SettingsSection.ANDROID_DEV }
     var view by remember { mutableStateOf(environmentTab(search?.title) ?: EnvironmentView.VARIABLES) }
-    var query by remember(view) { mutableStateOf("") }
+    var query by remember(view, guest, source) { mutableStateOf("") }
     var tick by remember { mutableIntStateOf(0) }
     val noShell = remote && !AuthPreferences.remoteShell
-    var probe by remember(runtime, source, tick, current?.path, noShell) { mutableStateOf<ToolEnvironment?>(null) }
-    var project by remember(runtime, current?.path, tick, noShell) { mutableStateOf<AndroidProject?>(null) }
-    var loading by remember(runtime, source, tick, current?.path, noShell) { mutableStateOf(true) }
-    var checked by remember { mutableLongStateOf(0L) }
+    val guestTab = opened.takeIf { guest }
+    val selection = remember(runtime, active, guest, guestTab, source, tick, noShell) { Any() }
+    var report by remember(selection) { mutableStateOf<EnvironmentReport?>(null) }
+    var checked by remember(selection) { mutableLongStateOf(0L) }
+    val ready = report as? EnvironmentReport.Ready
+    val probe = ready?.environment
+    val loading = report == null && !noShell
+    val projectPath = current?.path.takeUnless { guest || noShell }
+    var project by remember(selection, projectPath) { mutableStateOf<AndroidProject?>(null) }
+    var projectFailed by remember(selection, projectPath) { mutableStateOf(false) }
+    var projectEnv by remember(selection, projectPath) { mutableStateOf<ToolEnvironment?>(null) }
     var local by remember { mutableStateOf<AndroidToolInspector.LocalRuntimes?>(null) }
     LaunchedEffect(tick, runtime) { local = AndroidToolInspector.localRuntimes(context) }
 
-    LaunchedEffect(runtime, source, tick, current?.path, noShell) {
-        try {
-            if (!noShell) {
-                val model = AndroidToolInspector.project(current?.path)
-                project = model
-                probe = AndroidToolInspector.environment(context, source, model?.settings?.get("Gradle"))
-                checked = System.currentTimeMillis()
-            }
+    LaunchedEffect(selection) {
+        if (noShell) return@LaunchedEffect
+        report = try {
+            if (guest) AndroidToolInspector.guestEnvironment(context, guestTab)
+            else AndroidToolInspector.inspect(context, source)
         } catch (e: kotlinx.coroutines.CancellationException) { throw e }
-        catch (_: Exception) { probe = null }
-        finally { loading = false }
+        catch (_: Exception) { EnvironmentReport.Problem.UNAVAILABLE }
+        checked = System.currentTimeMillis()
+    }
+    // IDE project reads can fail or wait for the bridge. Neither may hide a successful shell probe.
+    val inspectProject = view == EnvironmentView.GRADLE && probe != null && !projectPath.isNullOrBlank()
+    LaunchedEffect(selection, projectPath, inspectProject) {
+        if (!inspectProject || project != null) return@LaunchedEffect
+        try {
+            val model = AndroidToolInspector.project(projectPath)
+            val wrapper = model?.settings?.get("Gradle")
+            if (wrapper != null) projectEnv = AndroidToolInspector.environment(context, source, wrapper)
+            project = model
+        } catch (e: kotlinx.coroutines.CancellationException) { throw e }
+        catch (_: Exception) { projectFailed = true }
     }
     val sources = buildList {
         if (!remote) {
@@ -183,11 +210,11 @@ internal fun BuildEnvironmentDialog(onClose: () -> Unit) {
         }
         add(EnvironmentSource.BRIDGE)
     }
-    val profile = remember(probe, target, source) {
-        if (remote || source != AndroidToolInspector.managedSource()) null else probe?.let { BuildProfile.from(target, it) }
+    val profile = remember(probe, target, source, guest) {
+        if (guest || remote || source != AndroidToolInspector.managedSource()) null else probe?.let { BuildProfile.from(target, it) }
     }
     var editing by remember(profile) { mutableStateOf(false) }
-    var saved by remember(runtime, source) { mutableStateOf<Boolean?>(null) }
+    var saved by remember(runtime, source, guest) { mutableStateOf<Boolean?>(null) }
     val observed = probe
     if (editing && profile != null && observed != null) {
         ProfileEditor(profile, observed, onSaved = { cleared ->
@@ -199,16 +226,38 @@ internal fun BuildEnvironmentDialog(onClose: () -> Unit) {
     }
     ToolDialog(t.environment, onClose) {
         val env = probe
+        if (canInspectGuest) {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                FilterChip(selected = !guest, onClick = { guest = false }, modifier = if (chroot != null)
+                    Modifier.searchableSetting(SettingsSection.ANDROID_DEV, L.common.ubuntuChroot, keywords = "build environment")
+                else Modifier.searchableSetting(SettingsSection.ANDROID_DEV, L.common.termux, keywords = "build environment"),
+                    label = { Text(if (chroot != null) L.common.ubuntuChroot else L.common.termux) })
+                FilterChip(selected = guest, onClick = { guest = true },
+                    modifier = Modifier.searchableSetting(SettingsSection.ANDROID_DEV, L.androiddev.tools.guest,
+                        keywords = "Ubuntu systemd container build environment"),
+                    label = { Text(t.guest) })
+            }
+        }
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
-                Text(if (remote) t.server else target?.runtime ?: t.noConnection, fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
+                val title = when {
+                    guest -> {
+                        val selected = ready?.guest ?: guestTab
+                        "${t.guest} · ${selected?.user?.name ?: UbuntuGuest.account.name}@${selected?.container?.name ?: UbuntuGuest.NAME}"
+                    }
+                    remote -> t.server
+                    chroot == null && source != EnvironmentSource.PROOT -> L.common.termux
+                    else -> target?.runtime ?: t.noConnection
+                }
+                Text(title, fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
                 if (env != null) ToolNote(listOfNotNull(env.meta["user"], env.meta["os"], env.meta["arch"],
                     DateFormat.getTimeInstance().format(Date(checked))).joinToString(" · "))
             }
             TextButton(onClick = { tick++ }, enabled = !loading && !noShell, modifier = Modifier.searchableSetting(
                 SettingsSection.ANDROID_DEV, L.common.refresh, keywords = "build environment")) { Text(L.common.refresh) }
         }
-        ToolChips(sources, source, { when (it) {
+        if (guest) ToolNote("${t.guestReadOnly} ${chroot?.name ?: L.common.termux}")
+        else ToolChips(sources, source, { when (it) {
             EnvironmentSource.SHELL -> if (ChrootSetup.install() == null) L.common.termux else t.shell
             EnvironmentSource.PROOT -> t.container
             EnvironmentSource.ADEV -> t.adev
@@ -225,7 +274,16 @@ internal fun BuildEnvironmentDialog(onClose: () -> Unit) {
         if (!loading && env == null) ToolNote(when {
             noShell -> t.noShell
             source == EnvironmentSource.BRIDGE -> t.bridgeUnavailable
-            else -> t.unavailable
+            else -> when (report) {
+                EnvironmentReport.Problem.STOPPED -> t.chrootStopped
+                EnvironmentReport.Problem.GUEST_STOPPED -> t.guestStopped
+                EnvironmentReport.Problem.DENIED -> L.droidspaces.denied
+                EnvironmentReport.Problem.TIMEOUT -> t.probeTimeout
+                EnvironmentReport.Problem.INCOMPLETE -> t.probeIncomplete
+                EnvironmentReport.Problem.CHANGED -> t.probeChanged
+                EnvironmentReport.Problem.NO_ENGINE -> t.guestMissing
+                else -> t.unavailable
+            }
         }, true)
         if (env != null) {
             ToolChips(EnvironmentView.entries, view, ::viewLabel, tag = { when (it) {
@@ -247,9 +305,9 @@ internal fun BuildEnvironmentDialog(onClose: () -> Unit) {
             )
         }
         fun matches(value: String) = value.contains(query.trim(), ignoreCase = true)
-        key(view, source) {
+        key(view, source, guest) {
             LazyColumn(Modifier.fillMaxWidth().weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                if (env != null && view != EnvironmentView.GRADLE) item {
+                if (!guest && env != null && view != EnvironmentView.GRADLE) item {
                     if (profile != null) {
                         OutlinedButton(onClick = { editing = true }, modifier = Modifier.fillMaxWidth().searchableSetting(
                             SettingsSection.ANDROID_DEV, L.androiddev.tools.profile,
@@ -265,7 +323,7 @@ internal fun BuildEnvironmentDialog(onClose: () -> Unit) {
                         item {
                             ToolNote(t.environmentNote)
                             env.meta["cwd"]?.let { DetailLine("PWD", it) }
-                            env.sdk?.let { DetailLine(t.setupTarget, it) }
+                            env.sdk?.let { DetailLine(t.setupTarget, it + if (guest && env.meta["sdkDirectory"] != "present") " · ${t.absent}" else "") }
                             if (matches("PATH")) DetailLine("PATH", env.paths.joinToString(":") { it.path }.ifEmpty { t.unset })
                         }
                         val names = (env.variables.keys + env.names.filter { it != "PATH" && (it != "PWD" || "cwd" !in env.meta) }).filter(::matches)
@@ -301,6 +359,7 @@ internal fun BuildEnvironmentDialog(onClose: () -> Unit) {
                     EnvironmentView.TOOLS -> {
                         item {
                             if (env.sdk == null) ToolNote(if (remote) t.remoteHint else t.sourceHint)
+                            else if (guest && env.meta["sdkDirectory"] != "present") ToolNote(t.sdkMissing)
                             else DetailLine(t.setupTarget, env.sdk)
                             env.meta["systemCmake"]?.let { DetailLine(t.systemCmake, "$it · /usr/bin/cmake") }
                             env.meta["cliRevision"]?.let { DetailLine("cmdline-tools/latest", it) }
@@ -314,7 +373,10 @@ internal fun BuildEnvironmentDialog(onClose: () -> Unit) {
                             DetailLine(file, toolState(state), state != "present")
                         }
                     }
-                    EnvironmentView.GRADLE -> item { ToolProjectDetails(project, env) }
+                    EnvironmentView.GRADLE -> item {
+                        if (projectFailed) ToolNote(t.projectUnavailable, true)
+                        ToolProjectDetails(project, projectEnv ?: env)
+                    }
                 }
                 item {
                     HorizontalDivider()
@@ -327,9 +389,10 @@ internal fun BuildEnvironmentDialog(onClose: () -> Unit) {
                         }
                         if (local?.proot == true) add("${t.container} · ${L.common.installed}")
                         for (install in installs) {
-                            val state = if (!remote && ChrootSetup.install()?.path == install.path) t.active else t.inactive
-                            add("${install.name} · ${install.user} · $state")
+                            val state = if (!remote && chroot?.path == install.path) t.active else t.inactive
+                            add("${L.common.ubuntuChroot} · ${install.name} · ${install.user} · $state")
                         }
+                        ready?.guest?.let { add("${t.guest} · ${it.container.name} · ${it.user.name} · ${t.shell}") }
                     }
                     if (runtimes.isNotEmpty()) DetailLine(t.otherRuntimes, runtimes.joinToString("\n"))
                     local?.remoteProfiles?.takeIf { it.isNotEmpty() }?.let { names ->

@@ -12373,7 +12373,18 @@
     "droidspaces.privilegedOption": "Privileged container without a user namespace",
     "droidspaces.privilegedWarning": "Root inside this guest has the Android root identity. Isolation is weaker. Only install a trusted image. This choice applies to the new guest and cannot be changed while running.",
     "droidspaces.confirmPrivileged": "Install privileged",
-    "droidspaces.noMapping": "User namespaces or owner mapping are unavailable. The default installation is disabled. AntiGem never switches to privileged mode automatically."
+    "droidspaces.noMapping": "User namespaces or owner mapping are unavailable. The default installation is disabled. AntiGem never switches to privileged mode automatically.",
+    "androiddev.tools.guest": "Droidspaces",
+    "androiddev.tools.guestReadOnly": "Read-only view. IDE, builds and Codex still use",
+    "androiddev.tools.guestStopped": "Ubuntu 24.04 is not running. Start it in the Droidspaces engine, then refresh.",
+    "androiddev.tools.chrootStopped": "The selected Ubuntu chroot is stopped. Start it and refresh this view.",
+    "androiddev.tools.probeTimeout": "The environment did not respond within 30 seconds. Refresh to try again.",
+    "androiddev.tools.probeIncomplete": "The shell returned an incomplete report. Check the login shell and refresh.",
+    "androiddev.tools.probeChanged": "The environment or account has changed. Reopen the matching terminal tab and refresh.",
+    "androiddev.tools.guestMissing": "Set up or update the Droidspaces engine to inspect Ubuntu 24.04.",
+    "androiddev.tools.sdkMissing": "No managed Android SDK was found in this container.",
+    "androiddev.tools.projectUnavailable": "The IDE project could not be read. The shell results are still available.",
+    "codex.settings.cliDestination": "Install and update on"
   },
   "notes": {
     "settings.language.aiOff": "Segmented button: the agent picks its reply language",

@@ -5,6 +5,8 @@ import ai.antigem.data.ide.RunConfigManager
 import ai.antigem.data.local.LocalEnvironmentManager
 import ai.antigem.data.local.LinuxRuntime
 import ai.antigem.data.local.chroot.ChrootSetup
+import ai.antigem.data.local.droidspaces.Droidspaces
+import ai.antigem.data.local.droidspaces.Engine
 import ai.antigem.data.preferences.AuthPreferences
 import android.content.Context
 import android.os.Build
@@ -63,39 +65,61 @@ internal object AndroidToolInspector {
         }?.takeIf { runtime == RunConfigManager.target }
     }
 
+    private fun inspector(context: Context) =
+        context.assets.open("android-tools/inspect.sh").bufferedReader().use { it.readText() }
+
+    suspend fun guestEnvironment(context: Context, opened: LinuxRuntime.Guest?): EnvironmentReport =
+        withContext(Dispatchers.IO) {
+            if (AuthPreferences.currentRemoteMode) return@withContext EnvironmentReport.Problem.CHANGED
+            try {
+                Engine(context).status()
+                EnvironmentReport.guest(Droidspaces(), opened, inspector(context))
+            } catch (e: Droidspaces.Failure) {
+                EnvironmentReport.guestFailure(e.problem)
+            }
+        }
+
+    /** Package changes and build reviews are always tied to the IDE runtime. */
     suspend fun environment(context: Context, source: EnvironmentSource, wrapper: String? = null): ToolEnvironment? =
+        (inspect(context, source, wrapper) as? EnvironmentReport.Ready)?.environment
+
+    suspend fun inspect(context: Context, source: EnvironmentSource, wrapper: String? = null): EnvironmentReport =
         withContext(Dispatchers.IO) {
             val runtime = RunConfigManager.target
+            val unavailable = EnvironmentReport.Problem.UNAVAILABLE
+            val changed = EnvironmentReport.Problem.CHANGED
             if (source == EnvironmentSource.BRIDGE) {
-                val records = IdeApiClient.toolEnvironment() ?: return@withContext null
-                return@withContext ToolEnvironment.parse(records)?.takeIf { runtime == RunConfigManager.target }
+                val records = IdeApiClient.toolEnvironment() ?: return@withContext unavailable
+                return@withContext if (runtime == RunConfigManager.target) EnvironmentReport.parse(records) else changed
             }
-            val expected = target() ?: return@withContext null
+            val expected = target() ?: return@withContext unavailable
             val chroot = ChrootSetup.install()
-            if (source == EnvironmentSource.PROOT && (chroot != null || !hasContainer(context))) return@withContext null
-            if (chroot == null && !LocalEnvironmentManager.isInstalled(context)) return@withContext null
-            val body = context.assets.open("android-tools/inspect.sh").bufferedReader().use { it.readText() }
+            if (source == EnvironmentSource.PROOT && (chroot != null || !hasContainer(context))) return@withContext unavailable
+            if (chroot == null && !LocalEnvironmentManager.isInstalled(context)) return@withContext unavailable
+            val body = inspector(context)
             val sdk = expected.sdk.takeIf { chroot != null || source != EnvironmentSource.SHELL }.orEmpty()
             val version = wrapper?.takeIf { it.matches(Regex("[0-9][0-9a-z.-]{0,80}")) }.orEmpty()
-            val probe = "bash -c ${ChrootSetup.quote(body)} _ ${ChrootSetup.quote(sdk)} /usr/lib/jvm ${ChrootSetup.quote(version)}"
+            val args = "${ChrootSetup.quote(sdk)} /usr/lib/jvm ${ChrootSetup.quote(version)}"
+            // Avoid sending a large base64-encoded program in the root manager's command line.
+            val probe = if (chroot != null) "/bin/bash -s -- $args" else "bash -c ${ChrootSetup.quote(body)} _ $args"
             val command = when (source) {
                 EnvironmentSource.SHELL -> "exec $probe"
                 EnvironmentSource.PROOT -> "exec proot-distro login ${ChrootSetup.quote(AndroidDevManager.CONTAINER)} -- /bin/bash -lc ${ChrootSetup.quote(probe)}"
                 // A single quoted argument works with old and new adev launchers.
                 EnvironmentSource.ADEV -> "exec adev ${ChrootSetup.quote(probe)}"
-                EnvironmentSource.BRIDGE -> return@withContext null
+                EnvironmentSource.BRIDGE -> return@withContext unavailable
             }
-            if (expected != target()) return@withContext null
+            if (expected != target()) return@withContext changed
             val lines = if (chroot != null) {
-                val result = ChrootSetup.asRunningUser(context, chroot, command)
-                if (!result.ok) return@withContext null
+                val result = ChrootSetup.asRunningUser(context, chroot, command, stdin = body.toByteArray())
+                if (!result.ok) return@withContext EnvironmentReport.chrootFailure(result.exitCode, result.err)
                 result.out
             } else {
                 val result = LocalEnvironmentManager.executeCommand(command, context, timeoutSeconds = 30)
-                if (result.exitCode != 0) return@withContext null
+                if (result.exitCode != 0) return@withContext unavailable
                 result.output.lines()
             }
-            ToolEnvironment.parse(lines)?.takeIf { expected == target() && runtime == RunConfigManager.target }
+            if (expected != target() || runtime != RunConfigManager.target) changed else EnvironmentReport.parse(lines)
         }
 
     private fun cache(context: Context) = File(context.cacheDir, "android-sdk-repository2-4.xml")

@@ -166,16 +166,20 @@ for dir in "$sdk"/platforms/android-*; do
 done
 for dir in "$sdk"/build-tools/*; do
     [ -d "$dir" ] || continue
-    state=$(host_state "$dir/aapt2")
+    binary="$dir/aapt2"
+    state=$(host_state "$binary")
     [ -f "$dir/package.xml" ] || state=incomplete
     for tool in zipalign apksigner; do
         if [ "$tool" = zipalign ] || [ -f "$dir/$tool" ]; then
             tool_state=$(host_state "$dir/$tool")
             emit HOST "$dir/$tool" "$tool_state"
-            if [ "$state" = present ] && [ "$tool_state" != present ]; then state=$tool_state; fi
+            if [ "$state" = present ] && [ "$tool_state" != present ]; then
+                state=$tool_state
+                binary="$dir/$tool"
+            fi
         fi
     done
-    package "build-tools;${dir##*/}" "$dir" "$dir/aapt2" "$state"
+    package "build-tools;${dir##*/}" "$dir" "$binary" "$state"
 done
 for dir in "$sdk"/ndk/*; do
     [ -d "$dir" ] || continue

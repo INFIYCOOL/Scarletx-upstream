@@ -193,6 +193,13 @@ fun CodexSettingsScreen(
             keywords = "install update restart version", page = "ACCOUNT"
         )) {
             Text(L.codex.settings.codexCli, fontWeight = FontWeight.Bold, fontSize = 14.sp)
+            val destination = when {
+                remote -> L.androiddev.tools.server
+                else -> ai.antigem.data.local.chroot.ChrootSetup.install()?.let {
+                    "${L.common.ubuntuChroot} · ${it.name} · ${it.user}"
+                } ?: L.common.termux
+            }
+            Text("${L.codex.settings.cliDestination} · $destination", fontSize = 12.sp, color = CodexAccent)
             Text(
                 listOfNotNull(status?.version?.let { L.codex.settings.codexValue(it) }, if (status?.running == true) "running" else if (status?.installed == true) L.codex.settings.startsWhenNeeded else null)
                     .joinToString(" · ").ifBlank { state.label },
