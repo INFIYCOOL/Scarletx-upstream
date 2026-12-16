@@ -71,8 +71,8 @@ modifier = Modifier.searchableSetting(SettingsSection.TERMINAL, L.a.b.title)
    - Whenever any new upstream commit conflicts with or threatens to overwrite any protected fork feature, **inform the user** and find a way to import the new commit without overwriting the fork's feature—combining both so they can coexist.
 
 6. **Staged Verification Before Commit**
-   - Always merge with `--no-commit` first.
-   - Inspect `git diff --cached` on the 3 package-ID files and `AppUpdateManager.kt` before committing.
+   - Always merge with `--no-commit` first (on the import branch, §7).
+   - Run `python3 scripts/check_fork_locks.py` before committing — it fails if the `antigem.ai` package ID changed in any locked file or this fork's updater URLs were overwritten. Fix and re-run until it passes, then inspect `git diff --cached` on the package-ID and updater files.
 
 7. **Upstream Remote & Branch Tracking (configure once, survives reinstall)**
    - `upstream` remote: `https://github.com/SantoshKurmi/antigem.git` (fetch only; never pushed to).
@@ -87,17 +87,23 @@ modifier = Modifier.searchableSetting(SettingsSection.TERMINAL, L.a.b.title)
      git branch --set-upstream-to=upstream/standalone merge-test
      git branch --set-upstream-to=upstream/standalone standalone
      ```
-   - Bringing upstream changes in is a **manual, non-destructive process you must approve**:
+   - Bringing upstream changes in is a **manual, non-destructive process you must approve** — on a throwaway import branch, never directly on `merge-test`:
      ```bash
      git fetch upstream
+     git tag backup/pre-import-$(date +%Y%m%d-%H%M) merge-test   # rollback point; keep until the import is merged and safely pushed
      git log --oneline HEAD..upstream/standalone   # review first
-     git merge upstream/standalone                  # only when you approve
-     git push origin merge-test                     # your approval; never force-push
+     git checkout -b import/upstream-$(date +%Y%m%d) merge-test
+     git merge --no-commit --no-ff upstream/standalone   # resolve conflicts preserving the §4.4 fork features
+     python3 scripts/check_fork_locks.py             # must pass before committing (§4.6)
+     git add -A && git commit                        # inspect git diff --cached first
+     git push origin import/upstream-<date>          # then merge into merge-test via PR after review; never force-push
      ```
+   - **Rollback:** import not merged yet → delete the import branch (`git branch -D import/upstream-<date>`); `merge-test` is untouched. Already merged and pushed → `git revert -m 1 <merge-commit>` on `merge-test` and push (the revert push triggers a fresh debug build). Last resort → restore the backup tag with `--force-with-lease` (a deliberate, one-time decision). After a successful import, delete the backup tag.
    - `origin/merge-test` and `origin/standalone` on GitHub are **not** overwritten automatically; merging commits to them is your manual decision.
 
-8. **Promotion (`merge-test` → `standalone`)**
-   - `standalone` is not developed on. It is a fast-forward mirror of the last QC-passed `merge-test` commit; all upstream merges, conflict resolution and debugging happen once, on `merge-test`.
+8. **Development → Final (`merge-test` → `standalone`) and releases**
+   - `merge-test` is the development branch: every push builds a debug APK (`debug.yml`) and upstream imports land here (§7). `standalone` is the final branch, not developed on: a fast-forward mirror of the last QC-passed `merge-test` commit.
    - Promote after fetching (from any clone): `git push origin merge-test:standalone`. GitHub accepts only fast-forwards, so a diverged `standalone` refuses the push instead of losing work — that refusal means something was committed on `standalone` by mistake; move it to `merge-test` and retry, never resolve conflicts on `standalone`.
-   - A release's version bump and changelog are committed on `merge-test` **before** promoting, never on `standalone` (a standalone-only commit breaks the fast-forward). The promotion push is what starts the release CI (`release.yml` builds on every push to `standalone`), so `version.json` must already hold the final release version when promoting — never a beta name.
+   - A release's version bump and changelog entry are committed on `merge-test` **before** promoting, never on `standalone` (a standalone-only commit breaks the fast-forward). `version.json` may hold a beta name; a beta publishes as a pre-release that is not "Latest" (`release.yml`).
+   - Releasing is by manual tag only, never by promoting: after promoting, tag the final tip from the Standalone clone (`git tag vF<version>` then `git push origin vF<version>`). The pushed tag must equal `v` + `scripts/release_version.py name` output — `release.yml` refuses mismatches — and builds/publishes that release when the tag is pushed. The promoted `standalone` must already contain the current `release.yml` for a tag push to trigger it.
    - Re-aligning after an accidental standalone-only commit: `git push origin merge-test:standalone --force-with-lease`, after confirming the current `standalone` tip — a deliberate, one-time decision, not a routine step.

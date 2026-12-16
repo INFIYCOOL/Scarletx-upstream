@@ -1,8 +1,16 @@
 name: Debug APK
 
 # Debug build of this branch; the persistent keystore lets future antigem.ai builds update in place.
+# Runs on every push to merge-test (development branch) and on manual dispatch; releases are separate
+# (manual tags, see release.yml).
 on:
   workflow_dispatch:
+  push:
+    branches: [ merge-test ]
+
+concurrency:
+  group: debug-${{ github.ref }}
+  cancel-in-progress: true
 
 permissions:
   contents: write

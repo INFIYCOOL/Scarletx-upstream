@@ -28,7 +28,7 @@ jobs:
           stale-issue-label: 'stale'
           stale-issue-message: >
             This issue is waiting for the details we asked for above. Without a reply it is closed in 2 days.
-            See the [issue guide](https://github.com/antigem/antigem/blob/standalone/ISSUE_GUIDE.md).
+            See the [issue guide](https://github.com/pranay-shah-live/antigem-fork/blob/standalone/ISSUE_GUIDE.md).
           close-issue-message: >
             Closed because the details we asked for didn't come within 7 days. When you have them, comment here:
             the issue is reopened.

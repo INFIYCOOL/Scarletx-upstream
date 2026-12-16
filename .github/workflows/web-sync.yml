@@ -9,6 +9,12 @@ on:
   push:
     branches:
       - merge-test
+    paths:
+      - 'web-sync-ui/**'
+      - 'app/src/main/assets/web-sync/**'
+      - 'app/src/main/java/ai/antigem/data/websync/**'
+      - 'app/src/test/java/ai/antigem/data/websync/**'
+      - '.github/workflows/web-sync.yml'
   pull_request:
     paths:
       - 'web-sync-ui/**'

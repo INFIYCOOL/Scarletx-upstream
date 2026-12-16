@@ -1,5 +1,5 @@
 # Builds the AntiGem website (its own repository, santoshkurmi/antigem_website) and publishes it to this repository's
-# GitHub Pages: https://santoshkurmi.github.io/antigem/
+# GitHub Pages: https://pranay-shah-live.github.io/antigem-fork/
 #
 # The website's source is not in this repository: this workflow checks it out, builds it and deploys the result.
 # Runs when you press "Run workflow" (Actions → Website → Run workflow), after pushing changes to the website.
@@ -47,12 +47,12 @@ jobs:
         working-directory: website
         run: pnpm install --frozen-lockfile
 
-      # The site's base path (/antigem/) and address (website/.env) already match this repository's Pages.
+      # The site's base path and address are set here to this repository's Pages path (/antigem-fork/).
       - name: Build
         working-directory: website
         env:
-          SITE_BASE: /antigem/
-          VITE_SITE_URL: https://santoshkurmi.github.io/antigem
+          SITE_BASE: /antigem-fork/
+          VITE_SITE_URL: https://pranay-shah-live.github.io/antigem-fork
         run: pnpm build
 
       - name: Configure Pages
