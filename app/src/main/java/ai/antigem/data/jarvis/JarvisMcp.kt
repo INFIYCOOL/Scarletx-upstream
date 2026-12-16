@@ -523,8 +523,7 @@ object JarvisMcp {
                         "list" -> text(if (c.attached) {
                             ai.antigem.data.teams.timers.Routines.list().map {
                                 "#${it.id} ${it.title} for ${c.member(it.memberId)?.name}: ${it.schedule} (${if (it.paused) "paused" else "active"})"
-                            }.joinToString("
-")
+                            }.joinToString("\n")
                         } else "Teams not ready")
                         "create" -> {
                             val memberName = args.optString("member").ifBlank { return error("member required") }
