@@ -66,6 +66,16 @@ class ToolEnvironmentTest {
             sdk.resolve("platforms/android-36").mkdirs()
             sdk.resolve("platforms/android-36/android.jar").writeText("fixture")
             sdk.resolve("platforms/android-36/package.xml").writeText("<package/>")
+            val buildTools = sdk.resolve("build-tools/36.0.0").apply { mkdirs() }
+            buildTools.resolve("package.xml").writeText("<package/>")
+            buildTools.resolve("aapt2").apply { writeText("#!/bin/sh\nexit 1\n"); setExecutable(true) }
+            val zipalign = buildTools.resolve("zipalign")
+            val opposite = if (System.getProperty("os.arch") in listOf("arm64", "aarch64")) 62 else 183
+            zipalign.writeBytes(ByteArray(20).apply {
+                byteArrayOf(127, 69, 76, 70).copyInto(this)
+                this[18] = opposite.toByte()
+            })
+            zipalign.setExecutable(true)
             temp.resolve(".gradle/init.d").mkdirs()
             temp.resolve(".gradle/init.d/antigem-arm64.gradle").writeText("// AntiGem (android-setup.sh sdk)\next.ndkVersion = legacy")
             temp.resolve(".gradle/gradle.properties").writeText("secret=HIDDEN_VALUE\nandroid.builder.sdkDownload=false")
@@ -80,6 +90,9 @@ class ToolEnvironmentTest {
             val env = requireNotNull(ToolEnvironment.parse(output))
             assertTrue("ANTIGEM_SECRET" in env.names)
             assertTrue("platforms;android-36" in env.ready)
+            val tools = env.packages.getValue("build-tools;36.0.0")
+            assertEquals("wrong_host", tools.state)
+            assertEquals(zipalign.canonicalPath, tools.binary)
             assertTrue(env.legacyOverride)
             assertEquals("false", env.gradleProperties["android.builder.sdkDownload"])
             assertEquals("empty", env.variables.getValue("ANDROID_NDK_ROOT").state)

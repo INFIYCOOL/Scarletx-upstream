@@ -52,6 +52,7 @@ Edit `scripts/changelog_dev.json` and run `python3 scripts/changelog_dev.py` to 
 - Separate the Ubuntu chroot and Droidspaces in Build environment. Default to the selected terminal, check the guest PID and login, and stream the packaged inspection script to the running system without starting it or changing the IDE or build destination.
 - Read the shell independently of IDE project files. Show separate errors for stopped systems, permission problems, timeouts and incomplete results. Point build-tools warnings at the failing binary, including zipalign.
 - Show the install and update destination in Codex settings. Include English and German environment labels and a read-only guest view.
+- Test shell inventory with a clean guest, a stopped guest, a changed account or PID, long scripts, and a mismatched zipalign alongside a working aapt2.
 
 ## 2.0.9-beta.6
 
