@@ -36,6 +36,7 @@ Edit `scripts/changelog_dev.json` and run `python3 scripts/changelog_dev.py` to 
 - Canary: isolate development and translations on antigem-canary, add English and German Droidspaces terminal labels and support offline backup and restore of both development branch pairs.
 - Canary: open the Droidspaces picker from both terminal session menus. Show running and stopped containers, check PID 1, network, container type and Linux accounts, and start only on request using the saved configuration. Add English and German status messages for newer and older backends.
 - Canary: open a separate terminal as the selected regular user after checking the container PID and account. Keep the IDE, agents and chroot on their previous runtime. Use global Bash shortcuts in preview mode without sending command templates or stored values to the guest.
+- Canary: cover the 7.5 and 7.6 status formats, stopped containers, explicit startup, stale sessions, guest identity checks, quoting and shortcut privacy in terminal unit tests.
 
 ## 2.0.9-beta.6
 
