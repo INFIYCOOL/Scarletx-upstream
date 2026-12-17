@@ -33,6 +33,25 @@ skills folder (`~/.claude/skills`, `~/.gemini/antigravity/skills`, `~/.config/op
 **Settings → Editions.** A page that names every source repository, what it brought, and what could
 not be merged, so the provenance of each feature is visible in the app.
 
+## Every fork, checked
+
+All 277 public forks of `antigem/antigem` were compared against upstream (`main`): 60 carry commits of
+their own. The ones that add something this build did not have, and what came of them:
+
+| Fork | Ahead | Taken |
+|---|---|---|
+| `vortexai588-ops/antigem` | 6 | browser: an agent's page keeps rendering behind the chat, the browser follows the agent into the tab it opens, camera/microphone prompt callback fixed |
+| `atxtahmid/antigem` | 28 | sign-in: a headless OAuth URL opens in the system browser |
+| `giorgibwork/antigem` | 51 | not yet: animation polish across reasoning steps, step pills and the effort sheet |
+| `hunterex2216/antigem` | 13 | not yet: SmartRoutines, VoiceBiometrics, PrivateVault, Touch gestures |
+| `tadak5422-spec/Dui-Ai-King` | 47 | not yet: network, updater, credential and permission hardening |
+| `Pradip-Rana-9/antigem`, `KrishnGupta1/antigem-K`, `Zockim/antigem-vid-o-` | 10 | not yet: `PluginUpdateCheckWorker`, repository install progress |
+| `galaxy5160/antigem` | 6 | not yet: Cline OAuth login in the bridge |
+| `743553649/agy-and-claude` | 82 | not yet: Simplified Chinese translation and docs |
+| `hebimind-boop/antigem` (LimitX), `Chandan8952/antigem`, `rykeyjohnson-creator/antigem` (Aisha), `exeHorizon423/TealForge`, `mdshahiid09-bit/kestrel`, `Danish797035/DCAT`, `asrzzzz/antigem` | 5-25 | not yet: each is a full rebrand or a rewrite of one screen (launcher icon, sidebar, studio), not a patch |
+
+The rest of the 60 are CI workflows, version bumps and rebrands that carry no feature.
+
 ## What was not merged, and why
 
 * **Aura's live-voice engine, phone-control kernel and chat UI.** They are built on Aura's own chat

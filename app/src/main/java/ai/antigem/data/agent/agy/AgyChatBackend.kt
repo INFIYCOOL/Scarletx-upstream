@@ -684,6 +684,8 @@ class AgyChatBackend(
                 // Login supplies the browser URL through the bridge and waits for sign-in to finish.
                 val authResult = agyHubClient.login(hubUrl).getOrNull()
                 currentCoroutineContext().ensureActive()
+                // Headless OAuth: the hub answers with the URL the sign-in has to be finished on.
+                authResult?.headless_auth_required?.auth_url?.takeIf { it.isNotBlank() }?.let(::openInBrowser)
                 if (authResult != null && !authResult.has_valid_auth) {
                     val verificationUrl = authResult.ineligible?.verification_url?.takeIf { it.isNotBlank() }
                         ?: authResult.verification_required?.verification_url?.takeIf { it.isNotBlank() }
@@ -704,6 +706,16 @@ class AgyChatBackend(
             } catch (e: Exception) {
                 android.util.Log.d("ChatViewModel", "Hub login RPC finished/interrupted: ${e.message}")
             }
+        }
+    }
+
+    /** Sends a sign-in URL to the system browser: the page has to be finished outside the app. */
+    private fun openInBrowser(url: String) {
+        try {
+            val intent = android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(url))
+            application.startActivity(intent.addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK))
+        } catch (e: Exception) {
+            android.util.Log.w("ChatViewModel", "Could not open $url: ${e.message}")
         }
     }
 
