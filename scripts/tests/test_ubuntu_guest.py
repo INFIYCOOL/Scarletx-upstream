@@ -63,9 +63,11 @@ esac
         self.script = SOURCE.read_text().replace("/data/local/antigem/droidspaces", str(self.target))
         self.script = self.script.replace("/storage/emulated/0", str(self.root / "android"))
 
-    def run_setup(self, fail="", code=0, mode="isolated", fake_owner=""):
+    def run_setup(self, fail="", code=0, mode="isolated", fake_owner="", name="ubuntu-2404",
+                  system="ubuntu-24.04", size="7", compression="xz"):
         result = subprocess.run(["/bin/sh", "-c", self.script, "guest", self.bin, self.archive,
-                                 self.expected, self.projects, fake_owner or str(os.getuid()), "0", self.bind, mode],
+                                 self.expected, self.projects, fake_owner or str(os.getuid()), "0", self.bind, mode,
+                                 name, system, size, compression],
                                 env={"PATH": "/usr/bin:/bin", "FAIL": fail, "FAKE_OWNER": fake_owner,
                                      "LOG": str(self.trace),
                                      "BASE": str(self.target)}, timeout=10, text=True, capture_output=True)
@@ -100,11 +102,11 @@ esac
         # The bundled ash has no [ or echo builtins. The jail deliberately has no PATH tools.
         setup = self.script.split("jail ash -c '\n", 1)[1].split("\n' setup", 1)[0]
         self.assertIn('"$b" test -x /usr/lib/systemd/systemd', setup)
-        self.assertIn('"$b" echo "ubuntu:x:', setup)
+        self.assertIn('"$b" echo "$login:x:', setup)
         for line in setup.splitlines():
             command = line.strip()
             if command and not command.startswith("#"):
-                self.assertTrue(command.startswith(('set ', 'b=', 'account=', '"$b" ', 'if "$b" ', 'for ', 'done')),
+                self.assertTrue(command.startswith(('set ', 'b=', 'account=', 'login=', 'home=', '"$b" ', 'if "$b" ', 'for ', 'done', 'fi')),
                                 command)
                 self.assertNotRegex(command, r'(?:&&|\|\|)\s+(?!exit |"\$b" )')
 
@@ -112,6 +114,31 @@ esac
         for fail, code in (("tar", 52), ("ash", 52), ("shift", 53)):
             self.run_setup(fail, code)
             self.assertFalse(self.guest.exists())
+
+    def test_second_guest_has_own_identity_and_workspace(self):
+        self.run_setup()
+        original = (self.guest / "container.config").read_bytes()
+        self.bind = self.bind.replace("/home/ubuntu/projects:rw", "/home/debian/projects:rw")
+        self.run_setup(name="lab-2", system="debian-13", compression="gz")
+        sibling = self.target / "Containers/lab-2"
+        self.assertEqual((sibling / ".antigem-system").read_text(), "debian-13\n")
+        config = (sibling / "container.config").read_text().splitlines()
+        self.assertIn("name=lab-2", config)
+        self.assertIn("hostname=lab-2", config)
+        self.assertIn("rootfs_path=" + str(sibling / "rootfs"), config)
+        self.assertIn("bind_mounts=" + self.bind, config)
+        self.assertEqual((self.guest / "container.config").read_bytes(), original)
+        self.run_setup(name="lab-2", system="debian-13", code=46)
+
+    def test_invalid_archive_parameters_and_paths_do_not_reach_jail(self):
+        for name in ("", "a" * 33, "..", "-other", "../projects", "bad name", "bad\nname", "a-", "a;echo"):
+            self.run_setup(name=name, code=46)
+        self.run_setup(system="ubuntu-99", code=46)
+        self.run_setup(compression="zip", code=50)
+        for size in ("0", "7x", "009", "1", "2147483649"):
+            self.run_setup(size=size, code=50)
+        self.assertFalse(self.trace.exists())
+        self.assertFalse(self.guest.exists())
 
     def test_refuse_subfolder_instead_of_entire_workspace(self):
         self.bind = self.bind.replace("projects:", "projects/Android:", 1)

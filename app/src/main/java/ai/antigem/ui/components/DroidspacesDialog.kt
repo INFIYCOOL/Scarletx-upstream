@@ -2,6 +2,7 @@ package ai.antigem.ui.components
 
 import ai.antigem.data.ide.QuickCommandStore
 import ai.antigem.data.local.LocalPtySession
+import ai.antigem.data.local.LinuxRuntime
 import ai.antigem.data.local.LocalTerminalManager
 import ai.antigem.data.local.droidspaces.Droidspaces
 import ai.antigem.data.local.droidspaces.DroidspacesTab
@@ -10,7 +11,6 @@ import ai.antigem.data.local.droidspaces.Engine
 import ai.antigem.data.local.droidspaces.EngineStatus
 import ai.antigem.data.local.droidspaces.GuestShortcut
 import ai.antigem.data.local.droidspaces.GuestBridge
-import ai.antigem.data.local.droidspaces.UbuntuGuest
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
@@ -66,6 +66,7 @@ internal fun DroidspacesNewShell(onClose: () -> Unit) {
 @Composable
 internal fun DroidspacesDialog(
     initialName: String? = null,
+    create: Boolean = false,
     initialFailure: Droidspaces.Problem? = null,
     onTabOpened: () -> Unit = {},
     onClose: () -> Unit
@@ -82,6 +83,7 @@ internal fun DroidspacesDialog(
     var stop by remember { mutableStateOf<Droidspaces.Container?>(null) }
     var verified by remember { mutableStateOf(false) }
     var bridgeChecked by remember { mutableStateOf(false) }
+    var environment by remember { mutableStateOf<LinuxRuntime.Guest?>(null) }
     val scope = rememberCoroutineScope()
     var containers by remember { mutableStateOf(emptyList<Droidspaces.Container>()) }
     var selected by remember { mutableStateOf<Droidspaces.Container?>(null) }
@@ -143,12 +145,25 @@ internal fun DroidspacesDialog(
         }
     }
 
+    fun openCatalog() {
+        perform(t.checking) {
+            refresh(null, engine::check)
+            val current = requireNotNull(status)
+            if (current.projects != null && current.checks?.ubuntuBase == true &&
+                (current.checks.ubuntuReady || current.projects.owner in 10000..65533)) setup = current
+        }
+    }
+
     LaunchedEffect(Unit) {
-        if (initialFailure == null) perform(t.loading) { refresh(initialName) }
+        if (create) openCatalog()
+        else if (initialFailure == null) perform(t.loading) { refresh(initialName) }
+    }
+    environment?.let { target ->
+        ai.antigem.ui.settings.BuildEnvironmentDialog(target) { environment = null }
     }
     sudoTarget?.let { target ->
         AlertDialog(onDismissRequest = { sudoTarget = null },
-            title = { Text(t.sudoSetup) }, text = { Text(t.sudoExplain) },
+            title = { Text(t.sudoSetup) }, text = { Text("${target.container.name} · ${target.container.managed?.id}\n\n${t.sudoExplain}") },
             dismissButton = { TextButton(onClick = { sudoTarget = null }) { Text(L.common.cancel) } },
             confirmButton = {
                 Button(onClick = {
@@ -168,13 +183,13 @@ internal fun DroidspacesDialog(
             })
     }
     setup?.let { current ->
-        UbuntuSetupDialog(current, onClose = { setup = null }) { size, privileged ->
+        RootfsCatalogDialog(current, containers.map { it.name }.toSet(), onClose = { setup = null }) { image, name, size, privileged ->
             setup = null
             perform(t.checking) {
-                engine.installUbuntu(requireNotNull(current.projects), size, privileged) {
+                engine.installGuest(requireNotNull(current.projects), size, privileged, name, image) {
                     busy = if (it < 0) t.extracting else "${t.downloading} $it %"
                 }
-                refresh(UbuntuGuest.NAME)
+                refresh(name)
             }
         }
     }
@@ -257,14 +272,15 @@ internal fun DroidspacesDialog(
                             }, color = MaterialTheme.colorScheme.error)
                         } else if (guest == null) {
                             val current = status
-                            if (ready && current != null && containers.none { it.name == UbuntuGuest.NAME }) {
-                                val canInstall = current.projects != null && current.checks?.ubuntuBase == true &&
-                                    (current.checks.ubuntuReady || current.projects.owner in 10000..65533)
-                                if (canInstall) {
-                                    Button(onClick = { setup = current }, modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp)) {
-                                        Text(t.installUbuntu)
-                                    }
-                                } else Text(if (current.checks == null) t.checkFirst else t.notReady)
+                            if (ready && current != null) {
+                                Button(onClick = ::openCatalog, modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp)) {
+                                    Icon(Icons.Outlined.Add, null)
+                                    Text(t.createGuest, Modifier.padding(start = 8.dp))
+                                }
+                                if (current.checks != null && (current.projects == null || !current.checks.ubuntuBase ||
+                                    (!current.checks.ubuntuReady && current.projects.owner !in 10000..65533))) {
+                                    Text(t.notReady, color = MaterialTheme.colorScheme.error)
+                                }
                             }
                             for (item in containers) {
                                 OutlinedCard(onClick = { perform(t.loading) { select(item) } }, enabled = ready,
@@ -274,7 +290,8 @@ internal fun DroidspacesDialog(
                                         Icon(Icons.Outlined.Dns, null, tint = MaterialTheme.colorScheme.primary)
                                         Column(Modifier.weight(1f)) {
                                             Text(item.name, style = MaterialTheme.typography.titleMedium)
-                                            Text(if (item.pid == null) t.stopped else listOf(t.running, item.os)
+                                            Text(listOf(if (item.pid == null) t.stopped else t.running,
+                                                item.os.ifBlank { item.managed?.label.orEmpty() })
                                                 .filter(String::isNotBlank).joinToString(" · "),
                                                 style = MaterialTheme.typography.bodySmall)
                                         }
@@ -290,8 +307,9 @@ internal fun DroidspacesDialog(
                             if (ready) Text(if (containers.isEmpty()) t.empty else t.hint)
                         } else if (guest.pid == null) {
                             Text(t.stopped, style = MaterialTheme.typography.titleMedium)
+                            guest.managed?.let { Text("${it.label} · systemd · NAT") }
                             Text(t.startHint)
-                            if (guest.name == UbuntuGuest.NAME) Text(t.shareHint)
+                            if (guest.managed != null) Text(t.shareHint)
                         } else if (info != null) {
                             Text(listOf(guest.os, info.init, info.network).filter(String::isNotBlank).joinToString(" · "),
                                 style = MaterialTheme.typography.titleMedium)
@@ -301,9 +319,14 @@ internal fun DroidspacesDialog(
                                 null -> t.typeUnknown
                             }, color = MaterialTheme.colorScheme.primary)
                             if (info.extendedAccess) Text(t.privileged, color = MaterialTheme.colorScheme.error)
-                            if (guest.name == UbuntuGuest.NAME) {
+                            if (guest.managed != null) {
                                 val managed = Droidspaces.setupAccount(info, status?.projects)
                                 if (managed != null && user == managed) {
+                                    OutlinedButton(onClick = { environment = LinuxRuntime.Guest(info.container, managed) },
+                                        enabled = ready && !ai.antigem.data.preferences.AuthPreferences.currentRemoteMode,
+                                        modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
+                                        Text(L.androiddev.tools.environment)
+                                    }
                                     OutlinedButton(onClick = {
                                         perform(t.checking) {
                                             bridgeChecked = false

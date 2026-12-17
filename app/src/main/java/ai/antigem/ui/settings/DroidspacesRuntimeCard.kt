@@ -3,7 +3,6 @@ package ai.antigem.ui.settings
 import ai.antigem.data.local.chroot.ChrootManager
 import ai.antigem.data.local.droidspaces.Droidspaces
 import ai.antigem.data.local.droidspaces.Engine
-import ai.antigem.data.local.droidspaces.UbuntuGuest
 import ai.antigem.i18n.L
 import ai.antigem.theme.AppColors
 import ai.antigem.theme.ClaudeTerracotta
@@ -11,6 +10,7 @@ import ai.antigem.ui.settings.chroot.ChrootNote
 import ai.antigem.ui.settings.chroot.ChrootSection
 import ai.antigem.ui.settings.chroot.ChrootTag
 import ai.antigem.ui.settings.search.SearchableSetting
+import ai.antigem.ui.settings.search.searchableSetting
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -32,7 +32,8 @@ import kotlinx.coroutines.CancellationException
 
 /** A running container is not necessarily the agent or IDE destination. */
 @Composable
-internal fun DroidspacesRuntimeCard(cardBg: Color, border: BorderStroke, refresh: Int, manage: (String?) -> Unit) {
+internal fun DroidspacesRuntimeCard(cardBg: Color, border: BorderStroke, refresh: Int,
+                                   manage: (String?) -> Unit, create: () -> Unit) {
     val context = LocalContext.current
     val t = L.droidspaces
     val installs by ChrootManager.installs.collectAsState()
@@ -54,7 +55,7 @@ internal fun DroidspacesRuntimeCard(cardBg: Color, border: BorderStroke, refresh
     }
 
     SearchableSetting(SettingsSection.SERVERS, L.droidspaces.title,
-        hint = L.droidspaces.cardHint, keywords = "Droidspaces Ubuntu 24.04 systemd terminal sudo password") {
+        hint = L.droidspaces.cardHint, keywords = "Droidspaces Ubuntu Debian systemd terminal sudo password rootfs.json repositories") {
         ChrootSection(t.newTab, t.cardHint, Icons.Outlined.Dns, AppColors.info, cardBg, border) {
             when {
                 !inspect -> Unit
@@ -72,7 +73,7 @@ internal fun DroidspacesRuntimeCard(cardBg: Color, border: BorderStroke, refresh
                     verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
                         Text(guest.name, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = AppColors.onBackground)
-                        val os = guest.os.ifBlank { if (guest.name == UbuntuGuest.NAME) "Ubuntu 24.04" else "" }
+                        val os = guest.os.ifBlank { guest.managed?.label.orEmpty() }
                         if (os.isNotEmpty()) ChrootNote(os)
                         if (guest.pid != null) ChrootTag(t.running, AppColors.success)
                         else ChrootTag(t.stopped, AppColors.textSecondary)
@@ -81,6 +82,12 @@ internal fun DroidspacesRuntimeCard(cardBg: Color, border: BorderStroke, refresh
                     Icon(Icons.Outlined.ChevronRight, null, tint = ClaudeTerracotta)
                 }
                 HorizontalDivider(color = AppColors.border.copy(alpha = 0.35f))
+            }
+            if (items != null) {
+                OutlinedButton(onClick = create, modifier = Modifier.fillMaxWidth().padding(top = 8.dp).heightIn(min = 50.dp)
+                    .searchableSetting(SettingsSection.SERVERS, L.droidspaces.createGuest, keywords = "rootfs repository ubuntu debian linux containers")) {
+                    Text("+  ${t.createGuest}")
+                }
             }
             Row(Modifier.fillMaxWidth().padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                 Button(onClick = { manage(null) }, modifier = Modifier.weight(1f).heightIn(min = 48.dp),

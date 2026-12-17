@@ -23,9 +23,9 @@ internal class GuestShortcut {
         }
         verifyEngine()
         val container = client.containers().singleOrNull() ?: return null
-        if (container.pid == null || container.name != UbuntuGuest.NAME) return null
+        if (container.pid == null || container.managed == null) return null
         val user = client.details(container).users.singleOrNull() ?: return null
-        if (user.name != UbuntuGuest.account.name) return null
+        if (user.name != container.managed?.id) return null
         client.verify(container, user)
         return LinuxRuntime.Guest(container, user)
     }

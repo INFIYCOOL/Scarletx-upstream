@@ -208,14 +208,16 @@ internal fun ServersSubScreen(
     val hasGuestEngine = BuildConfig.HAS_CHROOT && BuildConfig.TARGET_ABI == "arm64"
     var showContainers by remember { mutableStateOf(false) }
     var selectedContainer by remember { mutableStateOf<String?>(null) }
+    var createContainer by remember { mutableStateOf(false) }
     var containerRefresh by remember { mutableIntStateOf(0) }
     var showGuestShell by remember { mutableStateOf(false) }
     fun manageGuest(name: String?) {
+        createContainer = false
         selectedContainer = name
         showContainers = true
     }
     if (showContainers) ai.antigem.ui.components.DroidspacesDialog(
-        initialName = selectedContainer, onTabOpened = { showGuestShell = true }
+        initialName = selectedContainer, create = createContainer, onTabOpened = { showGuestShell = true }
     ) {
         showContainers = false
         containerRefresh++
@@ -717,7 +719,11 @@ internal fun ServersSubScreen(
             }
         }
         if (hasGuestEngine && !remote) {
-            DroidspacesRuntimeCard(cardBg, cardBorder, containerRefresh, ::manageGuest)
+            DroidspacesRuntimeCard(cardBg, cardBorder, containerRefresh, ::manageGuest) {
+                selectedContainer = null
+                createContainer = true
+                showContainers = true
+            }
         }
         FactoryResetDialogs(showFactoryReset) { showFactoryReset = false }
 

@@ -31,15 +31,17 @@ internal object UbuntuGuest {
             .followSslRedirects(false).callTimeout(15, TimeUnit.MINUTES).build()
     }
 
-    suspend fun download(file: File, progress: suspend (Int) -> Unit) = withContext(Dispatchers.IO) {
-        if (file.parentFile!!.usableSpace < 2L * 1024 * 1024 * 1024) throw Failure(Problem.SPACE)
+    suspend fun download(file: File, image: RootfsImage, progress: suspend (Int) -> Unit) = withContext(Dispatchers.IO) {
+        require(image.supported)
+        if (file.parentFile!!.usableSpace < 2L * 1024 * 1024 * 1024 + image.bytes * 2) throw Failure(Problem.SPACE)
         try {
-            http.newCall(Request.Builder().url(URL).build()).execute().use { response ->
+            http.newCall(Request.Builder().url(image.url).build()).execute().use { response ->
                 if (!response.isSuccessful || !response.request.url.isHttps) throw Failure(Problem.DOWNLOAD)
                 val body = response.body ?: throw Failure(Problem.DOWNLOAD)
+                if (body.contentLength() >= 0 && body.contentLength() != image.bytes) throw Failure(Problem.ARCHIVE)
                 body.byteStream().use { input ->
                     file.outputStream().use { output ->
-                        copyVerified(input, output, BYTES, SHA256) {
+                        copyVerified(input, output, image.bytes, image.sha256) {
                             ensureActive()
                             withContext(Dispatchers.Main.immediate) { progress(it) }
                         }
@@ -74,18 +76,22 @@ internal object UbuntuGuest {
             throw Failure(Problem.ARCHIVE)
     }
 
-    data class Install(val archive: File, val share: ProjectsShare, val size: Int, val privileged: Boolean = false) {
+    data class Install(val archive: File, val share: ProjectsShare, val size: Int, val privileged: Boolean = false,
+                       val name: String = NAME, val image: RootfsImage = RootfsImage.fallback) {
         init {
+            require(GuestSystem.validName(name) && image.supported)
             require(size in sizes)
             require(!privileged || share.owner in 10000..65533)
         }
 
         /** control.sh has verified $release against the APK and set a trusted system PATH. */
         fun command(installer: String): String {
-            val bind = if (privileged) "${share.source}:/home/ubuntu/projects:rw"
-                else share.bind(account).removePrefix("--bind=")
-            val args = listOf(archive.absolutePath, SHA256, share.source, share.owner.toString(),
-                size.toString(), bind, if (privileged) "privileged" else "isolated")
+            val system = requireNotNull(image.system)
+            val bind = if (privileged) "${share.source}:/home/${system.id}/projects:rw"
+                else share.bind(system.account).removePrefix("--bind=")
+            val args = listOf(archive.absolutePath, image.sha256, share.source, share.owner.toString(),
+                size.toString(), bind, if (privileged) "privileged" else "isolated", name,
+                system.key, image.bytes.toString(), requireNotNull(image.format))
             // Use Android sh for the host helpers. Inside the jail only the bundled BusyBox may run.
             return "\"\$release/busybox\" unshare -m -f -- /system/bin/sh -c " +
                 RunCommand.quote(installer) + " setup \"\$release\" " +

@@ -12,6 +12,8 @@ Edit `scripts/changelog_dev.json` and run `python3 scripts/changelog_dev.py` to 
 - Document all 13 upstream branches, the separate Alpha package, shared chroot bridge paths and the 2.0.9 Canary update checks. Record the APK checksum and the remaining on-device test.
 - Plan per-container bridge checks and repository installs, followed by one target-specific package manager for Linux, Android, development tools and containers.
 - Test the APK's Linux bridge through a private pipe in a selected running guest. Check the process ID, user, workspace, binary digest, reply and version without switching the IDE or exposing a port.
+- Create named Droidspaces guests from the official ARM64 catalog, the Linux Containers mirror and custom HTTPS repositories. Filter and search images, verify sizes and SHA-256 twice, and validate Ubuntu or Debian before publishing each stopped guest.
+- Keep guest start, project access, terminal, password setup and build-environment inspection tied to the selected container. Preserve the existing Ubuntu installation and remove the default passwordless Incus rule from newly imported Ubuntu images.
 
 ## 2.0.9-beta.7
 

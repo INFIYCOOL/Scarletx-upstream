@@ -7,7 +7,7 @@ import ai.antigem.data.ide.RunConfigManager
 import ai.antigem.data.local.LocalTerminalManager
 import ai.antigem.data.local.chroot.ChrootManager
 import ai.antigem.data.local.chroot.ChrootSetup
-import ai.antigem.data.local.droidspaces.UbuntuGuest
+import ai.antigem.data.local.LinuxRuntime
 import ai.antigem.data.preferences.AuthPreferences
 import ai.antigem.i18n.L
 import ai.antigem.ui.settings.search.SettingsSearchNav
@@ -142,7 +142,7 @@ internal fun environmentTab(title: String?): EnvironmentView? {
 }
 
 @Composable
-internal fun BuildEnvironmentDialog(onClose: () -> Unit) {
+internal fun BuildEnvironmentDialog(pinnedGuest: LinuxRuntime.Guest? = null, onClose: () -> Unit) {
     val context = LocalContext.current
     val current by IdeDaemonManager.activeProject.collectAsState()
     val installs by ChrootManager.installs.collectAsState()
@@ -153,10 +153,10 @@ internal fun BuildEnvironmentDialog(onClose: () -> Unit) {
     val t = L.androiddev.tools
     val sessions by LocalTerminalManager.sessions.collectAsState()
     val tabId by LocalTerminalManager.activeSessionId.collectAsState()
-    val opened = sessions.firstOrNull { it.id == tabId }?.droidspaces?.runtime
+    val opened = pinnedGuest ?: sessions.firstOrNull { it.id == tabId }?.droidspaces?.runtime
     val canInspectGuest = !remote && BuildConfig.HAS_CHROOT && BuildConfig.TARGET_ABI == "arm64"
     var guest by remember(runtime, active, tabId, opened, canInspectGuest) {
-        mutableStateOf(canInspectGuest && opened != null)
+        mutableStateOf(pinnedGuest != null || (canInspectGuest && opened != null))
     }
     val chroot = ChrootSetup.install()
     var source by remember(runtime, active, guest) {
@@ -179,7 +179,7 @@ internal fun BuildEnvironmentDialog(onClose: () -> Unit) {
     var projectFailed by remember(selection, projectPath) { mutableStateOf(false) }
     var projectEnv by remember(selection, projectPath) { mutableStateOf<ToolEnvironment?>(null) }
     var local by remember { mutableStateOf<AndroidToolInspector.LocalRuntimes?>(null) }
-    LaunchedEffect(tick, runtime) { local = AndroidToolInspector.localRuntimes(context) }
+    LaunchedEffect(tick, runtime, guest) { local = if (guest) null else AndroidToolInspector.localRuntimes(context) }
 
     LaunchedEffect(selection) {
         if (noShell) return@LaunchedEffect
@@ -226,7 +226,7 @@ internal fun BuildEnvironmentDialog(onClose: () -> Unit) {
     }
     ToolDialog(t.environment, onClose) {
         val env = probe
-        if (canInspectGuest) {
+        if (canInspectGuest && pinnedGuest == null) {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 FilterChip(selected = !guest, onClick = { guest = false }, modifier = if (chroot != null)
                     Modifier.searchableSetting(SettingsSection.ANDROID_DEV, L.common.ubuntuChroot, keywords = "build environment")
@@ -243,7 +243,7 @@ internal fun BuildEnvironmentDialog(onClose: () -> Unit) {
                 val title = when {
                     guest -> {
                         val selected = ready?.guest ?: guestTab
-                        "${t.guest} · ${selected?.user?.name ?: UbuntuGuest.account.name}@${selected?.container?.name ?: UbuntuGuest.NAME}"
+                        if (selected == null) t.guest else "${t.guest} · ${selected.user.name}@${selected.container.name}"
                     }
                     remote -> t.server
                     chroot == null && source != EnvironmentSource.PROOT -> L.common.termux

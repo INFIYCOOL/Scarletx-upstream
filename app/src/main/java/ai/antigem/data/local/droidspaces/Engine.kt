@@ -88,20 +88,23 @@ internal class Engine(context: Context) {
     suspend fun check() = execute("probe")
     suspend fun installConfirmedModule() = execute("module")
 
-    suspend fun installUbuntu(share: ProjectsShare, size: Int, privileged: Boolean, progress: suspend (Int) -> Unit) {
+    suspend fun installGuest(share: ProjectsShare, size: Int, privileged: Boolean, name: String,
+                             image: RootfsImage, progress: suspend (Int) -> Unit) {
+        require(GuestSystem.validName(name) && image.supported)
         val before = check()
         val checks = before.checks ?: throw Failure(Problem.FAILED)
         if (before.projects != share || !checks.ubuntuBase ||
             (if (privileged) share.owner !in 10000..65533 else !checks.ubuntuReady) ||
             (size != 0 && !checks.image))
             throw Failure(Problem.WORKSPACE)
-        val file = File.createTempFile("ubuntu-", ".tar.xz", app.cacheDir)
+        if (Droidspaces().containers().any { it.name.equals(name, true) }) throw Failure(Problem.CONFLICT)
+        val file = File.createTempFile("guest-", ".tar.${image.format}", app.cacheDir)
         try {
-            UbuntuGuest.download(file, progress)
+            UbuntuGuest.download(file, image, progress)
             progress(-1)
             // A configuration change can cancel the screen. Finish publication or cleanup first.
             withContext(NonCancellable) {
-                execute("status", UbuntuGuest.Install(file, share, size, privileged))
+                execute("status", UbuntuGuest.Install(file, share, size, privileged, name, image))
             }
         } finally {
             file.delete()

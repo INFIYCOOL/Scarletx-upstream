@@ -42,7 +42,9 @@ internal class Droidspaces(
     }
     class Failure(val problem: Problem) : Exception(problem.name)
 
-    data class Container(val name: String, val pid: Int? = null, val os: String = "") {
+    data class Container(val name: String, val pid: Int? = null, val os: String = "", val profile: GuestSystem? = null) {
+        // The first Canary installer had exactly one fixed name and no profile file.
+        val managed get() = profile ?: GuestSystem.NOBLE.takeIf { name == UbuntuGuest.NAME }
         init {
             require(containerName.matches(name) && name == name.trim() && name != "." && name != "..")
             require(pid == null || pid > 1)
@@ -67,7 +69,7 @@ internal class Droidspaces(
         require(container.pid == null)
         // The user explicitly chose Start. Let Droidspaces load its stored settings.
         try {
-            val check = if (container.name == UbuntuGuest.NAME) workspaceGuard(container, share) else ""
+            val check = if (container.managed != null) workspaceGuard(container, share) else ""
             execute(check + "exec ${named(container)} start >/dev/null", 60_000)
         } catch (e: Failure) {
             if (e.problem == Problem.FAILED) throw Failure(Problem.START_FAILED)
@@ -81,22 +83,22 @@ internal class Droidspaces(
 
     /** A plain bind fallback can succeed without actually giving the mapped user write access. */
     suspend fun checkProjects(container: Container, share: ProjectsShare?, unprivileged: Boolean = true) {
-        require(container.name == UbuntuGuest.NAME)
+        val account = requireNotNull(container.managed).account
         val preflight = workspaceGuard(container, share)
         val projects = requireNotNull(share).source
-        val uid = if (unprivileged) UbuntuGuest.account.uid else share.owner
+        val uid = if (unprivileged) account.uid else share.owner
         val token = ".antigem-write-" + java.util.UUID.randomUUID()
-        val guest = "${named(container)} --user=ubuntu run -- /bin/sh -c "
+        val guest = "${named(container)} --user=${account.name} run -- /bin/sh -c "
         val create = """
             set -eu
             [ "$(id -u)" = $uid ] && [ "$(cat /proc/1/comm)" = systemd ] || exit 1
-            cd /home/ubuntu/projects
+            cd /home/${account.name}/projects
             umask 077
             set -C
             printf '%s' '$token' > '$token.tmp'
             mv '$token.tmp' '$token'
         """.trimIndent()
-        val remove = "cd /home/ubuntu/projects && rm -f '$token' '$token.tmp'"
+        val remove = "cd /home/${account.name}/projects && rm -f '$token' '$token.tmp'"
         val cmd = buildString {
             append(preflight)
             append("${guard(container)}; ")
@@ -131,8 +133,13 @@ internal class Droidspaces(
 
     /** A settings query can also select the managed Ubuntu without an open terminal. Never start it. */
     suspend fun runningUbuntu(): LinuxRuntime.Guest? {
-        val container = containers().firstOrNull { it.name == UbuntuGuest.NAME && it.pid != null } ?: return null
-        val user = details(container).users.singleOrNull { it.name == UbuntuGuest.account.name }
+        val container = containers().singleOrNull { it.managed != null && it.pid != null } ?: return null
+        return login(container)
+    }
+
+    suspend fun login(container: Container): LinuxRuntime.Guest {
+        val account = requireNotNull(container.managed).account
+        val user = details(container).users.singleOrNull { it.name == account.name && it.shell == account.shell }
             ?: throw Failure(Problem.CHANGED)
         return LinuxRuntime.Guest(container, user)
     }
@@ -153,13 +160,20 @@ internal class Droidspaces(
         const val BINARY = "$BASE/bin/droidspaces"
         internal fun workspaceGuard(container: Container, share: ProjectsShare?): String {
             if (share == null) throw Failure(Problem.WORKSPACE)
+            require(container.managed != null && GuestSystem.validName(container.name))
             val dir = "$BASE/Containers/${container.name}"
             val marker = "$dir/.antigem-projects"
             val path = RunCommand.quote(share.source)
-            return "[ -f '$marker' ] && [ ! -L '$marker' ] && " +
+            val profile = container.profile?.let {
+                "[ -f '$dir/.antigem-system' ] && [ ! -L '$dir/.antigem-system' ] && " +
+                    "[ \"\$(cat '$dir/.antigem-system')\" = '${it.key}' ] && " +
+                    "grep -Fxq 'name=${container.name}' '$dir/container.config' && "
+            }.orEmpty()
+            return "[ ! -L '$dir' ] && [ -f '$marker' ] && [ ! -L '$marker' ] && " +
                 "[ \"\$(sed -n '1p' '$marker')\" = $path ] && " +
                 "[ \"\$(sed -n '2p' '$marker')\" = '${share.owner}' ] && " +
                 "[ -f '$dir/container.config' ] && [ ! -L '$dir/container.config' ] && " +
+                profile +
                 "grep -qx \"unprivileged=\$(sed -n '3p' '$marker')\" '$dir/container.config' && " +
                 "[ -d $path ] && [ \"\$(readlink -f $path)\" = $path ] && " +
                 "[ \"\$(stat -c %u $path)\" = '${share.owner}' ] || exit 49; "
@@ -175,6 +189,12 @@ internal class Droidspaces(
                 cfg="$dir/container.config"
                 [ -f "$cfg" ] && [ ! -L "$cfg" ] || continue
                 sed -n '/^name=/{p;q;}' "$cfg" || exit 1
+                if [ -e "$dir/.antigem-system" ] || [ -L "$dir/.antigem-system" ]; then
+                    [ -f "$dir/.antigem-system" ] && [ ! -L "$dir/.antigem-system" ] || exit 49
+                    printf 'profile=%s:%s\n' "${dir##*/}" "$(cat "$dir/.antigem-system")"
+                elif [ -f "$dir/.antigem-projects" ] && [ "${dir##*/}" != ubuntu-2404 ]; then
+                    exit 49
+                fi
             done
             exit 0
         """.trimIndent()
@@ -195,10 +215,17 @@ internal class Droidspaces(
                 Container(guest.getValue("name").jsonPrimitive.content,
                     requireNotNull(guest["pid"]?.jsonPrimitive?.intOrNull), guest.text("os"))
             }
-            val installed = lines.asSequence().filter { it.startsWith("name=") }.mapNotNull { line ->
+            val rows = lines.asSequence().toList()
+            val profiles = rows.filter { it.startsWith("profile=") }.associate { row ->
+                val name = row.removePrefix("profile=").substringBefore(':')
+                if (!GuestSystem.validName(name)) throw Failure(Problem.WORKSPACE)
+                name to (GuestSystem.entries.singleOrNull { it.key == row.substringAfter(':') }
+                    ?: throw Failure(Problem.WORKSPACE))
+            }
+            val installed = rows.filter { it.startsWith("name=") }.mapNotNull { line ->
                 runCatching { Container(line.removePrefix("name=")) }.getOrNull()
             }
-            val guests = (running + installed).distinctBy { it.name }
+            val guests = (running + installed).distinctBy { it.name }.map { it.copy(profile = profiles[it.name]) }
             if (guests.isEmpty() && (status["total"]?.jsonPrimitive?.intOrNull ?: 0) > 0) throw Failure(Problem.FAILED)
             return guests.sortedWith(compareBy<Container> { it.pid == null }.thenBy { it.name.lowercase() })
         }
@@ -228,14 +255,15 @@ internal class Droidspaces(
 
         /** Only the account created by AntiGem, with the UID expected for this installation. */
         fun setupAccount(details: Details, share: ProjectsShare?): Account? {
-            if (details.container.name != UbuntuGuest.NAME || details.container.pid == null ||
+            val account = details.container.managed?.account ?: return null
+            if (details.container.pid == null ||
                 details.init != "systemd" || share == null) return null
             val uid = when (details.unprivileged) {
-                true -> UbuntuGuest.account.uid
+                true -> account.uid
                 false -> share.owner.takeIf { it in 10000..65533 } ?: return null
                 null -> return null
             }
-            return details.users.singleOrNull { it == UbuntuGuest.account.copy(uid = uid) }
+            return details.users.singleOrNull { it == account.copy(uid = uid) }
         }
 
         /** This is a fixed, one-shot task in the guest. Only passwd reads the new password, on the PTY. */
@@ -243,11 +271,11 @@ internal class Droidspaces(
             val account = requireNotNull(setupAccount(details, share))
             val container = details.container
             val line = workspaceGuard(container, share) + "${guard(container)}; exec ${named(container)} run -- /bin/sh -c " +
-                RunCommand.quote(sudoSetup(account.uid))
+                RunCommand.quote(sudoSetup(account.uid, requireNotNull(container.managed)))
             return arrayOf("sh", "-c", "exec su -c ${RunCommand.quote(line)}")
         }
 
-        internal fun sudoSetup(uid: Int) = $$"""
+        internal fun sudoSetup(uid: Int, system: GuestSystem = GuestSystem.NOBLE) = $$"""
                 set -eu
                 export PATH=/usr/sbin:/usr/bin:/sbin:/bin
                 [ -t 0 ] && [ -t 1 ] && [ "$(id -u)" = 0 ] && [ "$(cat /proc/1/comm)" = systemd ] || exit 45
@@ -266,7 +294,7 @@ internal class Droidspaces(
                 [ "$(id -u ubuntu)" = '$$uid' ] || exit 45
                 /usr/sbin/usermod -aG sudo ubuntu
                 id -nG ubuntu | tr ' ' '\n' | grep -qx sudo
-            """.trimIndent()
+            """.trimIndent().replace("ubuntu", system.id)
 
         fun terminalArgs(container: Container, account: Account, bashPrompt: String): Array<String> {
             // 'enter' has a shell fallback if su is missing. 'run --user' fails closed.
