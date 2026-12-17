@@ -147,6 +147,17 @@ Der Besitzer des Quellordners kann eine ganz andere UID haben. Die Besitzerzuord
 
 ### Nächster Schritt für die Installation im Gast
 
+**Ausgangslage am 17.12.2026.** Dieselbe [Umgebungsprüfung](../app/src/main/assets/android-tools/inspect.sh) lief lesend in der Chroot-Shell und über `--user=ubuntu --stdin run` im bereits laufenden Gast. Vor und nach der Gastabfrage wurde die Prozesskennung geprüft. Der zweite Gast `debian-13` blieb unberührt.
+
+| Prüfung | Lokaler Standard `ubuntu-26.04` | Gast `ubuntu-2404` |
+| --- | --- | --- |
+| System und Konto | Ubuntu 26.04.1 LTS, UID 10459 | Ubuntu 24.04.5 LTS, UID 1000, systemd |
+| SDK-Ordner, Kommandozeilenwerkzeuge und `adev` | vorhanden | fehlen |
+| Vom Prüfer gemeldete Werkzeugpakete | 8 | 0 |
+| AAPT2 aus dem System | 2.19-debian | fehlt |
+
+Im Gast sind `sudo`, `script`, `bash`, `apt-get`, `curl`, `tar` und `sha256sum` verfügbar. Der Test hat keine Passwortabfrage ausgelöst. Die Java-Kommandos und `unzip` müssen dort erst verfügbar werden. Bei der Ersteinrichtung deshalb den Schritt `base` aus dem vorhandenen Installationsskript vor dem Entpacken der Android-Werkzeuge einplanen. Den Paketstand nach der Einrichtung erneut als normaler Benutzer prüfen.
+
 1. **Ziel bei der Auswahl festhalten.** Im Paketdialog der Gastverwaltung Container, Prozesskennung, Konto und Projektfreigabe an die Werkzeugauswahl übergeben. Ein anderes Terminal darf den Auftrag nicht umleiten. [AndroidDevManager.runTask](../app/src/main/java/ai/antigem/data/androiddev/AndroidDevManager.kt) fragt derzeit beim Start `ChrootSetup.install()` ab. Auch der Zwischenspeicher für den Installationsstand braucht einen eigenen Schlüssel je Gast und Konto.
 2. **Plan am selben Ort nachprüfen.** Die Bestandsaufnahme in `installReviewed` verwendet bisher `AndroidToolInspector.managedSource()`. Auch die zweite Prüfung vor der Installation muss im ausgewählten Gast laufen. Versionsauswahl für SDK, NDK, CMake und JDK, Lizenzbestätigung und Speicherprüfung beibehalten. Bei einem Neustart des Gastes den alten Auftrag abbrechen.
 3. **Installation und Projektarbeit trennen.** Die geprüften Skripte aus dem Plugin `android-dev` für Ubuntu im Gast bereitstellen. Für Systemänderungen wie bei [GuestPackages](../app/src/main/java/ai/antigem/data/local/droidspaces/GuestPackages.kt) die interaktive sudo-Abfrage im Gast verwenden. Das Passwort bleibt im Terminal. Den gemeinsam beschreibbaren Projektordner als Quelle für privilegiert ausgeführte Installationsskripte ausschließen. SDK, NDK, CMake, JDK, Gradle und `adev` unter `/opt/antigem` im Gast einrichten. Projekterkennung, Profilschreiben und Builds als normales Gastkonto ausführen.

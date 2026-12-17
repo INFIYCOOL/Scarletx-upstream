@@ -52,6 +52,7 @@ Edit `scripts/changelog_dev.json` and run `python3 scripts/changelog_dev.py` to 
 - Point Gitea at antigem_languages e675c4d for the shared workspace manager and switch confirmation in English and German.
 - Add a workspace preview to the isolated UI test app for checking two Ubuntu installations, active and stopped containers, and unsaved editor changes with simulated actions.
 - Explain Use this, the local default, the active workspace, per-tab choices and how a second Ubuntu affects existing guest project shares.
+- Document a read-only comparison of the Ubuntu 26.04 chroot and the running Ubuntu 24.04 guest with the bundled build environment inspector.
 
 ## 2.0.9-beta.7
 
