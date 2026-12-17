@@ -28,7 +28,22 @@ Die App filtert nach ARM64 und unterstützt aktuell Installationsprofile für **
 
 ## Sicher das richtige System treffen
 
-Im Terminal zeigt der Tab `DS · Benutzer@Name` oder die Chroot-Kennung. **Neue Droidspaces-Shell** bevorzugt den aktiven DS-Tab, danach den zuletzt bestätigten Gast dieses App-Prozesses. Ist kein Ziel bekannt und die Auswahl mehrdeutig, öffnet sich die Verwaltung. Das normale Plus folgt auf `standalone-dev` der gewählten Arbeitsumgebung. Ohne aktive Gastverbindung öffnet es die bisherige Standardumgebung. Nach einem Neustart des Gastes den neuen Prozess in der Verwaltung auswählen.
+### Ein Fenster im anderen Ubuntu öffnen
+
+Auf `standalone-dev` im Terminal neben dem Blitz auf das Sitzungssymbol tippen. Dieselben Ziele stehen in der Seitenleiste. **Der Stern markiert die Arbeitsumgebung.** Das normale Plus in der Seitenleiste öffnet das Standardterminal. Bei aktivem Gast ist das eine weitere Shell im Gast.
+
+| Was möchtest du tun? | So geht es |
+| --- | --- |
+| Trotz aktivem Gast zweimal ins bisherige Ubuntu wechseln | Unter **Neue Sitzung** die Zeile mit **Chroot · ubuntu** antippen. Das Menü erneut öffnen und dieselbe Zeile wählen. Beide Fenster erscheinen unter **Offene Sitzungen**. |
+| Eine einzelne Shell im Gast starten | Auf den Containernamen mit **Droidspaces · ubuntu** tippen. Ohne bekanntes Ziel **Neue Droidspaces-Shell** wählen. |
+| Zu einem laufenden Codex zurückkehren | Unter **Offene Sitzungen** das vorhandene Fenster wählen. Am Präfix **DS** oder **Chroot** erkennst du das System auch bei geändertem Fenstertitel. |
+| Die Arbeitsumgebung wechseln | **Arbeitsumgebung verwalten → Trennen** wählen und die Rückfrage bestätigen. Ungespeicherte Änderungen vorher sichern. Der Container und seine offenen Terminals laufen weiter. Bei Bedarf einen anderen Gast auswählen und **Als Arbeitsumgebung verwenden** antippen. |
+
+Ein einzelnes Fenster ändert weder IDE, Dateien und Run noch andere Terminals. Die Schnellbefehle einer lokalen Shell gehören zu ihrem System. Die automatische Git-Auswahl im Terminal erfordert eine passende IDE-Verbindung und steht in Gast-Tabs noch aus.
+
+Termux lässt sich bei eingerichteter Shell direkt öffnen, durch langes Drücken mit Bash. Ein fehlendes Termux ist ausgegraut. Der Eintrag **SSH** erscheint bei aktivierter SSH-Shell. Das Öffnen des Menüs startet keinen Container und führt keinen Kerneltest aus.
+
+Als Gastziele erscheinen der aktive Workspace und gegebenenfalls ein anderer bekannter Gast. Dafür bevorzugt AntiGem den aktuellen Gast-Tab, dann den zuletzt bestätigten Gast. Ist das Ziel mehrdeutig oder der Gast inzwischen neu gestartet, den aktuellen Prozess in der Verwaltung auswählen. So überprüfst du direkt in jedem Fenster, welches Ubuntu läuft.
 
 ```sh
 hostname
@@ -110,11 +125,11 @@ Im geprüften Ubuntu-24.04-Gast kam `/snap/bin` aus `/etc/environment`. Dieser O
 2. Unter **Dateien** einen Testordner im Projektverzeichnis öffnen und in der IDE als Projekt auswählen. Über das Terminalsymbol öffnet sich die Shell im Projekt. Das normale **+** startet im Home-Verzeichnis desselben Kontos. Offene Tabs behalten ihr ursprüngliches Ziel.
 3. In der IDE **Run** öffnen. Einen Befehl `pwd && id -u && cat /proc/1/comm` anlegen und starten. Die Ausgabe muss das Gastprojekt, `1000` und `systemd` enthalten. Über **Run** lassen sich auch vorherige Aufträge anzeigen und stoppen. Ein Auftrag kann nur in seiner ursprünglichen Arbeitsumgebung erneut gestartet werden.
 4. Über **Agenten** in der IDE ein im Gast installiertes Programm wählen. Die Schaltfläche wird nach der Projektauswahl aktiv. `command -v codex` im Gast zeigt, ob dort Codex gefunden wird. Wenn ein Programm fehlt, bleibt eine Shell im Gast verfügbar. Für die App-Chats laufen die bisherigen Dienste weiter. Die Anmeldung im Gast erfolgt separat.
-5. Die Auswahl gilt bis zum Trennen oder zum Ende des App-Prozesses. Mit **×** in einer der drei Kopfzeilen zurückwechseln. Die IDE fragt auch beim Trennen über Dateien oder Run nach offenen Änderungen. Bereits gestartete Prozesse behalten ihr Ziel.
+5. Die Auswahl gilt bis zum Trennen oder zum Ende des App-Prozesses. Mit **×** in einer der drei Kopfzeilen oder über **Arbeitsumgebung verwalten → Trennen** im Sitzungsmenü zurückwechseln. Bei offenen Änderungen erscheint eine Rückfrage. Bereits gestartete Prozesse behalten ihr Ziel.
 
 ### Wo arbeitet Codex?
 
-Wenn du Codex bittest, Java zu prüfen, hängt die Antwort davon ab, wo der Codex-Prozess läuft. Dass in zwei Fenstern dasselbe Projekt geöffnet ist, sagt darüber wenig aus.
+Startest du `codex` im Chroot, laufen seine normalen Shell-Befehle dort, auch wenn der Stern im Sitzungsmenü beim Gast steht. Startest du ihn im Gast, findet er die Programme des Gasts. Durch die schreibbare Einbindung von `~/projects` können beide dieselben Dateien ändern. Ein Branchwechsel oder das Löschen einer Datei ist damit sofort in beiden Fenstern sichtbar. Die installierten Programme unter `/opt/antigem` gehören dagegen zum jeweiligen System.
 
 | Wo du Codex öffnest | Wo der Befehl ausgeführt wird |
 | --- | --- |

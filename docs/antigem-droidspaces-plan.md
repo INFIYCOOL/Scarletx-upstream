@@ -6,6 +6,8 @@ Die App verwaltet die Engine selbst. Terminal, IDE, Dateiansicht, Agenten und Bu
 
 ## Sitzungsmenü und nächster Ausbau
 
+**Umgesetzt auf `standalone-dev` am 17.12.2026.** Die Punkte 1 bis 3 sind im [Sitzungsmenü](antigem-container-und-pakete.md#ein-fenster-im-anderen-ubuntu-öffnen) enthalten. Beide Einstiege verwenden [dieselbe Ansicht](../app/src/main/java/ai/antigem/ui/components/SessionDestinations.kt) und [dieselbe Zielauswahl](../app/src/main/java/ai/antigem/data/local/SessionTargets.kt). Die [Prüfergebnisse](antigem-teststand.md) unterscheiden Tests mit Beispielzielen von echten Shell-Starts auf dem Gerät.
+
 1. **Ein einzelnes Fenster auswählen.** Das Menü neben dem Blitz und die Seitenleiste bieten dieselben Ziele an. Das aktuelle Arbeitsziel ist markiert. Der Benutzer kann ein neues Fenster im AntiGem-Chroot, im Gast oder im eingerichteten Termux öffnen. Ein eingerichteter SSH-Zugang bleibt erreichbar. Die Liste verwendet bekannte Ziele und benötigt beim Öffnen keinen Root-Aufruf.
 2. **Start und Zuordnung.** Die gewählte Installation und das Konto an die neue PTY binden. Bestehende Tabs, die IDE, Run, Dateien, Chats und die Voreinstellungen bleiben beim Öffnen eines Tabs unverändert. Schnellbefehle müssen die Kennung des aufrufenden Fensters verwenden. Ein verschwundenes Ziel darf keinen Start in einem anderen System auslösen.
 3. **Arbeitsumgebung verwalten.** Aus dem Terminal die Containerverwaltung öffnen. Die aktive Verbindung dort trennen oder erneut herstellen können. Beim Trennen aus jedem Einstieg vor ungespeicherten IDE-Änderungen warnen.
