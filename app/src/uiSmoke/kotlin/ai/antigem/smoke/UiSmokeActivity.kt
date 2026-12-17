@@ -107,6 +107,7 @@ private fun SmokePages(onTheme: () -> Unit, onLanguage: () -> Unit) {
             if (result.isNotEmpty()) Text(result)
             if (page.isNotBlank()) TextButton(onClick = home) { Text("Home") }
             when (page) {
+                "Workspaces" -> WorkspacePreview(onLanguage)
                 "IDE" -> {
                     WorkspaceHome(ProjectItem("Project", folder), WorkspaceAction.entries, select,
                         Modifier.fillMaxWidth().weight(1f))
@@ -139,7 +140,7 @@ private fun SmokePages(onTheme: () -> Unit, onLanguage: () -> Unit) {
                         TextButton(onClick = onTheme) { Text("Dark / Light") }
                         TextButton(onClick = onLanguage) { Text("EN / DE · ${LanguageManager.currentId}") }
                     }
-                    for (label in listOf("NDK", "SDK", "JDK", "Tools", "PATH", "Progress", "Commands", "Run", "IDE")) {
+                    for (label in listOf("Workspaces", "NDK", "SDK", "JDK", "Tools", "PATH", "Progress", "Commands", "Run", "IDE")) {
                         OutlinedButton(onClick = { page = label; result = "" }, modifier = Modifier.fillMaxWidth()) { Text(label) }
                     }
                 }
