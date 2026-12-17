@@ -43,6 +43,7 @@ Edit `scripts/changelog_dev.json` and run `python3 scripts/changelog_dev.py` to 
 - Open workspace management in the terminal and reconnect or disconnect with the existing unsaved-edit warning. Updated English and German wording and added tests for both Ubuntu selections, multiple guests, Termux availability and SSH.
 - Pin Gitea builds to the matching English and German terminal menu strings from antigem_languages (324ecb6).
 - Document how to open a different Ubuntu per tab, keep Codex in its launch environment, check shared files and disconnect a guest workspace from the terminal.
+- Record how the upcoming guest installer must keep package selection, checks and installation bound to one guest when the user opens a different terminal.
 
 ## 2.0.9-beta.7
 
