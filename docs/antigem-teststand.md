@@ -2,6 +2,21 @@
 
 Stand 17.12.2026 · [Übersicht](antigem-integration.md) · [Sicherung und Wiederherstellung](antigem-sichern.md) · [Gitea Actions](antigem-gitea.md)
 
+## Gemeinsame Workspace-Verwaltung auf standalone-dev
+
+**AntiGem-2.0.9-Workspaces.apk** · ARM64-Debug · `ai.antidev` · Version 2.0.9, Code 169 · Build aus `0257a0b8` · Sprachen `e675c4d`. Das Signaturzertifikat stimmt mit dem Sessions-Build überein. Vor dem manuellen Aktualisieren alle Arbeiten speichern und laufende Sitzungen beenden. [Lokalen Standard, aktiven Gast und einzelne Terminalfenster unterscheiden](antigem-container-und-pakete.md#use-this-und-manage-workspace-verstehen).
+
+| Prüfung am 17.12.2026 | Ergebnis |
+| --- | --- |
+| Automatisierte Tests | 157 ausgewählte Android-Unit-Tests in 30 Gruppen, 37 Python-Tests und Tests in 17 Go-Paketen bestanden. Die fünf neuen Tests prüfen die Zuordnung nach Pfad, Konto, Prozesskennung und Manifest sowie die Sperre bei aktiven Gast- oder Remote-Verbindungen. |
+| Virtueller Bildschirm | Separate Test-App auf dem Telefon bei 1080 × 2340 Pixeln und 295 dpi, rund 586 dp Breite. Die echten Zeilen und den Bestätigungsdialog auf Englisch und Deutsch mit zwei Chroots und zwei Containern bedient. Alle vier Zeilen lieferten das erwartete Ziel. Abbrechen behielt den Standard. Bei ungespeicherten IDE-Änderungen blieb die Bestätigung gesperrt. |
+| Umfang der Bedienprobe | [Testansicht](../app/src/uiSmoke/kotlin/ai/antigem/smoke/WorkspacePreview.kt) mit simulierten Aktionen. Den lokalen Standard nur im Arbeitsspeicher der Test-App gewechselt und anschließend den Gast wieder markiert. Kein echter Bridge-Stopp oder App-Neustart. Die Test-App wurde entfernt und das virtuelle Display geschlossen. |
+| Gerät, nur lesend | Beide Gastfreigaben verweisen auf `ubuntu-26.04/home/ubuntu/projects` mit Eigentümer 10459. Gast-PID vor und nach dem Test gleich. [Die Umgebungsprüfung](antigem-droidspaces-plan.md#nächster-schritt-für-die-installation-im-gast) meldete acht Werkzeugpakete im Chroot und null im Ubuntu-Gast. |
+| APK | Signatur, X11-Paar, Archiv, DEX, beide Bridge-Binaries, Engine und BusyBox geprüft. 12.119 englische und 1.716 deutsche Texte, darunter jeweils 173 für Droidspaces. Die Sprachdateien stimmen mit dem Gitea-Buildverweis überein. Die Testansicht fehlt wie vorgesehen in der Dev-APK. |
+| Datei | 97.809.213 Bytes · SHA-256 `6b61213226b9e4ba415de30445f551216fe5d7e0297ffb625c1f785d5696c83b` |
+
+**Nach der Installation** im Terminal neben dem Blitz **Manage workspace** öffnen. Beim bisherigen Ubuntu, beim laufenden Gast und beim gestoppten Debian jeweils **Manage** öffnen und wieder zurückgehen. Für diese Probe genügt das vorhandene Ubuntu. Ein echter Standardwechsel mit Neustart und eine zweite lokale Installation sind noch separat zu prüfen.
+
 ## Sitzungsmenü auf standalone-dev
 
 **AntiGem-2.0.9-Sessions.apk** · ARM64-Debug · `ai.antidev` · Version 2.0.9, Code 169 · Build aus `88365d55` · Sprachen `324ecb6`. Das Zertifikat stimmt mit dem Workspace-Build überein. Vor dem manuellen Aktualisieren offene Arbeiten speichern und laufende Sitzungen beenden. [Die beiden Ubuntu-Systeme im Terminal auswählen](antigem-container-und-pakete.md#ein-fenster-im-anderen-ubuntu-öffnen).

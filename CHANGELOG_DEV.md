@@ -53,6 +53,7 @@ Edit `scripts/changelog_dev.json` and run `python3 scripts/changelog_dev.py` to 
 - Add a workspace preview to the isolated UI test app for checking two Ubuntu installations, active and stopped containers, and unsaved editor changes with simulated actions.
 - Explain Use this, the local default, the active workspace, per-tab choices and how a second Ubuntu affects existing guest project shares.
 - Document a read-only comparison of the Ubuntu 26.04 chroot and the running Ubuntu 24.04 guest with the bundled build environment inspector.
+- Record the signed Workspaces APK, the isolated confirmation and navigation checks, and read-only checks of the guest project shares and tool inventory.
 
 ## 2.0.9-beta.7
 
