@@ -196,9 +196,15 @@ android {
 
     signingConfigs {
         create("release") {
-            // app/release.jks is a CI secret and is never committed; -PreleaseKeystore points at the decoded copy.
+            // app/release.jks is the official AntiGem keystore, a CI secret that is never committed;
+            // -PreleaseKeystore points at a decoded copy. Without it the build signs with the repository's
+            // own key (app/release.p12), which keeps this fork's APKs updatable over each other.
             val providedReleaseKeystore = (findProperty("releaseKeystore") as String?)?.trim()?.ifEmpty { null }
-            storeFile = file(providedReleaseKeystore ?: "release.jks")
+            val forkKeystore = file("release.p12")
+            val chosenKeystore = providedReleaseKeystore?.let { file(it) }
+                ?: if (file("release.jks").exists()) file("release.jks") else forkKeystore
+            storeFile = chosenKeystore
+            storeType = if (chosenKeystore.extension.equals("p12", true) || chosenKeystore.extension.equals("pfx", true)) "PKCS12" else "JKS"
             storePassword = "123456"
             keyAlias = "antigem"
             keyPassword = "123456"

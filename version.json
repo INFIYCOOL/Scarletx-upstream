@@ -1,8 +1,9 @@
 {
-  "version_code": 2100200,
-  "version_name": "2.1.2",
+  "version_code": 2100300,
+  "version_name": "2.1.3",
   "min_supported_version_code": 2,
   "changelog": [
+    "Release APKs are signed with the repository's own key from now on, so every new build installs straight over the previous one (one uninstall is still needed coming from a build signed with a different key)",
     "The app is now called AntiGem Unified in every build; the debug variant no longer shows \"AntiGem Dev\"",
     "Build Unified (chroot) can produce the minified release APK: dispatch it with variant=release once the release keystore secret is in the repository",
     "Rebuilt on the latest official AntiGem (v2.0.9) merged with AntiGem Fork vF2.0.10: one app from all five editions",

@@ -84,17 +84,15 @@ jobs:
           SIGNED: ${{ steps.signing.outputs.signed }}
         run: |
           if [ "$VARIANT" = "release" ]; then
+            EXTRA=""
             if [ "$SIGNED" = "true" ]; then
-              KEYSTORE="$RUNNER_TEMP/release.jks"
+              EXTRA="-PreleaseKeystore=$RUNNER_TEMP/release.jks"
             else
-              # No AntiGem keystore here: a throwaway one still exercises the release pipeline (R8, packaging)
-              # and produces a minified APK, but it cannot update an installed app.
-              KEYSTORE="$RUNNER_TEMP/throwaway.jks"
-              keytool -genkeypair -keystore "$KEYSTORE" -storepass 123456 -keypass 123456 -alias antigem \
-                -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=AntiGem Unified throwaway"
-              echo "::warning::Release APK signed with a throwaway key (no RELEASE_KEYSTORE_BASE64 secret)."
+              # No official keystore: Gradle signs with the repository's own app/release.p12, so this fork's
+              # release APKs update over each other.
+              echo "::warning::RELEASE_KEYSTORE_BASE64 is not set: signing with the repository key (app/release.p12)."
             fi
-            ./gradlew assembleRelease -Pchroot=true -PreleaseKeystore="$KEYSTORE" --stacktrace
+            ./gradlew assembleRelease -Pchroot=true $EXTRA --stacktrace
             echo "dir=app/build/outputs/apk/release" >> $GITHUB_OUTPUT
             echo "name=antigem-unified-chroot-release" >> $GITHUB_OUTPUT
           else

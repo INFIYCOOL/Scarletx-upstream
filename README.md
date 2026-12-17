@@ -66,7 +66,7 @@ The APK lands in `app/build/outputs/apk/debug/`.
 Android only replaces an installed app when the new APK carries the same signing key. This workflow
 signs with `RELEASE_KEYSTORE_BASE64` whenever that repository secret exists (the same keystore
 `debug.yml` uses), and every run prints the signing certificate's SHA-256 and the APK's
-`versionCode` in the *Report APK* step. The build here is `2.1.2` (`2100200`), above every released
+`versionCode` in the *Report APK* step. The build here is `2.1.3` (`2100300`), above every released
 code, so the version check never blocks the install.
 
 1. Add the AntiGem release keystore (`release.jks`, alias `antigem`, store password `123456`) as the
@@ -81,8 +81,11 @@ code, so the version check never blocks the install.
    or keep your data across a reinstall with `adb uninstall -k antigem.ai` before installing. A plain
    uninstall wipes app data, and with it the chroot.
 
-Without the secret the run still succeeds, but its APK is signed with a throwaway debug key and
-Android refuses it over an existing install.
+Without the secret, release builds are signed with the repository's own key, `app/release.p12`
+(alias `antigem`, password `123456`). Every APK this workflow publishes then updates over the previous
+one, so a single uninstall is enough to move onto this fork; the key is public, like the code, and only
+signs builds of this fork. Adding the official `RELEASE_KEYSTORE_BASE64` secret overrides it and makes
+even that first install a plain update.
 
 ## Notes
 
