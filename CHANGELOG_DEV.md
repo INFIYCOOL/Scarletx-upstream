@@ -41,6 +41,7 @@ Edit `scripts/changelog_dev.json` and run `python3 scripts/changelog_dev.py` to 
 - Choose the destination of each new terminal tab in the floating menu or side drawer. Keep AntiGem Ubuntu, the active Droidspaces guest, configured Termux and SSH accessible together. A star identifies the workspace. A one-off shell never changes IDE, Files, Run or chat routing.
 - Bind local tabs to the selected installation and account, reject stale targets, keep shortcuts tied to their originating shell and suppress Git choices from an unrelated environment.
 - Open workspace management in the terminal and reconnect or disconnect with the existing unsaved-edit warning. Updated English and German wording and added tests for both Ubuntu selections, multiple guests, Termux availability and SSH.
+- Pin Gitea builds to the matching English and German terminal menu strings from antigem_languages (324ecb6).
 
 ## 2.0.9-beta.7
 
