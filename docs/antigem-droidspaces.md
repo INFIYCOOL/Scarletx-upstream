@@ -2,7 +2,7 @@
 
 Stand 17.12.2026 · [Container erstellen und Pakete verwalten](antigem-container-und-pakete.md) · [Übersicht](antigem-integration.md) · [Teststand](antigem-teststand.md) · [Schnellbefehle](antigem-befehle-und-ssh.md)
 
-Im Zweig `antigem-canary` enthält die ARM64-Test-APK eine **eigene Droidspaces-Engine**. Die separate Droidspaces-App kann deinstalliert bleiben. Ihre Container und ihr Boot-Modul werden weder gesucht noch verändert. Der [Neun-Schritte-Plan](antigem-droidspaces-plan.md) beschreibt den Weg zur gemeinsamen Umgebung. Die Canary-APK **Containers** kann mehrere benannte Ubuntu- und Debian-Gäste aus Katalogen einrichten. Wer bereits einen Gast hat, kann ihn weiterverwenden. IDE, Agenten, Dateiansicht und Builds verwenden weiterhin ihre bisherige Umgebung.
+Die ARM64-Builds von `standalone` und `standalone-dev` enthalten bei aktivierter Engine eine **eigene Droidspaces-Engine**. Die separate Droidspaces-App kann deinstalliert bleiben. AntiGem verwaltet eigene Container und ein eigenes optionales Boot-Modul. Es kann Ubuntu und Debian aus den Katalogen einrichten. Einen vorhandenen Gast kannst du weiterverwenden und [mit der IDE verbinden](antigem-container-und-pakete.md#die-ide-mit-einem-gast-verbinden). Chat, Agenten, separate Dateiansicht und Run behalten ihre bisherige Umgebung. Der [Neun-Schritte-Plan](antigem-droidspaces-plan.md) beschreibt den Weg zur gemeinsamen Auswahl.
 
 ## Das richtige Ubuntu finden
 
@@ -64,7 +64,7 @@ Mit `exit` endet der Tab. Der Gast läuft weiter. Zum Beenden im Engine-Dialog *
 | `~/projects` | Ganzes Verzeichnis des ausgewählten Ubuntu unter `/home/ubuntu/projects`. Im Standardmodus sieht der Gast die UID 1000 über die Besitzerzuordnung des Mounts. AntiGem ändert weder Besitzer noch Rechte der Originalprojekte. Individuelle Dateirechte gelten weiterhin. |
 | `~/.ssh` und übriges Home | Werden nicht eingebunden. Zugangsdaten innerhalb des freigegebenen Projektordners sind für den Gast zugänglich. |
 | `/sdcard` | Falls `/storage/emulated/0` existiert, wird ein schreibgeschützter Bind-Mount angefordert. Android-FUSE und SELinux können auch den Lesezugriff einschränken. |
-| `/opt/antigem` | Gehört zum jeweiligen System. Die Anbindung von `adev` und der IDE-Bridge im Gast ist noch offen. |
+| `/opt/antigem` | Gehört zum jeweiligen System. Die Gast-IDE startet eine eigene temporäre Bridge. Die Anbindung von `adev` im Gast steht noch aus. |
 
 Das Standardkonto heißt `ubuntu`. Direkt nach der Installation sind die Passwörter für root und ubuntu gesperrt. Der Installer entfernt die mitgelieferten SSH-Hostschlüssel und deaktiviert die SSH-Dienste einschließlich Socket-Aktivierung. Das Terminal verwendet die lokale Engine. Bei der optionalen privilegierten Installation entfällt die Isolation der Benutzerkennungen. Dann erhält der normale Gastbenutzer die UID des Quellordners, sofern diese zwischen 10000 und 65533 liegt. Die Wahl erfolgt nur bei der Einrichtung und erfordert die separate Bestätigung **Privilegiert installieren**.
 
@@ -122,7 +122,7 @@ python3 scripts/tests/check_droidspaces_apk.py app/build/outputs/apk/debug/*.apk
 
 Die Gradle-Option lässt sich zu den vorhandenen Optionen für den Sprachstand, die Build-Werkzeuge und X11 hinzufügen. Ohne das Paket meldet der Dialog die fehlende Engine. Das reine ARM64-Paket enthält die beiden ausführbaren Programme, Installationshelfer, Versionsangaben und Lizenztexte. Die [Quellen von Droidspaces](https://github.com/kriz84/Droidspaces-OSS/tree/863eed3ccdefc265566d8d11c3dcd48bad86b9d0) und [BusyBox](https://github.com/Droidspaces/busybox-droidspaces/tree/ce8fe28eb4dd696dff8f94410a62b1ca269199ca) sind getrennt versioniert.
 
-In Gitea ist auf `antigem-canary` die manuelle Auswahl `check` oder `verify` vorgesehen. `verify` baut Debug und Release mit temporären Schlüsseln und prüft das Engine-Paket in beiden APKs. Veröffentlichung und permanente Signierschlüssel bleiben dem bisherigen Dev-Workflow vorbehalten. Der Runner benötigt Zugriff auf die festgelegten Git-Commits einschließlich des Sprachpakets.
+In [Gitea Actions](antigem-gitea.md) stehen `standalone` und `standalone-dev` zur Auswahl. `check` prüft Skripte und Tests. `verify` baut beide Varianten mit temporären Schlüsseln. `debug`, `release` und `both` verwenden die hinterlegten Schlüssel und stellen die geprüften Dateien als Gitea-Vorabrelease bereit. Der Runner benötigt Zugriff auf die festgelegten Git-Commits einschließlich des Sprachpakets.
 
 ## Einen Container im Terminal öffnen
 

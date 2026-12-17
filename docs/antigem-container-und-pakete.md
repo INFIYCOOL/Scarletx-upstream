@@ -1,6 +1,6 @@
 # Mehrere Linux-Container und Pakete in AntiGem
 
-17.12.2026 · `antigem-canary` auf Basis von 2.0.9 Final · [Gerätetest](antigem-teststand.md) · [Roadmap](antigem-droidspaces-plan.md)
+17.12.2026 · `standalone` und `standalone-dev` auf Basis von 2.0.9 Final · [Gerätetest](antigem-teststand.md) · [Roadmap](antigem-droidspaces-plan.md)
 
 **Dein vorhandenes Ubuntu bleibt erhalten.** Unter **Where agents run → Droidspaces-Engine** hat jeder Gast eine eigene Zeile. Der Name ist entscheidend, denn zwei Instanzen derselben Ubuntu-Version können gleichzeitig laufen. Die App benötigt die separate Droidspaces-APK nicht.
 
@@ -56,6 +56,18 @@ Im Gast **sudo-Passwort einrichten** öffnen und das eigene Passwort dort zweima
 
 **Check the tools** ruft die Android-Diagnose auf. Deshalb liegt die Prüfung in der Gruppe **Android**. Für das aktive Chroot führt der Einstieg unter **Android Development** in dieselbe Verwaltung. Projektanforderungen, Test-Builds und IDE-Einstellungen bleiben auf der Entwicklungsseite. Termux behält seinen bisherigen Ablauf.
 
+## Die IDE mit einem Gast verbinden
+
+1. **Where agents run → Droidspaces-Engine** öffnen und den gewünschten laufenden Container antippen. Das normale Konto des Systems auswählen, etwa `ubuntu`. Bei einem bereits eingerichteten, passenden Gast ist keine Neuinstallation nötig.
+2. **IDE mit diesem Container verbinden** wählen. AntiGem prüft den Schreibzugriff mit einer temporären Datei in der Projektfreigabe. Die separate Schaltfläche für den kurzen Bridge-Test prüft die Verbindung einmalig.
+3. Nach der Erfolgsmeldung zur IDE wechseln. In der Kopfzeile muss zum Beispiel **DS · ubuntu@ubuntu-2404** stehen. Die Projektliste und die offenen Tabs gehören zu diesem Gast. Die bisherigen Editor-Tabs bleiben beim Wechsel erhalten.
+4. Über **Projekte** einen Ordner unter `/home/ubuntu/projects` oder eine Datei auswählen. Für einen ersten Versuch einen eigenen Testordner verwenden. Die IDE kann dort Dateien bearbeiten, suchen und den Git-Status lesen. Änderungen in der gemeinsamen Projektfreigabe sind auch im Chroot sichtbar.
+5. Über das Terminalsymbol eine Shell für das Gastprojekt öffnen. Mit `pwd`, `id -u` und `cat /proc/1/comm` Projekt, Benutzer und Init-System prüfen. Für ein unprivilegiertes Standard-Ubuntu sind UID 1000 und `systemd` zu erwarten.
+6. Im Gast setzt die Git-Ansicht ein installiertes `git` voraus. Ein Push verwendet die Git- und SSH-Konfiguration des Gastkontos. AntiGem kopiert keine privaten Schlüssel aus dem Chroot. Mit `git remote -v` im Projekt das Ziel prüfen.
+7. Vor dem Wechsel alle Dateien speichern. Das **×** neben dem Gastnamen trennt die IDE nach Bestätigung und zeigt die vorherige Umgebung wieder an. Der Container läuft weiter. Bei offenen Änderungen warnt die App vor dem Verwerfen.
+
+**Falls die Verbindung abbricht**, bleiben die Tabs im laufenden App-Prozess erhalten. Bei unveränderter Container-PID und Freigabe **Neu verbinden** wählen. Nach einem Neustart des Containers offene Entwürfe zuerst an einen sicheren Ort kopieren. Dann die alte Verbindung schließen und aus der Containerverwaltung neu verbinden. Beim Beenden der App können ungespeicherte Entwürfe verloren gehen.
+
 ## Was als Nächstes folgt
 
-Der Bridge-Test überträgt die zur APK gehörende Linux-Binary an den Gast, prüft Version, Benutzer, Projektpfad und eine zufällige Anfragekennung und entfernt die temporäre Datei wieder. Er öffnet keinen Netzwerkport. Eine dauerhafte, authentifizierte Verbindung für IDE, Dateiansicht, Agenten und Builds fehlt noch. Daher steht die vollständige Android-SDK- und NDK-Einrichtung im Gast noch aus. Mount-Verwaltung, Sicherung und Wiederherstellung sowie Netzwerk-, Ressourcen- und Desktop-Optionen folgen pro Container nach dem [Neun-Schritte-Plan](antigem-droidspaces-plan.md).
+Chat, Agenten, die separate Dateiansicht, die Android-SDK-Einrichtung und der Bereich **Run** behalten ihre bisherige Umgebung. In der Gast-IDE sind Run-Profile, Schnellbefehle und die HTML-Vorschau vorerst ausgeblendet. Schnellbefehle bleiben im Gastterminal nutzbar. Die globale Umschaltung und die weiteren Optionen für Mounts, Sicherungen, Netzwerk, Ressourcen und Desktop stehen im [Neun-Schritte-Plan](antigem-droidspaces-plan.md).

@@ -4,6 +4,10 @@
 
 Für diese Schritte den **Entwicklungsbuild mit der zugehörigen Bridge** verwenden. Die installierte Beta enthält die neuen Menüpunkte noch nicht. Im Projektwähler einen eigenen Testordner wählen. Das Symbol **`<>`** öffnet die IDE. Im Explorer eine Textdatei antippen. Der Play-Button im Hauptmenü öffnet die eigenständige Run-Seite. Der Play-Button in der IDE verwendet die aktive Datei oder das gewählte Profil.
 
+## IDE im Droidspaces-Gast
+
+Unter **Where agents run → Droidspaces-Engine** den laufenden Gast auswählen und **IDE mit diesem Container verbinden** antippen. In der IDE zeigt die Kopfzeile das Konto und den Containernamen. Zum Wechsel und zum Umgang mit offenen Entwürfen siehe [Gast-IDE](antigem-container-und-pakete.md#die-ide-mit-einem-gast-verbinden). Die Anleitung zu Run-Profilen und dem SSH-Agenten im bisherigen Ubuntu gilt weiterhin für die Standardumgebung. Im Gast verwendet Git das Gastkonto.
+
 ## Projekt öffnen und durchsuchen
 
 Auf der Startseite und in der horizontal verschiebbaren Leiste liegen Dateien, Git, Suche, [Schnellbefehle](antigem-befehle-und-ssh.md), Run, Ausgabe, Probleme und der Wechsel zur Build-Umgebung. Die verfügbaren Aktionen hängen von Projekt und Ziel ab. Bei einem lokalen Projekt öffnet das Terminalsymbol die Projektkonsole. Beim Ausblenden läuft die Sitzung weiter. Entsprechend bleibt auch der Speicher eines dort gestarteten Programms belegt.

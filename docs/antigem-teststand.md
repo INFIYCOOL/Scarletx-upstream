@@ -2,6 +2,22 @@
 
 Stand 17.12.2026 · [Übersicht](antigem-integration.md) · [Sicherung und Wiederherstellung](antigem-sichern.md) · [Gitea Actions](antigem-gitea.md)
 
+## Gast-IDE auf standalone und standalone-dev
+
+**AntiGem-2.0.9-DS-IDE.apk** · ARM64-Debug · `ai.antidev` · Version 2.0.9, Code 169 · App `a142422d` · Sprachen `c645355`. Das Zertifikat stimmt mit dem vorigen Container-Build überein. Das Update wird manuell installiert. Vorher Arbeit speichern und die aktive Sitzung beenden.
+
+| Prüfung am 17.12.2026 | Ergebnis |
+| --- | --- |
+| Automatisierte Tests | 144 ausgewählte Android-Unit-Tests in 27 Gruppen, davon 40 für Droidspaces. Außerdem 37 Python-Tests und Tests in 17 Go-Paketen bestanden. |
+| Gast auf dem Telefon | Separates Ubuntu 24.04 mit systemd, NAT, UID 1000 und eigenem Projektordner. Die bereits laufende Ubuntu-Instanz behielt ihre Prozess-ID. Testgast, Abbild, Archiv und eigener Testordner anschließend entfernt. |
+| IDE-Transport | Kotlin-Client in der JVM mit der Linux-Binary des APK-Builds über private Prozessleitungen und die echte Container-CLI verbunden. Falsche Identität und ein fremdes Netzwerkziel wurden abgelehnt. Projektliste, Baum, Ordneransicht, Download, Suche, 20 parallele Leseanfragen, Speichern, Konflikt, Git-Status, Staging und Übersicht im Testprojekt geprüft. |
+| Ausfall | Ausschließlich den Bridge-Prozess im Testgast beendet. Client offline, kein automatischer Zugriff auf das Chroot. Nach der ausdrücklichen Neuverbindung war die gespeicherte Datei wieder lesbar. Getrennte Bearbeitungspuffer und Erhalt offener Änderungen zusätzlich im Unit-Test geprüft. |
+| APK | Signatur, Kennung, X11-Paar, Archiv, DEX, Engine, BusyBox und beide Bridge-Binaries geprüft. 12.100 englische und 1.697 deutsche Texte mit jeweils 154 Droidspaces-Einträgen. |
+| Datei | 89.052.549 Bytes · SHA-256 `009cf79c0b2340bed5789aa25fca69c9aa35620d24412bbf346909e9786a0ff0` |
+| Linux-Bridge im Gast und im APK-Archiv | SHA-256 `8d8248a2b2c9827560781146f50461bbcebd586ab562da3eff03d54959f98ac0` |
+
+**Offener Gerätetest.** In der [Anleitung zur Gast-IDE](antigem-container-und-pakete.md#die-ide-mit-einem-gast-verbinden) die Kopfzeile, die Auswahl eines Projekts, die Terminalöffnung im Projekt und den Rückwechsel mit einer ungespeicherten Testdatei prüfen. Der Test hat die laufende App und die persönlichen Projekte unberührt gelassen. Kein Push aus dem Testgast, kein Gitea-Runner-Build. Workflow-Datei und Shell-Skripte lokal geprüft.
+
 ## Canary mit Katalogen und Paketverwaltung
 
 **AntiGem-Canary-2.0.9-Containers.apk** · ARM64-Debug · `ai.antidev` · Version 2.0.9, Code 169 · App `d051bcf5` · Sprachen `0b146b6`. Das Zertifikat stimmt mit dem vorigen Final-Build überein. Vor dem manuellen Update die laufende Arbeit sichern und die App schließen. Das vorhandene Ubuntu und die App-Daten behalten. Die separate Alpha bleibt unberührt.

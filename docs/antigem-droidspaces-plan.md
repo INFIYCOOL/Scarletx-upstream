@@ -1,6 +1,6 @@
 # Ubuntu mit systemd in AntiGem
 
-Zweig `antigem-canary` · [Gerätetest und Build](antigem-droidspaces.md) · [Teststand](antigem-teststand.md)
+Entwicklung `standalone-dev` · Freigabe `standalone` · [Gerätetest und Build](antigem-droidspaces.md) · [Teststand](antigem-teststand.md)
 
 Die App verwaltet die Engine selbst. Terminal, IDE, Dateiansicht, Agenten und Builds sollen dieselbe ausgewählte Linux-Umgebung verwenden. Termux, Ubuntu-Chroot und bestehende Remote-Verbindungen bleiben erhalten. Die erste Gastdistribution ist Ubuntu 24.04 ARM64 mit systemd, eigenem Benutzer und NAT.
 
@@ -12,7 +12,20 @@ Die App verwaltet die Engine selbst. Terminal, IDE, Dateiansicht, Agenten und Bu
 4. **Prüfung** · Parallele Lesevorgänge, Bearbeiten und Speichern, Konflikte, Git-Status, falsche Zugangsdaten, Abbruch, Neuverbindung und Rückwechsel prüfen. Erst nach der IDE folgen die globale Umschaltung und die getrennten Berechtigungen für Agenten, Hub und Android-Dienste.
 5. **Veröffentlichung** · Engine-Build, Sprachstand und Sicherung an die aktiven Zweige anpassen. Nur vollständig enthaltene Stände per Fast-forward nach `standalone` und `standalone-dev` übernehmen, beide Server prüfen, dann den abgesicherten App-Zweig `antigem-canary` entfernen. Die v3-Alpha und die Sprachzweige bleiben eigenständig.
 
-## Stand der Canary-Version Containers
+## Stand der Gast-IDE
+
+Das [Verbinden und Trennen](antigem-container-und-pakete.md#die-ide-mit-einem-gast-verbinden) ist pro laufendem AntiGem-Gast verfügbar. Die Einrichtung prüft die Freigabe, die Container-PID, das normale Gastkonto und systemd. Das Verbindungsziel bleibt für die ganze Lebensdauer der Sitzung fest. Das eigene Sprach-Repository behält seinen Zweig `antigem-canary`.
+
+| Baustein | Zuständigkeit |
+| --- | --- |
+| [Go-Bridge](../agy_ide_bridge/main.go) | `--guest-ide` registriert die gemeinsamen IDE-Routen und prüft das Sitzungstoken. Die Verbindung endet mit dem Datenstrom. |
+| [GuestBridge](../app/src/main/java/ai/antigem/data/local/droidspaces/GuestBridge.kt) und [GuestPipe](../app/src/main/java/ai/antigem/data/local/droidspaces/GuestPipe.kt) | Geprüfte Linux-Binary übertragen, UID und Version abgleichen, HTTP/2 über die Prozessleitungen führen und fremde Ziele ablehnen. |
+| [GuestIde](../app/src/main/java/ai/antigem/data/local/droidspaces/GuestIde.kt) und [IdeWorkspace](../app/src/main/java/ai/antigem/data/daemon/IdeDaemonManager.kt) | Genau eine Gastverbindung, eigene Projektliste und Tabs. Eine neue Verbindung zum selben Prozessziel ersetzt den geschlossenen Kanal. |
+| [IDE-Oberfläche](../app/src/main/java/ai/antigem/ui/ide/GuestIdeUi.kt) | Ziel und Verbindungsstatus anzeigen, Gastverzeichnisse öffnen und das Verwerfen ungespeicherter Änderungen bestätigen lassen. |
+
+Nächster Schritt ist die gemeinsame Zielauswahl. Vor der Übernahme von Agenten oder Build-Aufträgen muss deren jeweiliges Ziel explizit geprüft werden. Der gastgebundene Transport hat keinen Zugriff auf die RPC-Routen des Hubs.
+
+## Voriger Stand der Canary-Version Containers
 
 - **Schritte 1 bis 4** · Eigener Daemon und zwei parallele Ubuntu-Gäste auf dem Gerät bestätigt. [Kataloge und Gastverwaltung](antigem-container-und-pakete.md) sind eingebaut. Die [beiden Boot-Module](antigem-droidspaces.md#optionaler-root-dienst) wurden nur verglichen. Die globale Umschaltung und ein Boot-Test ohne das Originalmodul bleiben offen.
 - **Schritt 5** · Die Linux-Bridge hat im zweiten Gast als normaler Benutzer über eine private Standardeingabe geantwortet. Nächster Schritt ist der authentifizierte Dauerbetrieb samt Wiederverbindung und Rückkanälen vor der gemeinsamen Aktivierung.
@@ -95,7 +108,7 @@ Der Besitzer des Quellordners kann eine ganz andere UID haben. Die Besitzerzuord
 
 ## 5. IDE, Agenten und Bridge
 
-Die zur App passende Linux-Binary aus `agy_ide_bridge/` im Gast versioniert ablegen und als normaler Benutzer starten. In `LocalServerManager.kt` die Bereitschaft mit Version und Authentifizierung prüfen. Bei NAT ist das Loopback des Gasts eigenständig. Einen privaten bidirektionalen Transport über `--stdin run` für die benötigten Dienste und Rückverbindungen vorsehen. Zugriff auf Host-Ports, Hub, MCP und ADB gezielt begrenzen. Keine ungeprüfte Freigabe im LAN und keine automatische Übernahme von Schlüsseln.
+**Editor und Git umgesetzt.** Die zur App passende Linux-Binary aus `agy_ide_bridge/` läuft unter dem normalen Gastkonto in einem temporären Verzeichnis. Die IDE prüft Version, UID, Arbeitsverzeichnis und eine zufällige Anfragekennung. HTTP/2 über `--stdin run` benötigt auch unter NAT keinen zusätzlichen Netzwerkport. Die Schlüssel bleiben bei ihrem ursprünglichen Konto. Für Agenten und Rückverbindungen sind in `LocalServerManager.kt` und den Agenten-Backends noch getrennte Berechtigungen und Lebenszyklen erforderlich. Hub, MCP und ADB bleiben getrennt.
 
 **Prüfung.** Dasselbe Projekt im Terminal und im Editor öffnen. Datei ändern, Git-Status lesen und einen Agenten den Pfad und seine UID ausgeben lassen. Dienstabbruch, Wiederverbindung und Rückwechsel prüfen.
 

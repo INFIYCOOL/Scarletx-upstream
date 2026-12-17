@@ -1,6 +1,6 @@
 # AntiGem und Termux IDE Wine – Stand für die weitere Entwicklung
 
-Stand 17.12.2026. **AntiGem hat bereits eine IDE.** Die Erweiterungen verwenden den vorhandenen Editor, den Projektbaum, Git, die Bridge und Run. Die Tabellen nennen die untersuchten Ausgangsversionen. Der Entwicklungsstand ist in Git auf `standalone-dev`, `toolchain-dev`, `languages-dev` und `antigem-x11-dev` dokumentiert. Für die Droidspaces-Integration stehen App und Sprach-Fork auf `antigem-canary`. Die laufende Beta im Ubuntu-Chroot bleibt unverändert.
+Stand 17.12.2026. **AntiGem hat bereits eine IDE.** Entwicklung auf `standalone-dev`, Freigabe auf `standalone`. Die bisherige Canary-Arbeit einschließlich der [Gast-IDE](antigem-container-und-pakete.md#die-ide-mit-einem-gast-verbinden) ist in beiden App-Zweigen enthalten. Die Nachbarprojekte behalten ihre eigenen Entwicklungszweige.
 
 - [Canary auf 2.0.9 Final und die v3-Alpha](antigem-2.0.9-und-v3.md) mit Branch-Vergleich, Hinweisen zur gemeinsamen Ubuntu-Installation und Kandidaten für spätere Übernahmen.
 - [Arbeitsstand sichern](antigem-sichern.md) und die Entwicklung nach einer Unterbrechung fortsetzen.
@@ -18,9 +18,9 @@ Stand 17.12.2026. **AntiGem hat bereits eine IDE.** Die Erweiterungen verwenden 
 
 | Arbeitskopie | Untersuchte Basis | Rolle |
 | --- | --- | --- |
-| `antigem` | `standalone-dev`, Beta 7 aus `standalone` bei `a8045999` über Merge `dadcc8e1` | Zielprojekt |
+| `antigem` | `standalone-dev` und `standalone` auf Basis von 2.0.9 Final bei `a2d1a86a` | Zielprojekt |
 | `../antigem_plugins` | `toolchain-dev` bei `0eb0d6e` | Setup-Skripte, Befehle und Anleitungen für die Android-Entwicklung |
-| `../antigem_languages` | `languages-dev` bei `568486d` | Eigenes Englisch und deutsche Teilübersetzung |
+| `../antigem_languages` | `antigem-canary` bei `c645355` | Eigenes Englisch und deutsche Teilübersetzung |
 | `../termux-x11` | `antigem-x11-dev` bei `991b430` | Separate X11-App für `ai.antidev`, nativer X-Server und optionaler Terminalbefehl |
 | `../termux-ide-wine` | `master-x11-submodule-tmp` bei `bb525314` | IDE, Wine, Desktop und Files als Referenz. Die lokalen Notizen stehen in `docs/antigem-portierung.md` dieses Nachbarprojekts. |
 
