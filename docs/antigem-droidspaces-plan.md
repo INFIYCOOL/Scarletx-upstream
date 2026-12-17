@@ -4,6 +4,13 @@ Zweig `antigem-canary` · [Gerätetest und Build](antigem-droidspaces.md) · [Te
 
 Die App verwaltet die Engine selbst. Terminal, IDE, Dateiansicht, Agenten und Builds sollen dieselbe ausgewählte Linux-Umgebung verwenden. Termux, Ubuntu-Chroot und bestehende Remote-Verbindungen bleiben erhalten. Die erste Gastdistribution ist Ubuntu 24.04 ARM64 mit systemd, eigenem Benutzer und NAT.
 
+## Stand der Canary-Version Containers
+
+- **Schritte 1 bis 4** · Eigener Daemon und zwei parallele Ubuntu-Gäste auf dem Gerät bestätigt. [Kataloge und Gastverwaltung](antigem-container-und-pakete.md) sind eingebaut. Die [beiden Boot-Module](antigem-droidspaces.md#optionaler-root-dienst) wurden nur verglichen. Die globale Umschaltung und ein Boot-Test ohne das Originalmodul bleiben offen.
+- **Schritt 5** · Die Linux-Bridge hat im zweiten Gast als normaler Benutzer über eine private Standardeingabe geantwortet. Nächster Schritt ist der authentifizierte Dauerbetrieb samt Wiederverbindung und Rückkanälen vor der gemeinsamen Aktivierung.
+- **Schritt 6** · Linux-Pakete, Entwicklung, Android und Docker sind in der Verwaltung je Installation gruppiert. Gast-APT mit Passwort wurde auf dem Gerät getestet. SDK, NDK, Flutter und React Native folgen im Gast nach der Verbindung aus Schritt 5.
+- **Schritte 7 bis 9** · Weitere Freigaben, Datensicherung, Netzwerk, Ressourcen und Desktop pro Gast bleiben eigene Arbeitsschritte. Bestehende Chroot-Aktionen weiter an ihre Installation binden.
+
 ## Reihenfolge nach 2.0.9 Final
 
 Die Containerkarte ist auf dem Gerät bestätigt. Das Abschlussziel bleibt eine gemeinsame aktive Umgebung für Terminal, IDE, Dateien, Agenten und Builds. Eine manuelle Diagnose und die Auswahl im Installationsdialog dürfen dieses Ziel nie ändern.
@@ -35,7 +42,7 @@ Auf dem Telefon sind die beiden Build-Umgebungen jetzt getrennt sichtbar. Der Ga
 
 ## 1. Engine und Boot-Dienst
 
-**Eigene Engine auf Android geprüft. Der Boot-Dienst ist noch zu testen.** [Build](../scripts/droidspaces/build.sh), [Änderungen an Droidspaces](../scripts/droidspaces/antigem.patch), [Android-Controller](../app/src/main/assets/droidspaces/control.sh), [Statusauswertung](../app/src/main/java/ai/antigem/data/local/droidspaces/Engine.kt) und [Terminaldialog](../app/src/main/java/ai/antigem/ui/components/DroidspacesDialog.kt) gehören zusammen. Canary enthält die statische Engine aus `Droidspaces-OSS/dev`, die passende BusyBox und Installationsskripte. Die App prüft die Dateien vor der Freigabe und bei jeder Statusabfrage. Das optionale Root-Modul `antigem_droidspaces` startet nach Bestätigung und manuellem Neustart ausschließlich den eigenen Dienst. Ein direkter Aufruf ist ohne Modul möglich.
+**Eigene Engine und laufender Dienst auf Android geprüft. Ein isolierter Boot-Test steht aus.** [Build](../scripts/droidspaces/build.sh), [Änderungen an Droidspaces](../scripts/droidspaces/antigem.patch), [Android-Controller](../app/src/main/assets/droidspaces/control.sh), [Statusauswertung](../app/src/main/java/ai/antigem/data/local/droidspaces/Engine.kt) und [Terminaldialog](../app/src/main/java/ai/antigem/ui/components/DroidspacesDialog.kt) gehören zusammen. Canary enthält die statische Engine aus `Droidspaces-OSS/dev`, die passende BusyBox und Installationsskripte. Die App prüft die Dateien vor der Freigabe und bei jeder Statusabfrage. Das optionale Root-Modul `antigem_droidspaces` startet nach Bestätigung und manuellem Neustart ausschließlich den eigenen Dienst. Ein direkter Aufruf ist ohne Modul möglich.
 
 **Prüfung.** Mit deinstallierter Droidspaces-App im Terminal den Status öffnen und die Engine einrichten. Versionsanzeige, Kernelmerkmale und den erkannten Quellpfad kontrollieren. Die Liste darf leer sein. Ubuntu-Chroot, laufende Tabs und Root-Module müssen unverändert bleiben.
 
@@ -51,11 +58,11 @@ Auf dem Telefon sind die beiden Build-Umgebungen jetzt getrennt sichtbar. Der Ga
 
 ## 3. Ubuntu einrichten und Projekte freigeben
 
-**Erste Installation auf Android geprüft.** [UbuntuGuest.kt](../app/src/main/java/ai/antigem/data/local/droidspaces/UbuntuGuest.kt) lädt ein festgelegtes Ubuntu 24.04 Minimal mit Größen- und SHA-256-Prüfung. [ubuntu.sh](../app/src/main/assets/droidspaces/ubuntu.sh) richtet das System und die Freigabe ein. [Anleitung für den Gerätetest](antigem-droidspaces.md#ubuntu-einrichten-und-den-ganzen-projektordner-teilen). Verzeichnis und ext4-Abbild sind wählbar. Auf dem Testgerät liefen Ubuntu 24.04.5 mit systemd, NAT und einem ext4-Abbild. Der Mount für ganz `~/projects` war mit Besitzerzuordnung schreibbar. `/sdcard` war nur lesbar.
+**Mehrere Installationen auf Android geprüft.** [RootfsCatalog.kt](../app/src/main/java/ai/antigem/data/local/droidspaces/RootfsCatalog.kt) filtert nach ARM64 und bekanntem Systemprofil. [UbuntuGuest.kt](../app/src/main/java/ai/antigem/data/local/droidspaces/UbuntuGuest.kt) lädt das ausgewählte Archiv. [ubuntu.sh](../app/src/main/assets/droidspaces/ubuntu.sh) prüft Größe, SHA-256, System und Konto, bevor der neue Gast sichtbar wird. Das bestehende Ubuntu bleibt kompatibel. Am Gerät liefen zwei Ubuntu-Gäste mit systemd und NAT. Der zweite hatte für den Test eine separate Projektfreigabe.
 
 **Geplante Erweiterungen aus Droidspaces.** Nach der Prüfung der aktuellen Terminal- und Umgebungsänderungen getrennt umsetzen. Referenz ist der Android-Code von `Droidspaces-OSS/dev` bei `863eed3c` unter `Android/app/src/main/java/com/droidspaces/app/`.
 
-1. **Distributionsquellen.** Wie in `util/RootfsRepository.kt` den [offiziellen Katalog](https://github.com/Droidspaces/Droidspaces-rootfs-builder/blob/main/rootfs.json) und eigene benannte HTTPS-Quellen unterstützen. Nach Architektur filtern, Quelle, Beschreibung, Stand und Größe anzeigen. Fehler einer Quelle getrennt melden. Geprüfte Ubuntu-Versionen zuerst freigeben. Vor dem Entpacken die erwartete SHA-256-Summe ermitteln und prüfen. Lokale Archive und Wiederaufnahme abgebrochener Downloads berücksichtigen. Weitere Distributionen benötigen Prüfungen für Init, Benutzer, Paketmanager und Werkzeuge.
+1. **Distributionsquellen umgesetzt.** Die beiden Standardquellen und eigene HTTPS-Kataloge sind verfügbar. Weitere Init-Systeme und Paketmanager benötigen eigene Installationsprofile und Gerätetests.
 2. **Containeroptionen.** `util/ContainerConfigState.kt`, `ui/component/ContainerConfigForm.kt` und `ui/screen/SettingsScreen.kt` mit der eingebauten Engine abgleichen. Einstellungen für Netzwerk, DNS und Ports, Ordnerfreigaben, Speicher, CPU und Prozesslimits pro Gast anbieten. Optionen für Start, Init, Grafik, Ton und Gerätezugriff separat prüfen. Abhängigkeiten und nötige Neustarts vor dem Speichern anzeigen. Unprivilegierter Betrieb, NAT und Start bei Bedarf bleiben die Vorgaben. Bestehende Gastkonfigurationen bei einem Update erhalten.
 
 **Schreibbarer Arbeitsbereich.** Das gesamte bisherige `~/projects` einbinden. Auf dem aktuellen Gerät ist die Quelle `/data/local/antigem/ubuntu-26.04/home/ubuntu/projects`. Die App ermittelt das ausgewählte Ubuntu, dessen Benutzernamen und die UID aus `ChrootManager.activeInstall`. Im Beispiel für Gastbenutzer `ubuntu` mit UID 1000 ergibt sich
@@ -70,7 +77,7 @@ Der Besitzer des Quellordners kann eine ganz andere UID haben. Die Besitzerzuord
 
 ## 4. Start, Stopp und Terminal
 
-**Manuelle Steuerung implementiert.** [Droidspaces.kt](../app/src/main/java/ai/antigem/data/local/droidspaces/Droidspaces.kt) prüft den Arbeitsbereich, startet und stoppt auf ausdrückliche Anforderung und führt den Schreibtest als ubuntu aus. Der Gast startet mit NAT. Die Installationsauswahl für privilegierten Betrieb ist standardmäßig ausgeschaltet. Ein Tab behält seine eigene Sitzung. Start bei globaler Aktivierung und automatischer Wiederaufbau der Verbindung bleiben offen.
+**Manuelle Steuerung implementiert.** [Droidspaces.kt](../app/src/main/java/ai/antigem/data/local/droidspaces/Droidspaces.kt) prüft den Arbeitsbereich, startet und stoppt auf ausdrückliche Anforderung und führt den Schreibtest mit dem Benutzer des jeweiligen Gasts aus. Der Gast startet mit NAT. Die Installationsauswahl für privilegierten Betrieb ist standardmäßig ausgeschaltet. Ein Tab behält seine eigene Sitzung. Start bei globaler Aktivierung und automatischer Wiederaufbau der Verbindung bleiben offen.
 
 **Interaktiver Login.** Nach dem Benutzerwechsel prüft der Bash-Start das steuernde Terminal. Wenn es fehlt und `/usr/bin/script` verfügbar ist, erhält die Shell ein eigenes Pseudoterminal. Im laufenden Gast wurden die ursprüngliche Warnung und die Korrektur mit Jobsteuerung, Schnellbefehlen und Terminalgröße geprüft.
 

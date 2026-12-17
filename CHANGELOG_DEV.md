@@ -20,6 +20,7 @@ Edit `scripts/changelog_dev.json` and run `python3 scripts/changelog_dev.py` to 
 - Calculate archive limits and copy blocks with BusyBox awk on Android so the 2 GiB bound cannot overflow mksh's signed 32-bit arithmetic. Test exact and oversized boundaries.
 - Pin the indexed German catalog, container and Linux package translations for Canary builds on Gitea.
 - Prefer the selected Droidspaces terminal when opening another shell and keep automatically detected build diagnostics on the same guest across refreshes.
+- Document the two standard repositories, optional sources, guest-specific package workflow, concurrent device test, and the read-only comparison of both boot modules. Leave boot behavior and SELinux rules unchanged.
 
 ## 2.0.9-beta.7
 

@@ -2,7 +2,24 @@
 
 Stand 17.12.2026 · [Übersicht](antigem-integration.md) · [Sicherung und Wiederherstellung](antigem-sichern.md) · [Gitea Actions](antigem-gitea.md)
 
-## Canary auf Basis von 2.0.9 Final
+## Canary mit Katalogen und Paketverwaltung
+
+**AntiGem-Canary-2.0.9-Containers.apk** · ARM64-Debug · `ai.antidev` · Version 2.0.9, Code 169 · App `d051bcf5` · Sprachen `0b146b6`. Das Zertifikat stimmt mit dem vorigen Final-Build überein. Vor dem manuellen Update die laufende Arbeit sichern und die App schließen. Das vorhandene Ubuntu und die App-Daten behalten. Die separate Alpha bleibt unberührt.
+
+| Prüfung | Ergebnis am 17.12.2026 |
+| --- | --- |
+| Automatische Tests | 141 ausgewählte Android-Unit-Tests in 27 Gruppen, darunter 37 für Droidspaces. Außerdem 37 Python-Tests und die Tests in 17 Go-Paketen bestanden. |
+| Kataloge | 18 ARM64-Einträge von Droidspaces und 50 vom Linux-Containers-Spiegel. Davon 9 bzw. 5 mit passendem Profil und Metadaten. Das sind Momentaufnahmen. |
+| Installation auf dem Telefon | Den vom App-Code erzeugten Installer mit Ubuntu noble vom Spiegel und eigenem Testordner ausgeführt. Die Android-Shell ließ die 2-GiB-Grenze zuerst überlaufen. Mit der Korrektur über BusyBox erfolgreich eingerichtet, gleichen Namen abgewiesen, kein automatischer Start. |
+| Zwei parallele Gäste | Vorhandenes Ubuntu 24.04 blieb unter gleicher Prozesskennung aktiv. Der getrennte unprivilegierte Gast lief mit systemd, UID 1000, NAT, DNS und 16-GiB-Ext4-Abbild. Der Testordner war mit der vorgesehenen Eigentümerzuordnung schreibbar. |
+| Bridge und Diagnose | Der separat gebaute Linux-Prozess aus demselben Quellstand antwortete im Testgast mit Version 2.0.9, UID, Anfragekennung und Projektpfad. Die endgültige Linux-Binary wurde zusätzlich lokal über einen simulierten Gastkanal geprüft. Im frischen Gast meldete das echte Prüfskript `ANDROID_HOME` und `JAVA_HOME` als ungesetzt. |
+| Gast-Pakete | Im Testgast über ein Pseudoterminal ein einmaliges Passwort eingerichtet, per sudo die Paketlisten aktualisiert und `tree` installiert. APT bot Docker Engine, Compose und Podman an. Deren Dienste wurden nicht getestet. Der Testgast wurde samt Abbild und Protokollen wieder entfernt. |
+| APK-Inhalt | Signatur, Paketkennung, native Engine und BusyBox, Installationsskript, beide Bridge-Binaries, X11-Paar, Archiv und DEX geprüft. 12.086 englische und 1.683 deutsche Texte, darunter je 140 Droidspaces-Texte. |
+| Datei | 88.999.125 Bytes · SHA-256 `9fb7a82fe7d6d0847d0636146bf14fa35e7f4a806e04534fbeb4709d68af0f36` |
+
+**Noch auf dem Bildschirm prüfen.** Die APK wurde für das manuelle Update bereitgestellt. Danach anhand der [Anleitung](antigem-container-und-pakete.md) den Katalog öffnen, zwischen den Quellen wechseln und die Namensvorschläge prüfen. Die Paketvorschau nacheinander im Chroot und im Gast öffnen und die Zielzeile kontrollieren. Für diesen Vergleich ist keine Installation nötig. Der Gerätetest deckte die erzeugten Kommandos ab. Die Touch-Bedienung der neuen Dialoge bleibt offen.
+
+## Voriger Canary-Build auf Basis von 2.0.9 Final
 
 **AntiGem-Canary-2.0.9-Final.apk** ist das ARM64-Debug-Update für `ai.antidev` von Code 168 auf 169. Die APK wurde aus `09c6ae72` mit dem deutschen Sprachpaket aus `4937ca4` gebaut. Der Gitea-Job verwendet `47dc974` mit identischen deutschen Texten und aktualisiertem Index. Der [Vergleich aller Branches](antigem-2.0.9-und-v3.md) beschreibt die getrennte Alpha und den gemeinsam erreichbaren Chroot.
 
