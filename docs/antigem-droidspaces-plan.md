@@ -4,7 +4,27 @@ Zweig `antigem-canary` · [Gerätetest und Build](antigem-droidspaces.md) · [Te
 
 Die App verwaltet die Engine selbst. Terminal, IDE, Dateiansicht, Agenten und Builds sollen dieselbe ausgewählte Linux-Umgebung verwenden. Termux, Ubuntu-Chroot und bestehende Remote-Verbindungen bleiben erhalten. Die erste Gastdistribution ist Ubuntu 24.04 ARM64 mit systemd, eigenem Benutzer und NAT.
 
-## Reihenfolge nach dem Gerätetest der Canary Environments
+## Reihenfolge nach 2.0.9 Final
+
+Die Containerkarte ist auf dem Gerät bestätigt. Das Abschlussziel bleibt eine gemeinsame aktive Umgebung für Terminal, IDE, Dateien, Agenten und Builds. Eine manuelle Diagnose und die Auswahl im Installationsdialog dürfen dieses Ziel nie ändern.
+
+1. **Schritte 2 und 5 zuerst absichern.** Ein Ziel besteht aus Containername, aktueller PID und Gastkonto. Bei einer erneuten Auswahl Identität und Arbeitsbereich prüfen. Die Linux-Bridge der APK als normaler Benutzer über `--stdin run` im ausgewählten Gast prüfen. Der erste Test muss ohne Listener, Schlüsselübernahme oder Änderung der laufenden IDE funktionieren. Vor der globalen Umschaltung bleiben authentifizierte Dauerverbindung, Rückkanäle und Wiederanlauf zu testen.
+2. **Schritte 3 und 4 auf mehrere Installationen erweitern.** Den [offiziellen Katalog](https://raw.githubusercontent.com/Droidspaces/Droidspaces-rootfs-builder/refs/heads/main/rootfs.json), den [Linux-Containers-Spiegel](https://raw.githubusercontent.com/Droidspaces/linuxcontainers-mirror/refs/heads/main/rootfs.json) und eigene benannte HTTPS-Quellen laden. Die [Anleitung im dev-Branch](https://github.com/ravindu644/Droidspaces-OSS/blob/236271139743997141a1cf079a6b6eff5b879152/Documentation/Usage-Android-App.md) beschreibt beide Quellen. Architektur, Größe, SHA-256 und das System im Archiv prüfen. Eindeutige Namen verwenden, bestehende Container unangetastet lassen und auch bei mehreren laufenden Systemen keine Ersatzumgebung wählen.
+3. **Schritt 6 pro Installation bündeln.** Das neue Bild „Manage Linux“ zeigt bereits Mounts, Speicher, Sicherung, Pakete, Benutzer, Prozesse und Reparatur. Die Seite ist lang. Unter „Verwalten“ deshalb eine kompakte Karte „Pakete und Werkzeuge“ mit Ziel, Benutzer und eigenen Unterseiten vorsehen. „Android Development“ bleibt der Ort für Projektanforderungen, Beispiel-Builds und IDE-Einstellungen. Installieren und Prüfen führen zum selben zielgebundenen Dialog. Das bisherige „Check the tools“ startet `AndroidDevManager.runDoctor()` für die Android-Werkzeuge, keine allgemeine Linux-Diagnose.
+
+| Gruppe | Geplante Inhalte |
+| --- | --- |
+| Linux | Grundlagen, Archive, Editoren, Git und SSH, Netzwerk, Diagnose, Paketlisten, verfügbare Aktualisierungen |
+| Sprachen und Build | Python mit venv, Node.js, Go, Rust, Compiler, Make, Ninja und pkg-config |
+| Android | SDK-Plattformen, Build-Tools, NDK, CMake, JDK, Gradle, adb, fastboot, Flutter und React Native mit vorhandener Versionsauswahl |
+| Container | Docker-Client, Compose, optional Docker Engine oder Podman. Verfügbare Pakete, cgroups, Speicher- und Netzwerkunterstützung je Gast prüfen. Keinen Dienst automatisch starten und keine Rechte erweitern. |
+| Desktop | X11, Tastaturdateien, XFCE, LXQt und Audio |
+
+Die Paketliste, Diagnose und Ausführung verwenden dieselbe Installationskennung. Zuerst eine Vorschau mit Ziel und Paketnamen. Im Gast bleibt die Rechtevergabe an das normale Konto gebunden. Ein interaktives Terminal übernimmt bei Bedarf die Passwortabfrage von `sudo`. Kein Passwort im Formular, Log oder Befehlsargument und kein Wechsel in einen privilegierten Container bei Fehlern. Die Option „privilegiert“ betrifft die Isolation der Engine, nicht das Benutzerpasswort.
+
+4. **Schritte 7 bis 9 mit der Verwaltung verbinden.** Mounts, Sicherung und Wiederherstellung, Netzwerk, Dienste und Ressourcen je Gast auf separaten Seiten prüfen. Keine Verwaltung eines anderen Gasts durch den Wechsel eines Tabs. Für Wiederherstellung und Löschtests nur entbehrliche Installationen verwenden.
+
+## Bisheriger Ablauf nach dem Gerätetest der Canary Environments
 
 Auf dem Telefon sind die beiden Build-Umgebungen jetzt getrennt sichtbar. Der Gast startet, aber die bisherige Installation sperrt das Passwort von `ubuntu` und erteilt keine sudo-Rechte. Die neue Verwaltung ergänzt die Schritte 2 und 4. Die übrigen Schritte behalten ihre Reihenfolge.
 
