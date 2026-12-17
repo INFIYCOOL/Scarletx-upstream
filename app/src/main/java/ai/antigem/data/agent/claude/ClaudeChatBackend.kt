@@ -322,15 +322,7 @@ class ClaudeChatBackend(
         if (ClaudeTranscript.isSubagentId(conv.id)) { _controlMessages.tryEmit(L.agent.claudeChatBackend.aSubagentChatCanOnlyBe); return }
         store.attachments.value = emptyList()
         val text = content.trim()
-        // Jev auto-route: deterministic tasks are handled natively (or Jev tools offered) without the LLM agent
         backendScope.launch(Dispatchers.Main) {
-            val route = trajectoryEngine.autoRouteJev(text)
-            if (route != null && route.autoActed) {
-                ai.antigem.ui.components.AppToastHelper.showToast(
-                    "Jev: ${jevResultText(route.result)}", ai.antigem.ui.components.ChatToastType.INFO
-                )
-                return@launch
-            }
             sendPrompt(conv, text, atts)
         }
     }

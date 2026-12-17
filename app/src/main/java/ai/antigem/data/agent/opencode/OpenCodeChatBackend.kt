@@ -962,14 +962,6 @@ class OpenCodeChatBackend(
         val msgId = newId("msg", descending = false)
         val variant = _variant.value
         return backendScope.launch(worker) {
-            // Jev auto-route: deterministic tasks are handled natively without the LLM agent, in this same
-            // coroutine so the message is never sent after a route already answered it.
-            val route = trajectoryEngine.autoRouteJev(text)
-            if (route != null && route.autoActed) {
-                _toasts.tryEmit("Jev: ${jevResultText(route.result)}")
-                onAccepted?.invoke()
-                return@launch
-            }
             if (attachedId != conv.id) attachTranscript(conv.id)
             // OpenCode was still replying in this chat: the message waits in its queue (its checkpoint is mid-turn)
             val busy = transcript.isTurnActive || conv.id in activeTurns

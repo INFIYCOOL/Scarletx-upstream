@@ -2056,18 +2056,7 @@ class AgyChatBackend(
         if (content.isBlank() && _attachments.value.isEmpty()) return
 
         val text = content.trim()
-        // Jev auto-route: deterministic tasks are handled natively (or Jev tools offered) without the LLM agent
         backendScope.launch(Dispatchers.Main) {
-            val route = trajectoryEngine.autoRouteJev(text)
-            if (route != null && route.autoActed) {
-                android.widget.Toast.makeText(
-                    application,
-                    "Jev: ${jevResultText(route.result)}",
-                    android.widget.Toast.LENGTH_SHORT
-                ).show()
-                return@launch
-            }
-
             val state = systemConnectionState.value
             if (!state.canSend) {
                 val reason = when (state.status) {

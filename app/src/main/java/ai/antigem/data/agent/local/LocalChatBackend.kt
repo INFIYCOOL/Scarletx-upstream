@@ -327,29 +327,7 @@ class LocalChatBackend(
                 else L.agent.localChatBackend.anotherOnDeviceChatIsStill
             return
         }
-        // Jev auto-route: deterministic tasks are handled natively (or Jev tools offered) without the LLM agent
         backendScope.launch(Dispatchers.Main) {
-            val route = trajectoryEngine.autoRouteJev(text)
-            if (route != null && route.autoActed) {
-                val conv = store.currentConversation.value?.takeIf { it.agent == AgentKind.LOCAL } ?: return@launch
-                store.attachments.value = emptyList()
-                val base = chat ?: LocalChat(
-                    id = if (conv.id.startsWith(NEW_PREFIX)) CHAT_PREFIX + conv.id.removePrefix(NEW_PREFIX) else conv.id,
-                    title = text.lineSequence().firstOrNull()?.take(48)?.takeIf { it.isNotBlank() } ?: L.agent.localChatBackend.image,
-                    modelId = _selectedModelId.value
-                )
-                val jevText = jevResultText(route.result)
-                val withJev = base.copy(
-                    messages = base.messages + LocalMessage(id = UUID.randomUUID().toString(), role = "user", content = text)
-                        + LocalMessage(id = UUID.randomUUID().toString(), role = "assistant", content = jevText, modelId = _selectedModelId.value),
-                    updatedAt = now(), modelId = _selectedModelId.value
-                )
-                chat = withJev
-                store.currentConversation.value = withJev.toConversation()
-                backendScope.launch(Dispatchers.IO) { chats.save(withJev); reloadList() }
-                emit()
-                return@launch
-            }
             // what the model can take: text, and images when it sees them; audio and other files never (the attachments
             // stay in the box, so nothing is lost)
             val model = selectedModel()

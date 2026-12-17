@@ -989,15 +989,7 @@ class CodexChatBackend(
         }
         store.attachments.value = emptyList()
         val text = content.trim()
-        // Jev auto-route: deterministic tasks are handled natively (or Jev tools offered) without the LLM agent
         backendScope.launch(Dispatchers.Main) {
-            val route = trajectoryEngine.autoRouteJev(text)
-            if (route != null && route.autoActed) {
-                ai.antigem.ui.components.AppToastHelper.showToast(
-                    "Jev: ${jevResultText(route.result)}", ai.antigem.ui.components.ChatToastType.INFO
-                )
-                return@launch
-            }
         val title = if (conv.title == "New Chat" || conv.title.isBlank()) {
             val first = ai.antigem.data.remote.PromptExpansion.collapse(text.ifBlank { L.agent.codexChatBackend.attachment }).lines().firstOrNull { it.isNotBlank() } ?: L.agent.codexChatBackend.chat
             first.take(40) + if (first.length > 40) "..." else ""
