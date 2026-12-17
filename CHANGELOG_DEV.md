@@ -35,6 +35,7 @@ Edit `scripts/changelog_dev.json` and run `python3 scripts/changelog_dev.py` to 
 - Use guest project and global Run profiles, suggestions, build checks, Git choices and PTYs. Check the original session before restarting jobs and refuse stale or offline targets.
 - Start installed Codex, Claude, OpenCode, agy or dsh commands from the guest IDE in a project terminal without copying credentials or chat history. Added English and German work environment labels.
 - Document how to verify the shared ~/projects mount, check PATH entries, distinguish guest and chroot tools, start agents in the IDE and return to the previous work environment.
+- Pin Gitea builds to language revision bfc738d. Both English and German copies were fetched by commit and compared with the development build inputs.
 
 ## 2.0.9-beta.7
 
