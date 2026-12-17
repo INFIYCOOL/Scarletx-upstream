@@ -46,7 +46,7 @@ def main():
     if args.version:
         print("\n".join("- " + s for s in notes.get(args.version, [])))
         return
-    lines = ["# AntiGem Dev", "", "Changes on `standalone-dev` and `antigem-canary`, grouped by the upstream version they build on.",
+    lines = ["# AntiGem Dev", "", "Changes on `standalone` and `standalone-dev`, including the former Canary branch, grouped by upstream version.",
              "See [CHANGELOG.md](CHANGELOG.md) for upstream changes.", "",
              "Edit `scripts/changelog_dev.json` and run `python3 scripts/changelog_dev.py` to regenerate this file.", ""]
     for version in sorted(notes, key=codes.get, reverse=True):

@@ -43,13 +43,9 @@ debs=("$x11"/shell-loader/build/outputs/companion/antigem-termux-x11-dev-*-all.d
 [[ -s $server && ${#debs[@]} == 1 && -s ${debs[0]} ]]
 # A cold build compiles all Compose sources in this JVM. Keep the higher limit
 # local to the CI app invocation so X11 and phone builds keep their own budgets.
-engine=()
-if [[ ${CANARY_ENGINE:-false} == true ]]; then
-    [[ $VARIANT == verify && -s $BUILD_ROOT/engine/SHA256SUMS ]]
-    engine=("-PdroidspacesAssetsDir=$BUILD_ROOT/engine")
-fi
+[[ -s $BUILD_ROOT/engine/SHA256SUMS ]]
 "${gradle[@]}" "-Dorg.gradle.jvmargs=-Xmx10240m -XX:ActiveProcessorCount=4 -XX:+UseG1GC -Dfile.encoding=UTF-8" \
-    "${engine[@]}" \
+    "-PdroidspacesAssetsDir=$BUILD_ROOT/engine" \
     -Pchroot=true -Pnetcap=bundle -Pabi=arm64 \
     "-PforkVariant=$variant" "-PforkApplicationId=$owner" \
     "-PandroidDevScriptsDir=$BUILD_ROOT/antigem_plugins/android-dev/skills/android-dev/scripts" \
@@ -63,9 +59,7 @@ export AAPT2="$tools/aapt2" APKSIGNER="$tools/apksigner" ZIPALIGN="$tools/zipali
 apps=(app/build/outputs/apk/"$variant"/*.apk)
 [[ ${#apps[@]} == 1 && -s ${apps[0]} ]]
 python3 scripts/tests/test_x11_pair.py "${apps[0]}" "$server" "${debs[0]}"
-if (( ${#engine[@]} )); then
-    python3 scripts/tests/check_droidspaces_apk.py "${apps[0]}" "$BUILD_ROOT/engine"
-fi
+python3 scripts/tests/check_droidspaces_apk.py "${apps[0]}" "$BUILD_ROOT/engine"
 out="$BUILD_ROOT/dist"
 suffix="$(python3 scripts/release_version.py name)-$variant-arm64"
 cp "${apps[0]}" "$out/AntiGem-$suffix.apk"

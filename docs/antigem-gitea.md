@@ -1,6 +1,6 @@
 # APKs mit Gitea Actions bauen
 
-Im privaten Repository **kriz/antigem → Actions → AntiGem Dev APKs → Workflow starten** wählen. Als Branch `standalone-dev` einstellen. Der [Workflow](../.gitea/workflows/android.yml) startet ausschließlich von Hand. Ein Push, ein Tag oder ein Update von `standalone` löst ihn nicht aus.
+Im privaten Repository **kriz/antigem → Actions → AntiGem Dev APKs → Workflow starten** wählen. Für den Entwicklungsstand `standalone-dev` wählen, für den freigegebenen Stand `standalone`. Der [Workflow](../.gitea/workflows/android.yml) startet ausschließlich von Hand. Ein Push, ein Tag oder ein Update von `standalone` löst ihn nicht aus.
 
 | Auswahl | Was auf dem Runner passiert | Freigabe |
 | --- | --- | --- |
@@ -13,6 +13,8 @@ Im privaten Repository **kriz/antigem → Actions → AntiGem Dev APKs → Workf
 `check` und `verify` brauchen keine hinterlegten Signierschlüssel. Für den ersten Versuch `check` auswählen. `verify` benötigt mehrere GB für Android SDK, zwei NDKs, Go, Gradle und die Quellen. Nur auf einem vertrauenswürdigen Runner starten. Der Job verwendet das Label `ubuntu-latest` und benötigt Linux x86_64, Internetzugang und Zugriff auf die interne Gitea-Adresse. Die Pakete werden im kurzlebigen Job-Container installiert.
 
 Der Android-Build auf dem Runner erlaubt dem Gradle-Prozess bis zu 10 GiB Java-Heap und vier logische Prozessoren. Kotlin läuft in diesem Prozess. Ein vollständiger Neubau hat die früheren 4 GiB beim Kompilieren überschritten. Der Container braucht zusätzlich Platz für native Bibliotheken und andere Prozesse. Der lokale Build auf dem Telefon behält seine eigenen Speichergrenzen.
+
+Die vier Bauvarianten erstellen die ARM64-Engine einmal pro Auftrag und prüfen sie in jeder Haupt-APK. Die deutsche Übersetzung kommt aus dem in `scripts/gitea/prepare.sh` festgelegten Sprach-Commit. `check` prüft die Shell-Skripte und die Tests der Containerverwaltung ohne APK-Bau. Debug und Release teilen den Android-Root-Pfad der Engine und die Container. Nur eine App zur Verwaltung derselben Gäste verwenden.
 
 ## Paketnamen
 

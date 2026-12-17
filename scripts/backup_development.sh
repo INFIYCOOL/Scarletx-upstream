@@ -21,8 +21,8 @@ check_repo() {
 
 app_branch=$(git -C "$app" branch --show-current)
 case "$app_branch" in
-    standalone-dev|antigem-canary) check_repo "$app" "$app_branch" ;;
-    *) fail "In $app wird standalone-dev oder antigem-canary erwartet." ;;
+    standalone|standalone-dev|antigem-canary) check_repo "$app" "$app_branch" ;;
+    *) fail "Unerwarteter App-Zweig in $app." ;;
 esac
 plugin_branch=$(git -C "$plugins" branch --show-current)
 case "$plugin_branch" in
@@ -30,9 +30,11 @@ case "$plugin_branch" in
     *) fail "In $plugins wird toolchain-dev oder android-tools-dev erwartet." ;;
 esac
 if [ -d "$languages" ]; then
-    language_branch=languages-dev
-    if [ "$app_branch" = antigem-canary ]; then language_branch=antigem-canary; fi
-    check_repo "$languages" "$language_branch"
+    language_branch=$(git -C "$languages" branch --show-current)
+    case "$language_branch" in
+        languages-dev|antigem-canary) check_repo "$languages" "$language_branch" ;;
+        *) fail "Unerwarteter Sprachzweig in $languages." ;;
+    esac
 fi
 if [ -d "$x11" ]; then check_repo "$x11" antigem-x11-dev; fi
 # Keep private reference images out of exports, including through older commits.

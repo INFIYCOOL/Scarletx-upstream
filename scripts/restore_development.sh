@@ -11,8 +11,7 @@ target=$(mktemp -d "$parent/antigem-wiederhergestellt.XXXXXXXX")
 export GIT_ALLOW_PROTOCOL=file
 app_branch=$(awk '$1 == "antigem" {print $2}' Commits.txt)
 case "$app_branch" in
-    standalone-dev) language_branch=languages-dev ;;
-    antigem-canary) language_branch=antigem-canary ;;
+    standalone|standalone-dev|antigem-canary) ;;
     *) printf 'Unbekannter App-Zweig in Commits.txt\n' >&2; exit 1 ;;
 esac
 git clone --quiet -b "$app_branch" ./antigem.bundle "$target/antigem"
@@ -23,6 +22,11 @@ case "$plugin_branch" in
 esac
 declare -A locations=([antigem]=antigem [antigem_plugins]=antigem_plugins)
 if [ -f ./antigem_languages.bundle ]; then
+    language_branch=$(awk '$1 == "antigem_languages" {print $2}' Commits.txt)
+    case "$language_branch" in
+        languages-dev|antigem-canary) ;;
+        *) printf 'Unbekannter Sprachzweig in Commits.txt\n' >&2; exit 1 ;;
+    esac
     git clone --quiet -b "$language_branch" ./antigem_languages.bundle "$target/antigem_languages"
     locations[antigem_languages]=antigem_languages
 fi

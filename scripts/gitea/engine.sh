@@ -1,8 +1,9 @@
 #!/usr/bin/env bash
-# Only in the disposable x86_64 verification job. Never alter the runner's dpkg architectures.
+# Only in the disposable x86_64 build job. Never alter the runner's dpkg architectures.
 set -euo pipefail
 : "${BUILD_ROOT:?}"
-[[ $VARIANT == verify && $CANARY_ENGINE == true && $(dpkg --print-architecture) == amd64 ]]
+case "$VARIANT" in verify|debug|release|both) ;; *) exit 1 ;; esac
+[[ $(dpkg --print-architecture) == amd64 ]]
 root=()
 if (( EUID != 0 )); then root=(sudo -n); fi
 "${root[@]}" apt-get install -y --no-install-recommends gcc-aarch64-linux-gnu bzip2
