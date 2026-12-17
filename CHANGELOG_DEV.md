@@ -46,6 +46,9 @@ Edit `scripts/changelog_dev.json` and run `python3 scripts/changelog_dev.py` to 
 - Record how the upcoming guest installer must keep package selection, checks and installation bound to one guest when the user opens a different terminal.
 - Record the signed 2.0.9 Sessions APK, automated checks, and the isolated English and German device preview with simulated destinations.
 - Plan a shared workspace overview that distinguishes the phone default from an active guest and individual terminal tabs.
+- Show AntiGem Ubuntu installations and Droidspaces containers together in Manage workspace. Distinguish the phone default and active guest, and reuse each system’s management, setup and package screens.
+- Register systems added from the terminal before switching. Confirm the target and app restart, recheck the account and manifest, and protect open IDE changes and active guest or remote connections.
+- Bind management terminals to the selected local installation and avoid opening another system if it disappears. Cover workspace selection and stale targets with five new unit tests.
 
 ## 2.0.9-beta.7
 

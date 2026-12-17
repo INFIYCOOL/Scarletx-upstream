@@ -50,6 +50,12 @@ internal object GuestIde {
     val active = current.asStateFlow()
     private val lock = Mutex()
 
+    /** A guest connection takes its project mapping from the current chroot. Serialize the two changes. */
+    internal suspend fun whileDisconnected(action: suspend () -> Unit) = lock.withLock {
+        check(current.value == null)
+        action()
+    }
+
     suspend fun connect(context: Context, target: LinuxRuntime.Guest, share: ProjectsShare) =
         withContext(Dispatchers.IO) {
             lock.withLock {

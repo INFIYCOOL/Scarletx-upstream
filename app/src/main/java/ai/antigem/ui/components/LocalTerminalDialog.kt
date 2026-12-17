@@ -327,7 +327,7 @@ fun LocalTerminalContent(
     var manageWorkspace by remember(activeSession, isVisible) { mutableStateOf(false) }
     val showDroidspaces = guestRequest != null || manageWorkspace
     if (hasSessionsDrawer && isVisible && wantedSession === activeSession) {
-        if (manageWorkspace) DroidspacesDialog(onClose = { manageWorkspace = false })
+        if (manageWorkspace) ai.antigem.ui.settings.WorkspaceManagerDialog { manageWorkspace = false }
         else guestRequest?.let { request ->
             DroidspacesNewShell(request.guest) { guestRequest = null }
         }

@@ -12386,7 +12386,7 @@
     "androiddev.tools.projectUnavailable": "The IDE project could not be read. The shell results are still available.",
     "codex.settings.cliDestination": "Install and update on",
     "droidspaces.newShell": "New Droidspaces shell",
-    "droidspaces.cardHint": "Manage Linux containers and open a shell. The IDE and agents keep their current environment.",
+    "droidspaces.cardHint": "Open a container to manage it, start a shell or select a workspace. Starting a container leaves your workspace unchanged.",
     "droidspaces.manage": "Manage",
     "droidspaces.manageEngine": "Engine and setup",
     "droidspaces.sudoSetup": "Set up sudo password",
@@ -12458,7 +12458,18 @@
     "droidspaces.agentHint": "Choose a command installed in this container. It uses the guest’s login and history. Your existing chats stay open.",
     "droidspaces.manageWorkspace": "Manage workspace",
     "droidspaces.activeWorkspace": "Active workspace",
-    "droidspaces.openSessions": "Open sessions"
+    "droidspaces.openSessions": "Open sessions",
+    "droidspaces.phoneDefault": "Phone default",
+    "droidspaces.workspaceSummary": "Manage opens the system settings. Choose a different default only if you want to change where AntiGem runs. For one shell, use New Session.",
+    "droidspaces.disconnectForLocal": "Disconnect above to return to the phone default. You can still manage both systems or open individual shells.",
+    "droidspaces.remoteDefault": "A server or PC is selected. Switch back to this phone under Where agents run before changing the local default.",
+    "droidspaces.chooseChroot": "Set as phone default",
+    "droidspaces.reviewChroot": "Add to workspace list",
+    "droidspaces.changeWarning": "Save your work first. Switching stops the previous local bridge and reopens AntiGem. Running agents and terminal sessions may end.",
+    "droidspaces.shareWarning": "Existing containers keep their original projects folder. You may need to switch back to that Ubuntu to use them again.",
+    "droidspaces.saveBeforeChange": "Save or close modified IDE files before switching.",
+    "droidspaces.changeFailed": "Could not switch. Check the installation, account and bridge, then choose the system again.",
+    "droidspaces.changeAndReopen": "Switch and reopen"
   },
   "notes": {
     "settings.language.aiOff": "Segmented button: the agent picks its reply language",

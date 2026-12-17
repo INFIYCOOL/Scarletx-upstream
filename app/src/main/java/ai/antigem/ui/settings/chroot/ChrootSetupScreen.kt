@@ -95,7 +95,8 @@ import ai.antigem.i18n.L
 
 /** The full-page Ubuntu chroot setup, shown over whatever opened it (first-launch installer, Settings). */
 @Composable
-fun ChrootSetupDialog(onDismiss: () -> Unit, restore: Boolean = false, onDone: (ChrootInstall) -> Unit) {
+fun ChrootSetupDialog(onDismiss: () -> Unit, restore: Boolean = false, registerOnly: Boolean = false,
+                      onDone: (ChrootInstall) -> Unit) {
     Dialog(
         onDismissRequest = onDismiss,
         properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false, dismissOnClickOutside = false)
@@ -104,7 +105,8 @@ fun ChrootSetupDialog(onDismiss: () -> Unit, restore: Boolean = false, onDone: (
             Box(Modifier.systemBarsPadding().imePadding()) {
                 // the normal build has no Linux bridge for the chroot: every way in (first-launch installer, Settings)
                 // lands on the page that installs the chroot build instead
-                if (ai.antigem.BuildConfig.HAS_CHROOT) ChrootSetupScreen(onClose = onDismiss, restore = restore, onDone = onDone)
+                if (ai.antigem.BuildConfig.HAS_CHROOT) ChrootSetupScreen(onClose = onDismiss, restore = restore,
+                    registerOnly = registerOnly, onDone = onDone)
                 else ChrootBuildScreen(onClose = onDismiss)
             }
         }
@@ -119,6 +121,8 @@ fun ChrootSetupScreen(
     onClose: () -> Unit,
     /** Restoring a backup: a file from the phone, installed as a new copy next to the others (not switched to). */
     restore: Boolean = false,
+    /** The terminal's manager reviews a change of phone default separately, even after a background install. */
+    registerOnly: Boolean = false,
     onDone: (ChrootInstall) -> Unit
 ) {
     val context = LocalContext.current
@@ -247,7 +251,8 @@ fun ChrootSetupScreen(
             verticalArrangement = chrootColumnSpacing
         ) {
             if (installing) {
-                InstallProgress(state.step, state.progress, state.detail, state.done, state.error, state.result != null, logs)
+                InstallProgress(state.step, state.progress, state.detail, state.done, state.error, state.result != null, logs,
+                    registerOnly || restore)
             } else {
                 // ---------------- the phone
                 ChrootSection(L.common.thisPhone, L.settings.chrootSetup.rootTheMountToolsAndFree, Icons.Outlined.Search) {
@@ -298,12 +303,12 @@ fun ChrootSetupScreen(
                                                 scope.launch {
                                                     val inst = known ?: f.toInstall()
                                                     ChrootManager.addOrUpdate(context, inst)
-                                                    ChrootManager.activate(context, inst)
+                                                    if (!registerOnly) ChrootManager.activate(context, inst)
                                                     onDone(inst)
                                                 }
                                             },
                                             colors = ButtonDefaults.buttonColors(containerColor = ClaudeTerracotta), shape = RoundedCornerShape(10.dp)
-                                        ) { Text(L.settings.chrootSetup.useThis, fontSize = 12.5.sp) }
+                                        ) { Text(if (registerOnly) L.droidspaces.reviewChroot else L.settings.chrootSetup.useThis, fontSize = 12.5.sp) }
                                     } else {
                                         Button(
                                             onClick = { adoptTarget = f; adoptError = null },
@@ -312,14 +317,14 @@ fun ChrootSetupScreen(
                                     }
                                 }
                                 if (adoptTarget?.path == f.path) {
-                                    AdoptPanel(f, adoptBusy, adoptError) { u ->
+                                    AdoptPanel(f, adoptBusy, adoptError, registerOnly) { u ->
                                         adoptBusy = true
                                         adoptError = null
                                         scope.launch {
                                             val r = ChrootManager.adopt(context, f, u)
                                             adoptBusy = false
                                             r.onSuccess { inst ->
-                                                ChrootManager.activate(context, inst)
+                                                if (!registerOnly) ChrootManager.activate(context, inst)
                                                 adoptTarget = null
                                                 onDone(inst)
                                             }.onFailure { adoptError = it.message }
@@ -536,7 +541,7 @@ fun ChrootSetupScreen(
                                     ),
                                     bundles = bundles, extraPackages = extra,
                                     // a restored copy sits next to the others; switch to it in Where agents run
-                                    activate = !restore
+                                    activate = !restore && !registerOnly
                                 )
                             )
                         },
@@ -551,7 +556,7 @@ fun ChrootSetupScreen(
 }
 
 @Composable
-private fun AdoptPanel(found: ChrootFound, busy: Boolean, error: String?, onAdopt: (String) -> Unit) {
+private fun AdoptPanel(found: ChrootFound, busy: Boolean, error: String?, registerOnly: Boolean, onAdopt: (String) -> Unit) {
     var user by remember { mutableStateOf(found.legacyUser ?: "ubuntu") }
     Surface(shape = RoundedCornerShape(12.dp), color = AppColors.surface, border = BorderStroke(1.dp, AppColors.border.copy(alpha = 0.5f)),
         modifier = Modifier.fillMaxWidth().padding(top = 8.dp)) {
@@ -569,7 +574,11 @@ private fun AdoptPanel(found: ChrootFound, busy: Boolean, error: String?, onAdop
                     CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp, color = AppColors.onBackground)
                     Spacer(Modifier.width(8.dp))
                 }
-                Text(if (busy) L.settings.chrootSetup.adopting else L.settings.chrootSetup.adoptAndUse, fontSize = 12.5.sp)
+                Text(when {
+                    busy -> L.settings.chrootSetup.adopting
+                    registerOnly -> L.settings.chrootSetup.adopt
+                    else -> L.settings.chrootSetup.adoptAndUse
+                }, fontSize = 12.5.sp)
             }
         }
     }
@@ -583,11 +592,12 @@ private fun InstallProgress(
     done: Set<ChrootInstallStep>,
     error: String?,
     finished: Boolean,
-    logs: List<String>
+    logs: List<String>,
+    registerOnly: Boolean
 ) {
     ChrootSection(
         when { finished -> L.settings.chrootSetup.ubuntuChrootIsReady; error != null -> L.settings.chrootSetup.installationStopped; else -> L.common.installing },
-        if (finished) L.settings.chrootSetup.theBridgeAndTheTerminalUse else null,
+        if (finished && !registerOnly) L.settings.chrootSetup.theBridgeAndTheTerminalUse else null,
         if (finished) Icons.Filled.CheckCircle else if (error != null) Icons.Filled.Error else Icons.Outlined.Inventory2,
         tint = if (finished) AppColors.success else if (error != null) AppColors.danger else ClaudeTerracotta
     ) {

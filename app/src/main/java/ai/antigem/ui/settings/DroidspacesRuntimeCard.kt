@@ -1,8 +1,10 @@
 package ai.antigem.ui.settings
 
 import ai.antigem.data.local.chroot.ChrootManager
+import ai.antigem.data.local.WorkspaceSelection
 import ai.antigem.data.local.droidspaces.Droidspaces
 import ai.antigem.data.local.droidspaces.Engine
+import ai.antigem.data.local.droidspaces.GuestIde
 import ai.antigem.i18n.L
 import ai.antigem.theme.AppColors
 import ai.antigem.theme.ClaudeTerracotta
@@ -37,6 +39,7 @@ internal fun DroidspacesRuntimeCard(cardBg: Color, border: BorderStroke, refresh
     val context = LocalContext.current
     val t = L.droidspaces
     val installs by ChrootManager.installs.collectAsState()
+    val active by GuestIde.active.collectAsState()
     var retry by remember { mutableIntStateOf(0) }
     // A phone with no Ubuntu installation should not receive a root prompt just for reading settings.
     val inspect = installs.isNotEmpty() || retry > 0 || refresh > 0
@@ -67,22 +70,7 @@ internal fun DroidspacesRuntimeCard(cardBg: Color, border: BorderStroke, refresh
                 items == null -> LinearProgressIndicator(Modifier.fillMaxWidth())
                 items.isNullOrEmpty() -> ChrootNote(t.empty)
             }
-            for (guest in items.orEmpty()) {
-                Row(Modifier.fillMaxWidth().heightIn(min = 60.dp)
-                    .clickable(role = Role.Button) { manage(guest.name) }.padding(vertical = 8.dp),
-                    verticalAlignment = Alignment.CenterVertically) {
-                    Column(Modifier.weight(1f)) {
-                        Text(guest.name, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = AppColors.onBackground)
-                        val os = guest.os.ifBlank { guest.managed?.label.orEmpty() }
-                        if (os.isNotEmpty()) ChrootNote(os)
-                        if (guest.pid != null) ChrootTag(t.running, AppColors.success)
-                        else ChrootTag(t.stopped, AppColors.textSecondary)
-                    }
-                    Text(t.manage, color = ClaudeTerracotta, fontSize = 13.sp)
-                    Icon(Icons.Outlined.ChevronRight, null, tint = ClaudeTerracotta)
-                }
-                HorizontalDivider(color = AppColors.border.copy(alpha = 0.35f))
-            }
+            GuestRows(items.orEmpty(), active?.target, manage)
             if (items != null) {
                 OutlinedButton(onClick = create, modifier = Modifier.fillMaxWidth().padding(top = 8.dp).heightIn(min = 50.dp)
                     .searchableSetting(SettingsSection.SERVERS, L.droidspaces.createGuest, keywords = "rootfs repository ubuntu debian linux containers")) {
@@ -97,5 +85,31 @@ internal fun DroidspacesRuntimeCard(cardBg: Color, border: BorderStroke, refresh
                 }
             }
         }
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+internal fun GuestRows(items: List<Droidspaces.Container>, active: ai.antigem.data.local.LinuxRuntime.Guest?,
+                       manage: (String) -> Unit) {
+    val t = L.droidspaces
+    for (guest in items) {
+        Row(Modifier.fillMaxWidth().heightIn(min = 60.dp)
+            .clickable(role = Role.Button, onClickLabel = t.manage) { manage(guest.name) }.padding(vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text(guest.name, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = AppColors.onBackground)
+                val os = guest.os.ifBlank { guest.managed?.label.orEmpty() }
+                if (os.isNotEmpty()) ChrootNote(os)
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    if (guest.pid != null) ChrootTag(t.running, AppColors.success)
+                    else ChrootTag(t.stopped, AppColors.textSecondary)
+                    if (WorkspaceSelection.isActive(active, guest)) ChrootTag(t.activeWorkspace, ClaudeTerracotta)
+                }
+            }
+            Text(t.manage, color = ClaudeTerracotta, fontSize = 13.sp)
+            Icon(Icons.Outlined.ChevronRight, null, tint = ClaudeTerracotta)
+        }
+        HorizontalDivider(color = AppColors.border.copy(alpha = 0.35f))
     }
 }

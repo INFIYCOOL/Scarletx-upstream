@@ -1661,18 +1661,21 @@ object LocalTerminalManager {
     }
 
     /** A local selection bypasses both SSH preferences and the current guest. Never activate an install here. */
-    internal fun openLocalTab(context: Context, target: SessionTarget.Local, bash: Boolean) {
+    internal fun openLocalTab(context: Context, target: SessionTarget.Local, bash: Boolean,
+                              asRoot: Boolean = false) {
         val app = context.applicationContext
         managerScope.launch {
             try {
                 val termux = target.runtime === LinuxRuntime.Termux
+                check(!asRoot || !termux)
                 withContext(Dispatchers.IO) {
                     check(target.available(ChrootManager.installs.value, termux && LocalEnvironmentManager.isTermuxInstalled(app)))
                     if (bash) check(termux && File(LocalEnvironmentManager.getBinDir(app), "bash").canExecute())
                     LocalPtySession.prepareRuntime(app, termux = termux)
                 }
                 if (!termux) check(target.available(ChrootManager.installs.value, false))
-                addLocalTab(app, null, if (bash) "bash" else null, null, null, target)
+                addLocalTab(app, null, if (bash) "bash" else null, if (asRoot) "sudo -i" else null,
+                    if (asRoot) "root" else null, target)
             } catch (cancel: CancellationException) { throw cancel }
             catch (_: Exception) { showShellFailure(app) }
         }

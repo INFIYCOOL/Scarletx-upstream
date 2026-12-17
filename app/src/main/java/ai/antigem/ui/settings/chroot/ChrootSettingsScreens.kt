@@ -3,10 +3,14 @@ package ai.antigem.ui.settings.chroot
 import ai.antigem.data.local.LocalEnvironmentManager
 import ai.antigem.data.local.LocalServerManager
 import ai.antigem.data.local.LocalTerminalManager
+import ai.antigem.data.local.LinuxRuntime
+import ai.antigem.data.local.SessionTarget
+import ai.antigem.data.local.WorkspaceSelection
 import ai.antigem.data.local.chroot.ChrootBind
 import ai.antigem.data.local.chroot.ChrootConfig
 import ai.antigem.data.local.chroot.ChrootDnsMode
 import ai.antigem.data.local.chroot.ChrootExitBehavior
+import ai.antigem.data.local.chroot.ChrootFound
 import ai.antigem.data.local.chroot.ChrootInstall
 import ai.antigem.data.local.chroot.ChrootInstaller
 import ai.antigem.data.local.chroot.ChrootManager
@@ -74,6 +78,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.PasswordVisualTransformation
@@ -89,11 +94,12 @@ import ai.antigem.ui.settings.search.searchableSetting
 
 /** Where agents run → This phone · Ubuntu chroot: the installs (which one is used), Manage, Install or find. */
 @Composable
-fun ChrootRuntimeCard(
+internal fun ChrootRuntimeCard(
     cardBg: Color,
     cardBorder: BorderStroke,
     onManage: (String) -> Unit,
-    /** A chroot was installed, adopted or picked in the setup page (it is the one in use now). */
+    /** In the terminal, setup registers the system and selection is confirmed separately. */
+    workspace: WorkspaceSelection? = null,
     onInstalled: (ChrootInstall) -> Unit
 ) {
     val context = LocalContext.current
@@ -104,7 +110,7 @@ fun ChrootRuntimeCard(
     // the state of each install (running, mounted, stopped): one quick root call
     LaunchedEffect(installs.size) { if (installs.isNotEmpty()) ChrootManager.scan(context) }
     if (showSetup) {
-        ChrootSetupDialog(onDismiss = { showSetup = false }) { inst ->
+        ChrootSetupDialog(onDismiss = { showSetup = false }, registerOnly = workspace != null) { inst ->
             showSetup = false
             onInstalled(inst)
         }
@@ -117,36 +123,12 @@ fun ChrootRuntimeCard(
                 else -> L.settings.chrootSettingsScreens.aRealUbuntuAptGlibcSudo
             },
             Icons.Outlined.Storage, AppColors.success, cardBg, cardBorder) {
-            installs.forEach { inst ->
-                Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                    if (installs.size > 1) {
-                        androidx.compose.material3.RadioButton(
-                            selected = inst.path == activePath,
-                            onClick = { ChrootManager.setSelected(context, inst.path) },
-                            colors = androidx.compose.material3.RadioButtonDefaults.colors(selectedColor = ClaudeTerracotta)
-                        )
-                    }
-                    Column(Modifier.weight(1f).clickable { onManage(inst.path) }) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Text(inst.name, fontSize = 13.5.sp, fontWeight = FontWeight.SemiBold, color = AppColors.onBackground)
-                            val f = found?.firstOrNull { it.path == inst.path }
-                            when {
-                                f == null -> Unit
-                                f.running -> { Spacer(Modifier.width(6.dp)); ChrootTag("running", AppColors.success) }
-                                f.mounted -> { Spacer(Modifier.width(6.dp)); ChrootTag(L.settings.chrootSettingsScreens.mountedNothingRunning, AppColors.warning) }
-                                else -> { Spacer(Modifier.width(6.dp)); ChrootTag("stopped", AppColors.textSecondary) }
-                            }
-                            if (inst.path == activePath && AuthPreferences(context).isChrootModeSync()) { Spacer(Modifier.width(6.dp)); ChrootTag(L.settings.chrootSettingsScreens.inUse, AppColors.info) }
-                            if (inst.legacy) { Spacer(Modifier.width(6.dp)); ChrootTag(L.settings.chrootSettingsScreens.firstVersion, AppColors.warning) }
-                        }
-                        Text("${inst.os} · ${inst.user}", fontSize = 11.5.sp, color = AppColors.textSecondary)
-                        Text(inst.path, fontSize = 11.sp, fontFamily = FontFamily.Monospace, color = AppColors.textSecondary)
-                    }
-                    TextButton(onClick = { onManage(inst.path) }) { Text("Manage ›", color = ClaudeTerracotta, fontSize = 12.5.sp) }
-                }
-                HorizontalDivider(color = AppColors.border.copy(alpha = 0.35f))
+            ChrootRows(installs, found.orEmpty(), activePath, AuthPreferences(context).isChrootModeSync(),
+                workspace, onManage) { install ->
+                if (workspace == null) ChrootManager.setSelected(context, install.path)
+                else onInstalled(install)
             }
-            if (installs.size > 1) ChrootNote(L.settings.chrootSettingsScreens.theSelectedOneIsUsedA)
+            if (workspace == null && installs.size > 1) ChrootNote(L.settings.chrootSettingsScreens.theSelectedOneIsUsedA)
             Spacer(Modifier.height(6.dp))
             Button(onClick = { showSetup = true }, colors = ButtonDefaults.buttonColors(containerColor = ClaudeTerracotta), shape = RoundedCornerShape(10.dp)) {
                 Text(when {
@@ -156,6 +138,57 @@ fun ChrootRuntimeCard(
                 })
             }
         }
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+internal fun ChrootRows(
+    installs: List<ChrootInstall>, found: List<ChrootFound>, activePath: String?, chrootMode: Boolean,
+    workspace: WorkspaceSelection?, onManage: (String) -> Unit, onSelect: (ChrootInstall) -> Unit
+) {
+    val t = L.droidspaces
+    for (inst in installs) {
+        val selected = inst.path == activePath
+        val status = found.firstOrNull { it.path == inst.path }
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            if (workspace == null && installs.size > 1) {
+                androidx.compose.material3.RadioButton(selected, onClick = { onSelect(inst) },
+                    colors = androidx.compose.material3.RadioButtonDefaults.colors(selectedColor = ClaudeTerracotta))
+            }
+            Row(Modifier.weight(1f).heightIn(min = 60.dp)
+                .clickable(role = Role.Button, onClickLabel = t.manage) { onManage(inst.path) }
+                .padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Text(inst.name, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = AppColors.onBackground)
+                        when {
+                            status == null -> Unit
+                            status.running -> ChrootTag(t.running, AppColors.success)
+                            status.mounted -> ChrootTag(L.settings.chrootSettingsScreens.mountedNothingRunning, AppColors.warning)
+                            else -> ChrootTag(t.stopped, AppColors.textSecondary)
+                        }
+                        if (selected && chrootMode) {
+                            if (workspace == null) ChrootTag(L.settings.chrootSettingsScreens.inUse, AppColors.info)
+                            else {
+                                ChrootTag(t.phoneDefault, AppColors.info)
+                                if (workspace.canChangeLocal) ChrootTag(t.activeWorkspace, ClaudeTerracotta)
+                            }
+                        }
+                        if (inst.legacy) ChrootTag(L.settings.chrootSettingsScreens.firstVersion, AppColors.warning)
+                    }
+                    Text("${inst.os} · ${inst.user}", fontSize = 11.5.sp, color = AppColors.textSecondary)
+                    Text(inst.path, fontSize = 11.sp, fontFamily = FontFamily.Monospace, color = AppColors.textSecondary)
+                }
+                Text("${t.manage} ›", Modifier.padding(start = 8.dp), color = ClaudeTerracotta, fontSize = 13.sp)
+            }
+        }
+        if (workspace?.canChoose(inst) == true) {
+            OutlinedButton(onClick = { onSelect(inst) }, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
+                Text(t.chooseChroot)
+            }
+        }
+        HorizontalDivider(color = AppColors.border.copy(alpha = 0.35f))
     }
 }
 
@@ -206,7 +239,9 @@ fun ChrootManageScreen(
     val scope = rememberCoroutineScope()
     val installs by ChrootManager.installs.collectAsState()
     val activePath by ChrootManager.activePath.collectAsState()
-    val install = installs.firstOrNull { it.path == (path ?: activePath) } ?: installs.firstOrNull()
+    // An explicitly opened system can disappear. Never redirect its management actions to the first one.
+    val install = if (path != null) installs.firstOrNull { it.path == path }
+        else installs.firstOrNull { it.path == activePath } ?: installs.firstOrNull()
     val status by ChrootManager.status.collectAsState()
     val task by ChrootManager.task.collectAsState()
     val probe by ChrootManager.probe.collectAsState()
@@ -448,11 +483,15 @@ fun ChrootManageScreen(
                     }, enabled = busy == null, shape = RoundedCornerShape(10.dp),
                         modifier = Modifier.searchableSetting(SettingsSection.UBUNTU_CHROOT, L.settings.chrootSettingsScreens.restartBridge, keywords = "server reload")) { Text(L.settings.chrootSettingsScreens.restartBridge) }
                 }
+                val shell = SessionTarget.Local(LinuxRuntime.Ubuntu(install))
+                OutlinedButton(onClick = {
+                    LocalTerminalManager.openLocalTab(context, shell, bash = false)
+                    onOpenTerminal()
+                }, shape = RoundedCornerShape(10.dp)) { Text(L.common.terminal) }
                 if (isActiveRuntime) {
-                    OutlinedButton(onClick = { LocalTerminalManager.createNewSession(context, sessionTitle = install.user); onOpenTerminal() },
-                        shape = RoundedCornerShape(10.dp)) { Text(L.common.terminal) }
                     OutlinedButton(onClick = {
-                        LocalTerminalManager.createNewSession(context, initialCommand = "sudo -i", sessionTitle = "root"); onOpenTerminal()
+                        LocalTerminalManager.openLocalTab(context, shell, bash = false, asRoot = true)
+                        onOpenTerminal()
                     }, shape = RoundedCornerShape(10.dp),
                         modifier = Modifier.searchableSetting(SettingsSection.UBUNTU_CHROOT, L.settings.chrootSettingsScreens.rootShell, keywords = "sudo terminal admin")) { Text(L.settings.chrootSettingsScreens.rootShell) }
                 }
