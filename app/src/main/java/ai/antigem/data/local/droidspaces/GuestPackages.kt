@@ -17,12 +17,13 @@ internal data class LinuxPackages(val packages: List<String> = emptyList(), val 
         val container = details.container
         val operation = if (upgrade) "upgrade" else "install --no-install-recommends " + packages.joinToString(" ")
         // sudo reads exclusively from this private PTY. Keep apt's interactive review and refuse removals.
-        val command = "sudo -k -- /usr/bin/apt-get update && sudo -- /usr/bin/apt-get --no-remove $operation"
+        val command = "sudo -k && sudo -- /usr/bin/apt-get update && sudo -- /usr/bin/apt-get --no-remove $operation"
         val login = $$"""
             set -eu
             export PATH=/usr/sbin:/usr/bin:/sbin:/bin
             [ -t 0 ] && [ -t 1 ] && [ "$(id -u)" = '$${user.uid}' ] && [ "$(id -un)" = '$${user.name}' ] || exit 45
             [ "$(cat /proc/1/comm)" = systemd ] && cd "$HOME" || exit 45
+            export SHELL=/bin/sh
             exec /usr/bin/script -qec '$$command' /dev/null
         """.trimIndent()
         val remote = "/bin/sh -c " + RunCommand.quote(login)

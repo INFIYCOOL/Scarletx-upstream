@@ -21,7 +21,7 @@ class GuestPackagesTest {
         val request = LinuxPackages(listOf("g++", "curl:arm64", "docker.io"))
         val cmd = request.guestArgs(details, share).last()
         for (word in listOf("/Containers/lab/", "211", "--user=debian run", "/usr/bin/script -qec",
-            "sudo -k -- /usr/bin/apt-get update", "--no-remove install --no-install-recommends g++ curl:arm64 docker.io"))
+            "sudo -k && sudo -- /usr/bin/apt-get update", "--no-remove install --no-install-recommends g++ curl:arm64 docker.io"))
             assertTrue(word, cmd.contains(word))
         for (bad in listOf("NOPASSWD", "sudo -S", "sudo sh", " -y ", " start ", "chrootctl"))
             assertFalse(bad, cmd.contains(bad))
