@@ -882,9 +882,8 @@ fun BrowserScreen(
                                 }
 
                                 // An agent's tab keeps running even when another screen is on top: the page must keep
-                                // producing frames, or its own loading animations (and React's rendering) never finish
-                                val agentDriving = tab.aiBusy || ai.antigem.ui.browser.mcp.BrowserAgentLock.isAgentActive(tab)
-                                if ((isActive && isVisible && !isHomePage) || agentDriving) {
+                                // its timers (and its place in a flow) while the user reads the chat
+                                if ((isActive && isVisible && !isHomePage) || tab.aiBusy) {
                                     wv.onResume()
                                 } else if (!tab.isBackgroundActive) {
                                     wv.onPause()

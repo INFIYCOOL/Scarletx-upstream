@@ -300,21 +300,36 @@ class BrowserSessionManager private constructor() {
     private var nextPermissionRequest = 4200
 
     /**
-     * Bumped when an agent opens a page: MainActivity shows the browser on [activeTabId]. A page only renders while
-     * its WebView is drawn, and a page that never gets frames (an agent working with the chat on screen) never finishes
-     * its own loading animations: Flow's loading overlay, for one, stays over the page for good.
+     * Bumped when an agent opens a page: MainActivity shows the browser on [activeTabId]. A page only runs its loading
+     * animations while its WebView is drawn, so a page opened with the chat on screen can stay behind its own loading
+     * overlay for good (Flow's <flow-loading-page>, for one, never fades out).
      */
     var showBrowserRequest by mutableStateOf(0)
         private set
 
+    /** When the user last left the browser for another screen; the agent does not pull them back right after. */
+    private var leftBrowserAt = 0L
+
+    /**
+     * Shows [tabId] to the user and asks MainActivity to bring the browser to the front — unless the user has just
+     * gone to the chat (or somewhere else) on purpose: following the agent must not fight the user's own navigation.
+     */
     fun requestShowBrowser(tabId: String) {
         activeTabId = tabId
+        val now = SystemClock.elapsedRealtime()
+        if (leftBrowserAt != 0L && now - leftBrowserAt < FOLLOW_GAP_MS) return
         showBrowserRequest++
     }
 
-    /** True while an agent (browser MCP or a plugin) is working on any tab. */
-    val agentWorking: Boolean
-        get() = tabs.any { it.aiBusy || BrowserAgentLock.isAgentActive(it) }
+    /** The user changed screens away from the browser; don't yank them back for the next page the agent opens. */
+    fun noteUserLeftBrowser() {
+        leftBrowserAt = SystemClock.elapsedRealtime()
+    }
+
+    /** A new turn started: the user may want to follow the agent into the browser again. */
+    fun resetBrowserFollow() {
+        leftBrowserAt = 0L
+    }
 
     companion object {
         private const val TAG = "BrowserSessionManager"
@@ -324,6 +339,8 @@ class BrowserSessionManager private constructor() {
         private const val DEFAULT_TIMEOUT_MS = 15000L
         private const val PREFS_BROWSER = "antigem_browser_prefs"
         private const val KEY_FILE_UPLOAD_ENABLED = "file_upload_enabled"
+        /** After the user leaves the browser, the agent follows them back only once this long has passed. */
+        private const val FOLLOW_GAP_MS = 90_000L
 
         /**
          * Injects script to spoof Desktop screen width/height, platform, client hints, and desktop viewport meta tag.

@@ -17,7 +17,6 @@ import androidx.compose.animation.togetherWith
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.zIndex
 import androidx.compose.ui.graphics.toArgb
 import androidx.lifecycle.lifecycleScope
 import kotlinx.coroutines.launch
@@ -570,6 +569,20 @@ class MainActivity : ComponentActivity() {
                                         currentViewMode = AppViewMode.BROWSER
                                     }
                                 }
+                                // Going to another screen on purpose (the chat, say) keeps the agent from pulling the user
+                                // back into the browser on its next page; a new turn lets it follow again.
+                                var lastViewMode by remember { mutableStateOf(currentViewMode) }
+                                LaunchedEffect(currentViewMode) {
+                                    val was = lastViewMode
+                                    lastViewMode = currentViewMode
+                                    if (was == AppViewMode.BROWSER && currentViewMode != AppViewMode.BROWSER) {
+                                        ai.antigem.ui.browser.BrowserSessionManager.instance.noteUserLeftBrowser()
+                                    }
+                                }
+                                val chatRunning by chatViewModel.isCurrentChatActivelyRunning.collectAsState()
+                                LaunchedEffect(chatRunning) {
+                                    if (chatRunning) ai.antigem.ui.browser.BrowserSessionManager.instance.resetBrowserFollow()
+                                }
                                 // Persistent Chat Screen (Never destroyed on toggle)
                                 Box(
                                     modifier = Modifier
@@ -677,16 +690,11 @@ class MainActivity : ComponentActivity() {
                                 }
 
                                 // Persistent Web Preview Browser Screen (Retains open tabs, WebViews, state & navigation)
-                                // While an agent works on a tab this screen keeps drawing under the one on top (zIndex
-                                // below, alpha 1): a WebView that isn't drawn gets no frames, and a page that never gets
-                                // frames never finishes loading its own overlays (Flow stays behind its loading page).
-                                val agentDriving = ai.antigem.ui.browser.BrowserSessionManager.instance.agentWorking
                                 Box(
                                     modifier = Modifier
                                         .fillMaxSize()
-                                        .zIndex(if (currentViewMode != AppViewMode.BROWSER && agentDriving) -1f else 0f)
                                         .graphicsLayer {
-                                            val isVisible = currentViewMode == AppViewMode.BROWSER || agentDriving
+                                            val isVisible = currentViewMode == AppViewMode.BROWSER
                                             alpha = if (isVisible) 1f else 0f
                                             translationX = if (isVisible) 0f else 20000f
                                         }
