@@ -26,6 +26,7 @@ Edit `scripts/changelog_dev.json` and run `python3 scripts/changelog_dev.py` to 
 - Carry concurrent IDE calls over one process-bound OkHttp connection. Stream the verified Linux binary as the guest account, send credentials only through its pipe, and disable network proxies, redirects and automatic replay.
 - Connect a managed Ubuntu guest to a separate IDE workspace with its own tabs, project picker, search, images, Git and project terminal. Preserve edits on disconnect, require explicit discard and keep chroot-only run actions out of guest mode.
 - Ship the pinned ARM64 Droidspaces engine, IDE translations and APK checks on standalone and standalone-dev in the manual Gitea workflow. Preserve independent app and language branches in offline backups and restores.
+- Show the guest name and active file in the page overview, pause IDE polling offline, and test tab isolation plus shell quoting for project paths.
 
 ## 2.0.9-beta.7
 

@@ -986,13 +986,14 @@ private fun pageStatus(
         else PageStatus(conversation?.title?.takeIf { it.isNotBlank() } ?: L.components.pageOverview.newChat)
     }
     "ide" -> {
-        val tabPath by IdeDaemonManager.activeTabPath.collectAsState()
-        val project by IdeDaemonManager.activeProject.collectAsState()
-        PageStatus(
-            tabPath?.trimEnd('/')?.substringAfterLast('/')?.takeIf { it.isNotBlank() }
+        val guest by ai.antigem.data.local.droidspaces.GuestIde.active.collectAsState()
+        val workspace = guest?.workspace ?: IdeDaemonManager
+        val tabPath by workspace.activeTabPath.collectAsState()
+        val project by workspace.activeProject.collectAsState()
+        val file = tabPath?.trimEnd('/')?.substringAfterLast('/')?.takeIf { it.isNotBlank() }
                 ?: project?.name?.takeIf { it.isNotBlank() }
                 ?: L.components.pageOverview.noFileOpen
-        )
+        PageStatus(guest?.let { "${it.label} · $file" } ?: file)
     }
     "terminal" -> {
         val sessions by LocalTerminalManager.sessions.collectAsState()

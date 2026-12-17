@@ -121,7 +121,7 @@ fun IdeScreen(
             if (session == null) {
                 IdeContent(viewModel, isVisible, onNavigateToChat, onExecuteRunCommand, onNavigateToTerminal, onNavigateToBrowser, modifier)
             } else {
-                Column(modifier.fillMaxSize()) {
+                Column(modifier.fillMaxSize().statusBarsPadding()) {
                     GuestIdeBar(session)
                     IdeContent(null, isVisible, onNavigateToChat, {}, onNavigateToTerminal, {}, Modifier.weight(1f).fillMaxWidth())
                 }
@@ -347,14 +347,16 @@ private fun IdeContent(
     }
 
     // Auto-refresh file tree and projects whenever user switches to IDE screen
-    LaunchedEffect(isVisible) {
-        if (isVisible) {
-            refreshProjectsAndTree()
+    val bridgeStatus by workspace.status.collectAsState()
+    val available = guest == null || bridgeStatus == ai.antigem.data.daemon.DaemonStatus.RUNNING
+    LaunchedEffect(isVisible, available) {
+        if (isVisible && available) {
+            refreshProjectsAndTree(force = guest != null)
         }
     }
 
     // React immediately whenever daemon reconnects in the background
-    LaunchedEffect(Unit) {
+    if (guest == null) LaunchedEffect(Unit) {
         workspace.serverReconnectedEvent.collect {
             refreshProjectsAndTree(force = true)
         }
@@ -362,8 +364,8 @@ private fun IdeContent(
 
     // While the IDE is shown, the open file is checked every 3 s with a stat (size and change time, no download) and
     // read again only when one of them moved. Switching tabs does not restart the loop.
-    LaunchedEffect(isVisible) {
-        if (isVisible) {
+    LaunchedEffect(isVisible, available) {
+        if (isVisible && available) {
             while (true) {
                 checkActiveTabOnDisk(workspace)?.let { autoUpdateNotification = it }
                 delay(3000)
@@ -513,8 +515,8 @@ private fun IdeContent(
     androidx.activity.compose.BackHandler(enabled = shell != null && !sidebarOpen) { shellId = null }
     if (environment && isVisible) ai.antigem.ui.settings.BuildEnvironmentDialog(pinnedGuest = guest) { environment = false }
 
-    LaunchedEffect(isVisible, sidebarOpen) {
-        if (isVisible && sidebarOpen) {
+    LaunchedEffect(isVisible, sidebarOpen, available) {
+        if (isVisible && sidebarOpen && available) {
             while (true) {
                 fileTree.refreshVisible()
                 delay(3000)
@@ -592,6 +594,7 @@ private fun IdeContent(
     }
 
     ModalNavigationDrawer(
+        modifier = modifier,
         drawerState = drawerState,
         // no swipe-to-open over the run panel or the HTML preview (the page gets its own swipes); the menu button still opens it
         gesturesEnabled = isVisible && (drawerState.isOpen || (runnerSession == null && !isHtmlPreview)),

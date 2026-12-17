@@ -45,14 +45,18 @@ enum class TabDiskUpdateResult {
     CONFLICT_DETECTED
 }
 
-object IdeDaemonManager : IdeWorkspace()
+object IdeDaemonManager : IdeWorkspace(null, IdeApiClient, GitApiClient)
 
 /** Tabs, refreshes and pending requests stay with the workspace that created them. */
 open class IdeWorkspace internal constructor(
-    internal val guest: ai.antigem.data.local.LinuxRuntime.Guest? = null,
-    internal val api: EditorApi = IdeApiClient,
-    internal val git: WorkspaceGit = GitApiClient
+    internal val guest: ai.antigem.data.local.LinuxRuntime.Guest?,
+    internal val api: EditorApi,
+    internal val git: WorkspaceGit
 ) {
+    init {
+        require((guest == null) == (api === IdeApiClient))
+        require((guest == null) == (git === GitApiClient))
+    }
     internal val target get() = guest?.key ?: ai.antigem.data.ide.RunConfigManager.target
     internal val files = if (guest == null) ai.antigem.data.files.FileExplorerApi else ai.antigem.data.files.WorkspaceFiles(api)
     internal fun guestState(connected: Boolean) {
