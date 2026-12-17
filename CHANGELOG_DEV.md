@@ -17,6 +17,8 @@ Edit `scripts/changelog_dev.json` and run `python3 scripts/changelog_dev.py` to 
 - Group Linux, development, Android and Docker packages under Manage for each installation. Reuse the active chroot's Android setup and tool checks from Android Development while keeping the Termux path available.
 - Show the exact package list and target before installation. Run guest APT as the verified user with an interactive sudo prompt in a private terminal, keeping the Android toolchain installer disabled for guests until the full IDE connection is available.
 - Keep a full-height touch target on the chroot package entry. Use one fresh sudo session for the APT refresh and install in the same private guest terminal.
+- Calculate archive limits and copy blocks with BusyBox awk on Android so the 2 GiB bound cannot overflow mksh's signed 32-bit arithmetic. Test exact and oversized boundaries.
+- Pin the indexed German catalog, container and Linux package translations for Canary builds on Gitea.
 
 ## 2.0.9-beta.7
 

@@ -55,7 +55,7 @@ case "$1" in
         [ "$3" = "$BASE" ] && [ "$4" = "$BASE/Containers" ] || exit 1
         case "$5" in "$BASE"/.ubuntu.*) ;; *) exit 1 ;; esac
         echo "$1 $2" >> "$LOG" ;;
-    dd|readlink|mkdir|mktemp|sha256sum|rm|cat|mv) exec "$@" ;;
+    awk|dd|readlink|mkdir|mktemp|sha256sum|rm|cat|mv) exec "$@" ;;
     *) exit 98 ;;
 esac
 """)
@@ -129,6 +129,18 @@ esac
         self.assertIn("bind_mounts=" + self.bind, config)
         self.assertEqual((self.guest / "container.config").read_bytes(), original)
         self.run_setup(name="lab-2", system="debian-13", code=46)
+
+    def test_copy_block_count_at_android_signed_overflow_boundary(self):
+        rounding = self.script.split('case "$format"', 1)[0] + 'printf "%s" "$blocks"'
+        for size, blocks in [(1, 1), (65536, 1), (65537, 2), (2147483647, 32768),
+                             (2147483648, 32768), (2147483649, None), (9999999999, None)]:
+            p = subprocess.run(["/bin/sh", "-c", rounding, "guest", self.bin, self.archive,
+                                self.expected, self.projects, "10459", "16", self.bind, "isolated",
+                                "lab", "ubuntu-24.04", str(size), "xz"],
+                               timeout=5, text=True, capture_output=True)
+            self.assertEqual(p.returncode, 50 if blocks is None else 0, p.stderr)
+            if blocks is not None:
+                self.assertEqual(p.stdout, str(blocks))
 
     def test_invalid_archive_parameters_and_paths_do_not_reach_jail(self):
         for name in ("", "a" * 33, "..", "-other", "../projects", "bad name", "bad\nname", "a-", "a;echo"):

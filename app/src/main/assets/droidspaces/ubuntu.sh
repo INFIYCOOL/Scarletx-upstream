@@ -22,7 +22,13 @@ case "$name" in *[!a-z0-9-]*|*-) exit 46 ;; esac
 case "$system" in ubuntu-22.04|ubuntu-24.04|ubuntu-26.04|debian-12|debian-13) ;; *) exit 46 ;; esac
 login=${system%-*}
 case "$bytes" in ''|*[!0-9]*|0*) exit 50 ;; esac
-[ "${#bytes}" -le 10 ] && [ "$bytes" -le 2147483648 ] || exit 50
+[ "${#bytes}" -le 10 ] || exit 50
+# Android mksh uses signed 32-bit arithmetic even on ARM64. Do both the 2 GiB
+# comparison and the rounding in the bundled awk to avoid wrapping around.
+blocks=$("$bb" awk -v n="$bytes" 'BEGIN {
+    if (n > 2147483648) exit 1
+    print int((n + 65535) / 65536)
+}') || exit 50
 case "$format" in xz) extract=-xJpf ;; gz) extract=-xzpf ;; *) exit 50 ;; esac
 dest=$base/Containers/$name
 [ ! -e "$dest" ] && [ ! -L "$dest" ] || exit 46
@@ -59,7 +65,7 @@ trap 'exit 1' INT TERM HUP
 [ -f "$archive" ] && [ ! -L "$archive" ] || exit 50
 copy=$stage/rootfs.tar.$format
 [ "$("$bb" stat -c %s "$archive")" = "$bytes" ] || exit 50
-"$bb" dd if="$archive" of="$copy" bs=65536 count=$(((bytes + 65535) / 65536)) 2>/dev/null
+"$bb" dd if="$archive" of="$copy" bs=65536 count="$blocks" 2>/dev/null
 [ "$("$bb" stat -c %s "$copy")" = "$bytes" ] || exit 50
 sum=$("$bb" sha256sum "$copy")
 [ "${sum%% *}" = "$expected" ] || exit 50
