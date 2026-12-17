@@ -28,7 +28,7 @@ Die App filtert nach ARM64 und unterstützt aktuell Installationsprofile für **
 
 ## Sicher das richtige System treffen
 
-Im Terminal zeigt der Tab `DS · Benutzer@Name` oder die Chroot-Kennung. **Neue Droidspaces-Shell** bevorzugt den aktiven DS-Tab, danach den zuletzt bestätigten Gast dieses App-Prozesses. Ist kein Ziel bekannt und die Auswahl mehrdeutig, öffnet sich die Verwaltung. Das normale Plus folgt weiterhin der Standardumgebung. Nach einem Neustart des Gastes den neuen Prozess in der Verwaltung auswählen.
+Im Terminal zeigt der Tab `DS · Benutzer@Name` oder die Chroot-Kennung. **Neue Droidspaces-Shell** bevorzugt den aktiven DS-Tab, danach den zuletzt bestätigten Gast dieses App-Prozesses. Ist kein Ziel bekannt und die Auswahl mehrdeutig, öffnet sich die Verwaltung. Das normale Plus folgt auf `standalone-dev` der gewählten Arbeitsumgebung. Ohne aktive Gastverbindung öffnet es die bisherige Standardumgebung. Nach einem Neustart des Gastes den neuen Prozess in der Verwaltung auswählen.
 
 ```sh
 hostname
@@ -59,15 +59,59 @@ Im Gast **sudo-Passwort einrichten** öffnen und das eigene Passwort dort zweima
 ## Die IDE mit einem Gast verbinden
 
 1. **Where agents run → Droidspaces-Engine** öffnen und den gewünschten laufenden Container antippen. Das normale Konto des Systems auswählen, etwa `ubuntu`. Bei einem bereits eingerichteten, passenden Gast ist keine Neuinstallation nötig.
-2. **IDE mit diesem Container verbinden** wählen. AntiGem prüft den Schreibzugriff mit einer temporären Datei in der Projektfreigabe. Die separate Schaltfläche für den kurzen Bridge-Test prüft die Verbindung einmalig.
+2. **Als Arbeitsumgebung verwenden** wählen. Im vorigen Build auf `standalone` heißt die Schaltfläche **IDE mit diesem Container verbinden** und betrifft dort nur die IDE. AntiGem prüft den Schreibzugriff mit einer temporären Datei in der Projektfreigabe. Die separate Schaltfläche für den kurzen Bridge-Test prüft die Verbindung einmalig.
 3. Nach der Erfolgsmeldung zur IDE wechseln. In der Kopfzeile muss zum Beispiel **DS · ubuntu@ubuntu-2404** stehen. Die Projektliste und die offenen Tabs gehören zu diesem Gast. Die bisherigen Editor-Tabs bleiben beim Wechsel erhalten.
 4. Über **Projekte** einen Ordner unter `/home/ubuntu/projects` oder eine Datei auswählen. Für einen ersten Versuch einen eigenen Testordner verwenden. Die IDE kann dort Dateien bearbeiten, suchen und den Git-Status lesen. Änderungen in der gemeinsamen Projektfreigabe sind auch im Chroot sichtbar.
 5. Über das Terminalsymbol eine Shell für das Gastprojekt öffnen. Mit `pwd`, `id -u` und `cat /proc/1/comm` Projekt, Benutzer und Init-System prüfen. Für ein unprivilegiertes Standard-Ubuntu sind UID 1000 und `systemd` zu erwarten.
 6. Im Gast setzt die Git-Ansicht ein installiertes `git` voraus. Ein Push verwendet die Git- und SSH-Konfiguration des Gastkontos. AntiGem kopiert keine privaten Schlüssel aus dem Chroot. Mit `git remote -v` im Projekt das Ziel prüfen.
-7. Vor dem Wechsel alle Dateien speichern. Das **×** neben dem Gastnamen trennt die IDE nach Bestätigung und zeigt die vorherige Umgebung wieder an. Der Container läuft weiter. Bei offenen Änderungen warnt die App vor dem Verwerfen.
+7. Vor dem Wechsel alle Dateien speichern. Das **×** neben dem Gastnamen trennt die Arbeitsumgebung nach Bestätigung und zeigt die vorherige Umgebung wieder an. Der Container läuft weiter. Bei offenen Änderungen warnt die App vor dem Verwerfen.
 
 **Falls die Verbindung abbricht**, bleiben die Tabs im laufenden App-Prozess erhalten. Bei unveränderter Container-PID und Freigabe **Neu verbinden** wählen. Nach einem Neustart des Containers offene Entwürfe zuerst an einen sicheren Ort kopieren. Dann die alte Verbindung schließen und aus der Containerverwaltung neu verbinden. Beim Beenden der App können ungespeicherte Entwürfe verloren gehen.
 
-## Was als Nächstes folgt
+## Was die beiden Ubuntu-Systeme teilen
 
-Chat, Agenten, die separate Dateiansicht, die Android-SDK-Einrichtung und der Bereich **Run** behalten ihre bisherige Umgebung. In der Gast-IDE sind Run-Profile, Schnellbefehle und die HTML-Vorschau vorerst ausgeblendet. Schnellbefehle bleiben im Gastterminal nutzbar. Die globale Umschaltung und die weiteren Optionen für Mounts, Sicherungen, Netzwerk, Ressourcen und Desktop stehen im [Neun-Schritte-Plan](antigem-droidspaces-plan.md).
+Ubuntu 26.04 im Chroot und Ubuntu 24.04 in Droidspaces haben eigene Systemdateien, Benutzerkonten, installierte Programme und Home-Verzeichnisse. Beide nutzen den Android-Kernel. Der Container kann durch seine getrennten Namespaces ein eigenes `systemd` als Prozess 1 starten.
+
+Das gesamte `~/projects` des ausgewählten Chroots ist bei dieser Einrichtung im Gast **schreibbar eingebunden**. Ein Bind-Mount macht dieselben Dateien unter einem weiteren Pfad zugänglich. Die Zuordnung der Benutzer-IDs erlaubt dem normalen Gastkonto den Zugriff. Speichern, Löschen, `git switch`, `git add` und Änderungen unter `.git` wirken sofort auf beide Ansichten. Auch lokale Build-Ergebnisse und `local.properties` liegen häufig dort. Vor einem Branchwechsel in der jeweils anderen IDE speichern. Für ein unabhängiges Experiment einen eigenen Checkout oder Git-Worktree anlegen.
+
+| Pfad | Verhalten |
+| --- | --- |
+| `~/projects/Android/antigem` | Ein gemeinsamer Projektordner. Die Versionsverwaltung sieht dieselben lokalen Änderungen. |
+| `<Projekt>/.antigem/run.json` | Gemeinsame Befehle. Die gewählte Umgebung führt sie mit ihren eigenen Programmen aus. |
+| `~/.antigem/global-run.json` | Im Gast die persönlichen Run-Profile dieses Gastkontos. |
+| `~/.ssh`, `~/.codex`, `~/.gradle`, `/opt/antigem` | Getrennt, solange keine weitere Freigabe dafür eingerichtet wurde. |
+
+Die folgenden Prüfungen in beiden Shells lesen nur Daten. Stimmen Gerät und Inode eines Projektordners überein, sehen beide Shells dort denselben Ordner.
+
+```sh
+hostname
+cat /proc/1/comm
+id -u
+stat -Lc '%d:%i %n' ~/projects ~/projects/Android/antigem
+```
+
+### Den Suchpfad prüfen
+
+`PATH` enthält durch Doppelpunkte getrennte Verzeichnisse. `cat $PATH` versucht diesen ganzen Text als Dateinamen zu öffnen. `printenv PATH` zeigt den Wert. Die erste Zeile unten zeigt alle Verzeichnisse einzeln. Der zweite Befehl meldet nur fehlende Verzeichnisse.
+
+```sh
+printf '%s\n' "$PATH" | tr ':' '\n'
+printf '%s\n' "$PATH" | tr ':' '\n' | while IFS= read -r dir
+do
+    [ -z "$dir" ] || [ -d "$dir" ] || printf 'Fehlt %s\n' "$dir"
+done
+```
+
+Im geprüften Ubuntu-24.04-Gast kam `/snap/bin` aus `/etc/environment`. Dieser Ordner fehlte. Bei der Programmsuche geht die Shell zum nächsten Eintrag weiter. Dafür braucht man weder Snap noch ein leeres Verzeichnis anzulegen.
+
+## Die gemeinsame Arbeitsumgebung testen
+
+1. Im Entwicklungsbuild den Gast aktivieren. **Dateien**, **IDE** und **Run** zeigen dieselbe DS-Kopfzeile. Verlauf, Favoriten und Ordnerauswahl sind pro Gast und Konto getrennt. Beim Wechsel die Zwischenablage für Dateivorgänge neu befüllen.
+2. Unter **Dateien** einen Testordner im Projektverzeichnis öffnen und in der IDE als Projekt auswählen. Über das Terminalsymbol öffnet sich die Shell im Projekt. Das normale **+** startet im Home-Verzeichnis desselben Kontos. Offene Tabs behalten ihr ursprüngliches Ziel.
+3. In der IDE **Run** öffnen. Einen Befehl `pwd && id -u && cat /proc/1/comm` anlegen und starten. Die Ausgabe muss das Gastprojekt, `1000` und `systemd` enthalten. Über **Run** lassen sich auch vorherige Aufträge anzeigen und stoppen. Ein Auftrag kann nur in seiner ursprünglichen Arbeitsumgebung erneut gestartet werden.
+4. Über **Agenten** in der IDE ein im Gast installiertes Programm wählen. Die Schaltfläche wird nach der Projektauswahl aktiv. `command -v codex` im Gast zeigt, ob dort Codex gefunden wird. Wenn ein Programm fehlt, bleibt eine Shell im Gast verfügbar. Für die App-Chats laufen die bisherigen Dienste weiter. Die Anmeldung im Gast erfolgt separat.
+5. Die Auswahl gilt bis zum Trennen oder zum Ende des App-Prozesses. Mit **×** in einer der drei Kopfzeilen zurückwechseln. Die IDE fragt auch beim Trennen über Dateien oder Run nach offenen Änderungen. Bereits gestartete Prozesse behalten ihr Ziel.
+
+**Build-Werkzeuge.** Vorschläge und Projektprofile kommen aus der gewählten Umgebung. Die Prüfung verwalteter Android-Befehle verwendet die Werkzeuge im Gast. Ein Verweis in `local.properties` kann nur in einem der Systeme gültig sein. Der vollständige Installer mit Versionsauswahl für SDK, NDK, CMake und Flutter bleibt vorerst beim bisherigen Ubuntu. Der separate Chroot-Installer kann fehlende Gastpakete nicht beheben.
+
+Die HTML-Vorschau, die direkte Einbindung der App-Chats und weitere Optionen für Mounts, Sicherungen, Netzwerk, Ressourcen und Desktop sind im [Neun-Schritte-Plan](antigem-droidspaces-plan.md) eingeordnet.
