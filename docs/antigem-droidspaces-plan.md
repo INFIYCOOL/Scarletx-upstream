@@ -4,6 +4,14 @@ Entwicklung `standalone-dev` · Freigabe `standalone` · [Gerätetest und Build]
 
 Die App verwaltet die Engine selbst. Terminal, IDE, Dateiansicht, Agenten und Builds sollen dieselbe ausgewählte Linux-Umgebung verwenden. Termux, Ubuntu-Chroot und bestehende Remote-Verbindungen bleiben erhalten. Die erste Gastdistribution ist Ubuntu 24.04 ARM64 mit systemd, eigenem Benutzer und NAT.
 
+## Gemeinsame Arbeitsumgebung nach der Gast-IDE
+
+1. **Auswahl und Lebensdauer.** Die geprüfte Sitzung aus Schritt 5 ist das gemeinsame Ziel für die Arbeitsansichten. Ein Klick in der Gastverwaltung aktiviert sie. Anzeige mit Benutzer und Name, expliziter Rückwechsel, bei Verbindungsverlust keine Ausweichbefehle. Die Wahl gilt für diesen App-Prozess. Bereits geöffnete Shells, laufende Chats und explizite Systemaufträge bleiben ihrem Ursprungsziel zugeordnet.
+2. **Dateien.** Den vorhandenen Dateimanager an dieselben Datei-, Projekt- und Editor-Clients binden. Merkliste, Verlauf, Dateiauswahl und Zwischenablage je Gast trennen. Die Freigabe des gesamten `~/projects` ist weiterhin schreibbar. Auch Änderungen im gemeinsamen `.git` sind von beiden Systemen aus sichtbar.
+3. **Run und Builds.** Profile und Projektmerkmale im gewählten System lesen. Vorschläge, Arbeitsordner, Prüfdialog und Wiederholung müssen dasselbe Ziel verwenden. Gastaufträge über die private Verbindung vorbereiten und mit normaler UID, geprüfter PID und Freigabe in einer eigenen PTY starten. Kein Befehlstext und keine Variablenwerte in Android-Root-Argumenten. Das Chroot behält seinen eigenen SDK-Installer.
+4. **Terminal und Agenten.** Das normale Plus folgt der Auswahl. Agentenzugriffe getrennt freigeben. Vorhandene Chats, Anmeldedaten, SSH-Schlüssel, Agenten-Hub und MCP-Server werden durch einen Wechsel nicht übertragen.
+5. **Prüfung.** Gleichnamige Pfade, Dateiaustausch, Profilkonflikte, Abbruch, Neuverbindung, Rückwechsel und CLI-Exitcodes prüfen. Für schreibende Gerätetests ausschließlich einen separaten Ubuntu-Gast mit eigener Projektfreigabe verwenden und anschließend entfernen. ARM64-APK, Übersetzungen, Sicherung und Wiederherstellung kontrollieren. Weitere Änderungen auf `standalone-dev`.
+
 ## Vorgehen für die dauerhafte IDE-Verbindung und den Zweigwechsel
 
 1. **Transport** · Die vorhandenen Datei-, Such- und Git-Routen in der Go-Bridge gemeinsam registrieren. Die Gastvariante nutzt HTTP/2 direkt über Ein- und Ausgabe von `droidspaces --stdin run` als normales Gastkonto. Keine TCP-Freigabe, keine Übernahme von SSH- oder MCP-Schlüsseln und kein Start des Hubs. Pro Verbindung einen neuen Schlüssel im privaten Datenstrom übermitteln.

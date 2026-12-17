@@ -98,6 +98,7 @@
     "Connect a managed Ubuntu guest to a separate IDE workspace with its own tabs, project picker, search, images, Git and project terminal. Preserve edits on disconnect, require explicit discard and keep chroot-only run actions out of guest mode.",
     "Ship the pinned ARM64 Droidspaces engine, IDE translations and APK checks on standalone and standalone-dev in the manual Gitea workflow. Preserve independent app and language branches in offline backups and restores.",
     "Show the guest name and active file in the page overview, pause IDE polling offline, and test tab isolation plus shell quoting for project paths.",
-    "Document how to connect, test and leave the guest IDE, the remaining agent and build scope, and the 2.0.9 ARM64 APK checks with a disposable Ubuntu guest on the phone."
+    "Document how to connect, test and leave the guest IDE, the remaining agent and build scope, and the 2.0.9 ARM64 APK checks with a disposable Ubuntu guest on the phone.",
+    "Plan a single verified working environment for the editor, Files, new terminals and project runs. Keep system services and existing sessions pinned."
   ]
 }
