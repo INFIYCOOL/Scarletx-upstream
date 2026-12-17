@@ -39,16 +39,14 @@ import kotlinx.coroutines.launch
 
 /** The terminal action stays on the current screen while resolving the target. */
 @Composable
-internal fun DroidspacesNewShell(onClose: () -> Unit) {
+internal fun DroidspacesNewShell(preferred: LinuxRuntime.Guest?, onClose: () -> Unit) {
     val context = LocalContext.current
     var manage by remember { mutableStateOf(false) }
     var failure by remember { mutableStateOf<Droidspaces.Problem?>(null) }
     LaunchedEffect(Unit) {
         val shortcut = GuestShortcut.terminal
         try {
-            val active = LocalTerminalManager.activeSessionId.value
-            val tab = LocalTerminalManager.sessions.value.firstOrNull { it.id == active }?.droidspaces
-            val target = shortcut.resolve(Droidspaces(), tab?.runtime) { Engine(context).status() }
+            val target = shortcut.resolve(Droidspaces(), preferred) { Engine(context).status() }
             if (target == null) {
                 manage = true
                 return@LaunchedEffect
@@ -266,6 +264,10 @@ internal fun DroidspacesDialog(
                     IconButton(onClick = onClose, enabled = ready) { Icon(Icons.Outlined.Close, L.common.close) }
                 }
                 HorizontalDivider()
+                val activeWorkspace by GuestIde.active.collectAsState()
+                activeWorkspace?.let { session ->
+                    key(session) { ai.antigem.ui.ide.GuestIdeBar(session, showDisconnectLabel = true) }
+                }
                 key(guest?.name, problem) {
                     Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()),
                         verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -345,7 +347,7 @@ internal fun DroidspacesDialog(
                             if (guest.managed != null) {
                                 val managed = Droidspaces.setupAccount(info, status?.projects)
                                 if (managed != null && user == managed) {
-                                    val activeIde by GuestIde.active.collectAsState()
+                                    val activeIde = activeWorkspace
                                     val target = LinuxRuntime.Guest(info.container, managed)
                                     val taken = activeIde != null && activeIde?.target != target
                                     val connected = activeIde?.workspace?.status?.collectAsState()?.value ==

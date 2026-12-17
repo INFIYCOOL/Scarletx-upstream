@@ -5,6 +5,7 @@ import android.system.Os
 import android.util.Log
 import ai.antigem.data.preferences.AuthPreferences
 import ai.antigem.data.ide.QuickSlash
+import ai.antigem.data.local.chroot.ChrootManager
 import ai.antigem.data.local.droidspaces.DroidspacesTab
 import ai.antigem.data.local.droidspaces.GuestIde
 import ai.antigem.data.local.droidspaces.GuestIdeSession
@@ -80,7 +81,7 @@ fun formatTmuxTitle(winIndex: Int, winName: String): String {
     }
 }
 
-class LocalPtySession(
+class LocalPtySession internal constructor(
     val id: String,
     initialTitle: String,
     val context: Context,
@@ -108,7 +109,8 @@ class LocalPtySession(
     /** The runtime already prepared off the main thread for this session, if any. */
     preparedForChroot: Boolean? = null,
     internal val ideProject: String? = null,
-    val droidspaces: DroidspacesTab? = null
+    val droidspaces: DroidspacesTab? = null,
+    localTarget: SessionTarget.Local? = null
 ) : TerminalSessionClient {
     private val TAG = "AntiGemTerminal"
 
@@ -119,8 +121,11 @@ class LocalPtySession(
         private set
 
     val terminalSession: TerminalSession
-    private val launchRuntime: LinuxRuntime?
-    internal fun tabLabel(title: String): String = launchRuntime?.tabLabel(title) ?: title
+    internal val launchRuntime: LinuxRuntime?
+    internal fun tabLabel(title: String): String = when (launchRuntime) {
+        LinuxRuntime.Termux -> "Termux · $title"
+        else -> launchRuntime?.tabLabel(title) ?: title
+    }
 
     private val _isExited = MutableStateFlow(false)
     val isExited: StateFlow<Boolean> = _isExited.asStateFlow()
@@ -181,9 +186,11 @@ class LocalPtySession(
             TAG,
             "[$id] Initializing session: name=$name, isSsh=$isSsh, winIdx=$tmuxWindowIndex, paneId=$initialPaneId, dir=$workingDirectory"
         )
+        require(localTarget == null || (!isSsh && rawShellArgs == null && droidspaces == null))
         launchRuntime = when {
             isSsh || rawShellArgs != null -> null
             droidspaces != null -> droidspaces.runtime
+            localTarget != null -> localTarget.runtime
             else -> LinuxRuntime.phone(context)
         }
         val androidShell = !isSsh && (droidspaces != null || rawShellArgs != null || launchRuntime is LinuxRuntime.Ubuntu)
@@ -220,8 +227,9 @@ class LocalPtySession(
                 // a folder inside the chroot (from the bridge: /home/<user>/…); the Termux home is the default, not a chroot path
                 val chrootCwd = workingDirectory.takeIf { it.startsWith("/") && !it.startsWith(termuxHome) && !it.startsWith(context.filesDir.absolutePath) }
                 val cwd = context.filesDir.absolutePath
-                val shellArgs = droidspaces?.args ?: rawShellArgs ?: ai.antigem.data.local.chroot.ChrootManager.terminalArgs(
-                    context, chrootCwd, initialCommand, execShellAfterCommand, interactiveLogin = slash.login()
+                val shellArgs = droidspaces?.args ?: rawShellArgs ?: ChrootManager.terminalArgs(
+                    context, chrootCwd, initialCommand, execShellAfterCommand, interactiveLogin = slash.login(),
+                    target = (launchRuntime as LinuxRuntime.Ubuntu).install
                 )
                 val envList = arrayOf(
                     // the app's PATH: where this phone's su is (/system/bin, /system/xbin, the root manager's folder)
@@ -252,7 +260,7 @@ class LocalPtySession(
                 val home = LocalEnvironmentManager.getHomeDir(context)
                 val tmp = LocalEnvironmentManager.getTmpDir(context)
 
-                val loginShellBinaries = arrayOf("login", "bash", "zsh", "fish", "sh")
+                val loginShellBinaries = arrayOf("login", "bash", "zsh", "fish", "sh", "dash")
 
                 val shellBinary = when {
                     forceShell != null && File(bin, forceShell).exists() && File(bin, forceShell).canExecute() -> File(bin, forceShell).absolutePath
@@ -267,7 +275,7 @@ class LocalPtySession(
                                 break
                             }
                         }
-                        if (found == null) {
+                        if (found == null && localTarget == null) {
                             for (name in loginShellBinaries) {
                                 val file = File(bin, name)
                                 if (file.exists()) {
@@ -276,7 +284,7 @@ class LocalPtySession(
                                 }
                             }
                         }
-                        found ?: "/system/bin/sh"
+                        found ?: if (localTarget != null) error("No Termux shell") else "/system/bin/sh"
                     }
                 }
 
@@ -1623,8 +1631,12 @@ object LocalTerminalManager {
             createNewSession(context, forceShell = forceShell)
             return
         }
+        newGuestSession(context, active, onlyIfEmpty)
+    }
+
+    internal fun newGuestSession(context: Context, expected: GuestIdeSession, onlyIfEmpty: Boolean = false) {
         managerScope.launch {
-            openGuestProject(context, active, null, onlyIfEmpty = onlyIfEmpty)
+            openGuestProject(context, expected, null, onlyIfEmpty = onlyIfEmpty)
         }
     }
 
@@ -1648,12 +1660,64 @@ object LocalTerminalManager {
         }
     }
 
+    /** A local selection bypasses both SSH preferences and the current guest. Never activate an install here. */
+    internal fun openLocalTab(context: Context, target: SessionTarget.Local, bash: Boolean) {
+        val app = context.applicationContext
+        managerScope.launch {
+            try {
+                val termux = target.runtime === LinuxRuntime.Termux
+                withContext(Dispatchers.IO) {
+                    check(target.available(ChrootManager.installs.value, termux && LocalEnvironmentManager.isTermuxInstalled(app)))
+                    if (bash) check(termux && File(LocalEnvironmentManager.getBinDir(app), "bash").canExecute())
+                    LocalPtySession.prepareRuntime(app, termux = termux)
+                }
+                if (!termux) check(target.available(ChrootManager.installs.value, false))
+                addLocalTab(app, null, if (bash) "bash" else null, null, null, target)
+            } catch (cancel: CancellationException) { throw cancel }
+            catch (_: Exception) { showShellFailure(app) }
+        }
+    }
+
+    private fun showShellFailure(context: Context) {
+        android.widget.Toast.makeText(context, L.ide.workspace.shellFailed, android.widget.Toast.LENGTH_SHORT).show()
+    }
+
+    private fun addLocalTab(
+        context: Context, workingDir: String?, forceShell: String?, initialCommand: String?,
+        sessionTitle: String?, target: SessionTarget.Local? = null
+    ) {
+        val existingIndices = _sessions.value.mapNotNull {
+            it.id.removePrefix("session-").substringBefore("-").toIntOrNull()
+        }
+        val nextWinIndex = (existingIndices.maxOrNull() ?: _sessions.value.size) + 1
+        val resolvedTitle = sessionTitle ?: if (forceShell == "bash") "Bash $nextWinIndex" else "$nextWinIndex"
+        Log.d(TAG, "[Manager] Creating local session $nextWinIndex (forceShell=$forceShell, title=$resolvedTitle)")
+        val newSession = LocalPtySession(
+            id = "session-$nextWinIndex-${System.currentTimeMillis() % 10000}",
+            initialTitle = resolvedTitle,
+            context = context.applicationContext,
+            isSsh = false,
+            initialWorkingDir = workingDir,
+            forceShell = forceShell,
+            initialCommand = initialCommand,
+            initialCols = lastKnownCols,
+            initialRows = lastKnownRows,
+            initialWidthPx = lastKnownWidthPx,
+            initialHeightPx = lastKnownHeightPx,
+            localTarget = target,
+            preparedForChroot = target?.let { it.runtime is LinuxRuntime.Ubuntu }
+        )
+        _sessions.value = _sessions.value + newSession
+        _activeSessionId.value = newSession.id
+    }
+
     fun createNewSession(
         context: Context,
         workingDir: String? = null,
         forceShell: String? = null,
         initialCommand: String? = null,
-        sessionTitle: String? = null
+        sessionTitle: String? = null,
+        sshOnly: Boolean = false
     ) {
         val authPrefs = AuthPreferences(context)
         managerScope.launch {
@@ -1661,35 +1725,16 @@ object LocalTerminalManager {
             // a PC in use (Connect to PC) without shell access: this phone's own terminal
             val useSsh = AuthPreferences.remoteShell ||
                 (AuthPreferences.pcOverride == null && (authPrefs.useSshTerminal.firstOrNull() ?: defaultUseSsh))
+            if (!useSsh) {
+                if (sshOnly) showShellFailure(context)
+                else addLocalTab(context, workingDir, forceShell, initialCommand, sessionTitle)
+                return@launch
+            }
+
             val host = authPrefs.termuxSshHost.firstOrNull() ?: "127.0.0.1"
             val port = authPrefs.termuxSshPort.firstOrNull() ?: 8022
             val user = authPrefs.termuxSshUser.firstOrNull() ?: "root"
             val pass = authPrefs.termuxSshPass.firstOrNull() ?: "root"
-
-            if (!useSsh) {
-                val existingIndices = _sessions.value.mapNotNull {
-                    it.id.removePrefix("session-").substringBefore("-").toIntOrNull()
-                }
-                val nextWinIndex = (existingIndices.maxOrNull() ?: _sessions.value.size) + 1
-                val resolvedTitle = sessionTitle ?: if (forceShell == "bash") "Bash $nextWinIndex" else "$nextWinIndex"
-                Log.d(TAG, "[Manager] Creating local session $nextWinIndex (forceShell=$forceShell, title=$resolvedTitle)")
-                val newSession = LocalPtySession(
-                    id = "session-$nextWinIndex-${System.currentTimeMillis() % 10000}",
-                    initialTitle = resolvedTitle,
-                    context = context.applicationContext,
-                    isSsh = false,
-                    initialWorkingDir = workingDir,
-                    forceShell = forceShell,
-                    initialCommand = initialCommand,
-                    initialCols = lastKnownCols,
-                    initialRows = lastKnownRows,
-                    initialWidthPx = lastKnownWidthPx,
-                    initialHeightPx = lastKnownHeightPx
-                )
-                _sessions.value = _sessions.value + newSession
-                _activeSessionId.value = newSession.id
-                return@launch
-            }
 
             _isSyncingTmux.value = true
             Log.d(TAG, "[Manager] Creating new tmux window on server...")

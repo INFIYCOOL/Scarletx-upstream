@@ -762,8 +762,10 @@ object ChrootManager {
      * shell when there is none. [cwd] is a folder inside the chroot.
      */
     fun terminalArgs(context: Context, cwd: String?, command: String?, execShellAfterCommand: Boolean,
-                     term: String = "xterm-256color", interactiveLogin: String? = null): Array<String> {
-        val install = activeInstall(context) ?: error("No Ubuntu chroot is installed")
+                     term: String = "xterm-256color", interactiveLogin: String? = null,
+                     target: ChrootInstall? = null): Array<String> {
+        val install = target ?: activeInstall(context) ?: error("No Ubuntu chroot is installed")
+        if (target != null) check(install in installs.value)
         val args = mutableListOf("exec", "--root", install.path, "--user", install.user, "--term", term)
         if (!cwd.isNullOrBlank()) args += listOf("--cwd", b64(cwd))
         if (interactiveLogin != null && (command.isNullOrBlank() || execShellAfterCommand)) args += "--quick"

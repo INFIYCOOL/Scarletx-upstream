@@ -51,7 +51,7 @@ internal fun WorkspaceSurface(content: @Composable (IdeWorkspace) -> Unit) {
 }
 
 @Composable
-internal fun GuestIdeBar(session: GuestIdeSession, onNavigateToTerminal: (() -> Unit)? = null) {
+internal fun GuestIdeBar(session: GuestIdeSession, onNavigateToTerminal: (() -> Unit)? = null, showDisconnectLabel: Boolean = false) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val t = L.droidspaces
@@ -112,7 +112,9 @@ internal fun GuestIdeBar(session: GuestIdeSession, onNavigateToTerminal: (() -> 
                     finally { connecting = false }
                 }
             }) { Text(t.ideRetry) }
-            IconButton(onClick = { closing = true }, enabled = !connecting) {
+            if (showDisconnectLabel) TextButton(onClick = { closing = true }, enabled = !connecting) {
+                Text(L.common.disconnect)
+            } else IconButton(onClick = { closing = true }, enabled = !connecting) {
                 Icon(Icons.Outlined.Close, t.ideDisconnect)
             }
         }

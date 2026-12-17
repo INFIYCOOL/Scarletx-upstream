@@ -55,6 +55,7 @@ import ai.antigem.data.local.LocalTerminalManager
 import ai.antigem.data.local.TerminalExtraKeys
 import ai.antigem.data.preferences.AuthPreferences
 import ai.antigem.data.local.LinuxRuntime
+import ai.antigem.data.local.SessionTarget
 import ai.antigem.data.daemon.IdeDaemonManager
 import ai.antigem.data.ide.RunConfigManager
 import ai.antigem.ui.run.QuickCommandsDialog
@@ -322,9 +323,14 @@ fun LocalTerminalContent(
     // Termux's left drawer (sessions, KEYBOARD, NEW SESSION): the full terminal only, not a single custom session
     val hasSessionsDrawer = customSession == null
     val drawerState = rememberTerminalDrawerState()
-    var showDroidspaces by remember(activeSession, isVisible) { mutableStateOf(false) }
-    if (showDroidspaces && hasSessionsDrawer && isVisible && wantedSession === activeSession) {
-        DroidspacesNewShell { showDroidspaces = false }
+    var guestRequest by remember(activeSession, isVisible) { mutableStateOf<SessionTarget.Container?>(null) }
+    var manageWorkspace by remember(activeSession, isVisible) { mutableStateOf(false) }
+    val showDroidspaces = guestRequest != null || manageWorkspace
+    if (hasSessionsDrawer && isVisible && wantedSession === activeSession) {
+        if (manageWorkspace) DroidspacesDialog(onClose = { manageWorkspace = false })
+        else guestRequest?.let { request ->
+            DroidspacesNewShell(request.guest) { guestRequest = null }
+        }
     }
     var showCommands by remember(activeSession, isVisible) { mutableStateOf(false) }
     var favoriteCommands by remember(activeSession, isVisible) { mutableStateOf(false) }
@@ -348,9 +354,11 @@ fun LocalTerminalContent(
     if (showCommands && hasSessionsDrawer && isVisible && wantedSession === activeSession) {
         val project by IdeDaemonManager.activeProject.collectAsState()
         val guest = activeSession.droidspaces
-        val runtime = guest?.target ?: RunConfigManager.target
+        val runtime = activeSession.launchRuntime?.key ?: RunConfigManager.target
+        val sameBridge = guest == null && runtime == RunConfigManager.target
         val title by activeSession.title.collectAsState()
-        QuickCommandsDialog(runtime, if (guest == null) project?.path.orEmpty() else "", terminal = guest?.title ?: title, startFavorites = favoriteCommands,
+        QuickCommandsDialog(runtime, if (sameBridge) project?.path.orEmpty() else "",
+            terminal = activeSession.tabLabel(title), startFavorites = favoriteCommands, allowGitChoices = sameBridge,
             startSearch = search,
             sessionFolder = {
                 when {
@@ -361,7 +369,7 @@ fun LocalTerminalContent(
                         ?.substringAfter('\u0000', "")
                 }
             }, onInsert = { line ->
-                val canInsert = !activeSession.isExited.value && (guest?.target ?: RunConfigManager.target) == runtime &&
+                val canInsert = !activeSession.isExited.value && (activeSession.launchRuntime?.key ?: RunConfigManager.target) == runtime &&
                     LocalTerminalManager.activeSessionId.value == activeSession.id &&
                     LocalTerminalManager.sessions.value.any { it === activeSession }
                 if (canInsert) activeSession.paste(line)
@@ -1123,18 +1131,11 @@ fun LocalTerminalContent(
                                     dismissOnClickOutside = true,
                                     dismissOnBackPress = true
                                 ),
-                                modifier = Modifier.background(ai.antigem.theme.AppColors.editorPanel)
+                                modifier = Modifier.width(310.dp).background(ai.antigem.theme.AppColors.editorPanel)
                             ) {
-                                DropdownMenuItem(
-                                    text = { Text(L.droidspaces.newShell, color = ai.antigem.theme.AppColors.editorText) },
-                                    leadingIcon = { Icon(Icons.Outlined.Dns, null, tint = ClaudeTerracotta) },
-                                    enabled = !isSyncingTmux && !showDroidspaces,
-                                    onClick = {
-                                        isTabsMenuExpanded = false
-                                        showDroidspaces = true
-                                    }
-                                )
-                                HorizontalDivider(color = ai.antigem.theme.AppColors.editorText.copy(alpha = .15f))
+                                SessionDestinations(activeSession, !isSyncingTmux && !showDroidspaces,
+                                    onGuest = { guestRequest = it }, onManage = { manageWorkspace = true },
+                                    dismiss = { isTabsMenuExpanded = false })
                                 sessions.forEach { sess ->
                                     val isSelected = sess.id == activeSession.id
                                     val sessExited by sess.isExited.collectAsState()
@@ -1180,50 +1181,6 @@ fun LocalTerminalContent(
                                             isTabsMenuExpanded = false
                                         }
                                     )
-                                }
-
-                                HorizontalDivider(thickness = 0.5.dp, color = ai.antigem.theme.AppColors.editorText.copy(alpha = 0.2f))
-
-                                Surface(
-                                    color = Color.Transparent,
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .combinedClickable(
-                                            enabled = !isSyncingTmux,
-                                            onClick = {
-                                                LocalTerminalManager.newWorkspaceSession(context)
-                                                isTabsMenuExpanded = false
-                                            },
-                                            onLongClick = {
-                                                LocalTerminalManager.newWorkspaceSession(context, forceShell = "bash")
-                                                android.widget.Toast.makeText(context, L.components.localTerminal.createdBashSession, android.widget.Toast.LENGTH_SHORT).show()
-                                                isTabsMenuExpanded = false
-                                            }
-                                        )
-                                        .padding(horizontal = 12.dp, vertical = 10.dp)
-                                ) {
-                                    Row(verticalAlignment = Alignment.CenterVertically) {
-                                        Icon(
-                                            imageVector = Icons.Default.Add,
-                                            contentDescription = L.components.localTerminal.newTab,
-                                            tint = if (!isSyncingTmux) ClaudeTerracotta else Color.Gray,
-                                            modifier = Modifier.size(16.dp)
-                                        )
-                                        Spacer(modifier = Modifier.width(8.dp))
-                                        Column {
-                                            Text(
-                                                text = newTerminalLabel(L.components.localTerminal.newSession),
-                                                color = if (!isSyncingTmux) ClaudeTerracotta else Color.Gray,
-                                                fontSize = 13.sp,
-                                                fontWeight = FontWeight.SemiBold
-                                            )
-                                            Text(
-                                                text = L.components.localTerminal.longPressToForceBashShell,
-                                                color = ai.antigem.theme.AppColors.editorText.copy(alpha = 0.53f),
-                                                fontSize = 10.sp
-                                            )
-                                        }
-                                    }
                                 }
                             }
                         }
@@ -1275,7 +1232,11 @@ fun LocalTerminalContent(
                 onCloseSession = { sessionToClose = it },
                 onCloseAllSessions = { LocalTerminalManager.closeAll() },
                 onCommands = { openCommands() },
-                onDroidspaces = { showDroidspaces = true },
+                destinations = {
+                    SessionDestinations(activeSession, !isSyncingTmux && !showDroidspaces,
+                        onGuest = { guestRequest = it }, onManage = { manageWorkspace = true },
+                        dismiss = { drawerState.snapClosed() })
+                },
                 onOpenSettings = onOpenSettings
             )
         }

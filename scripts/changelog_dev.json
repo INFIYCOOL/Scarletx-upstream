@@ -108,6 +108,9 @@
     "Document how to verify the shared ~/projects mount, check PATH entries, distinguish guest and chroot tools, start agents in the IDE and return to the previous work environment.",
     "Pin Gitea builds to language revision bfc738d. Both English and German copies were fetched by commit and compared with the development build inputs.",
     "Add a guide to where Codex runs and record the ARM64 Workspace APK checks, isolated guest Run and file tests, terminal interruption, reconnect and cleanup.",
-    "Plan direct per-tab destinations in the terminal menu and drawer, independent of the active IDE workspace, before the guest SDK installer and chat integration."
+    "Plan direct per-tab destinations in the terminal menu and drawer, independent of the active IDE workspace, before the guest SDK installer and chat integration.",
+    "Choose the destination of each new terminal tab in the floating menu or side drawer. Keep AntiGem Ubuntu, the active Droidspaces guest, configured Termux and SSH accessible together. A star identifies the workspace. A one-off shell never changes IDE, Files, Run or chat routing.",
+    "Bind local tabs to the selected installation and account, reject stale targets, keep shortcuts tied to their originating shell and suppress Git choices from an unrelated environment.",
+    "Open workspace management in the terminal and reconnect or disconnect with the existing unsaved-edit warning. Updated English and German wording and added tests for both Ubuntu selections, multiple guests, Termux availability and SSH."
   ]
 }

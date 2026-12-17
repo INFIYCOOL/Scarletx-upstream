@@ -33,7 +33,6 @@ import androidx.compose.foundation.systemGestureExclusion
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.Delete
-import androidx.compose.material.icons.outlined.Dns
 import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.Keyboard
 import androidx.compose.material.icons.outlined.Terminal
@@ -299,7 +298,7 @@ fun TerminalSessionsDrawer(
     onCloseAllSessions: () -> Unit,
     /** The gear; null = no gear (no settings screen where this terminal runs). */
     onCommands: () -> Unit,
-    onDroidspaces: () -> Unit,
+    destinations: @Composable () -> Unit,
     onOpenSettings: (() -> Unit)?
 ) {
     var renaming by remember { mutableStateOf<LocalPtySession?>(null) }
@@ -339,6 +338,7 @@ fun TerminalSessionsDrawer(
                     Box(modifier = Modifier.height(8.dp))
 
                     LazyColumn(modifier = Modifier.weight(1f).fillMaxWidth()) {
+                        item { destinations() }
                         items(sessions, key = { it.id }) { sess ->
                             DrawerSessionRow(
                                 session = sess,
@@ -354,11 +354,6 @@ fun TerminalSessionsDrawer(
                     }
 
                     HorizontalDivider(thickness = 0.5.dp, color = AppColors.editorText.copy(alpha = 0.15f))
-                    TextButton(onClick = { state.snapClosed(); onDroidspaces() }, enabled = canCreateSession,
-                        modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
-                        Icon(Icons.Outlined.Dns, null, tint = AppColors.editorText)
-                        Text(L.droidspaces.newShell, Modifier.padding(start = 8.dp), color = AppColors.editorText)
-                    }
                     TextButton(onClick = { state.snapClosed(); onCommands() },
                         modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
                         Icon(Icons.Outlined.Terminal, null, tint = AppColors.editorText)
