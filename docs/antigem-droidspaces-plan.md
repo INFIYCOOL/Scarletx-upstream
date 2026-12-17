@@ -4,6 +4,14 @@ Zweig `antigem-canary` · [Gerätetest und Build](antigem-droidspaces.md) · [Te
 
 Die App verwaltet die Engine selbst. Terminal, IDE, Dateiansicht, Agenten und Builds sollen dieselbe ausgewählte Linux-Umgebung verwenden. Termux, Ubuntu-Chroot und bestehende Remote-Verbindungen bleiben erhalten. Die erste Gastdistribution ist Ubuntu 24.04 ARM64 mit systemd, eigenem Benutzer und NAT.
 
+## Vorgehen für die dauerhafte IDE-Verbindung und den Zweigwechsel
+
+1. **Transport** · Die vorhandenen Datei-, Such- und Git-Routen in der Go-Bridge gemeinsam registrieren. Die Gastvariante nutzt HTTP/2 direkt über Ein- und Ausgabe von `droidspaces --stdin run` als normales Gastkonto. Keine TCP-Freigabe, keine Übernahme von SSH- oder MCP-Schlüsseln und kein Start des Hubs. Pro Verbindung einen neuen Schlüssel im privaten Datenstrom übermitteln.
+2. **Zuordnung** · Vor dem Start Engine, Projektfreigabe, Konto und PID vergleichen. Die zur App gehörige Linux-Binary im Gast prüfen. Vor Freigabe der Oberfläche Version, UID, Arbeitsverzeichnis und eine zufällige Anfragekennung über die authentifizierte Verbindung prüfen. Nur die geprüfte Verbindung für die zugehörigen Clients zulassen.
+3. **IDE** · Den vorhandenen Editor, Projektbaum, die Suche und die Git-Ansicht an die jeweilige Sitzung binden. Die Gastansicht hält eigene Tabs und Projekte. Keine Agenten-, Build- oder Dateiaufträge in der bisherigen Umgebung auslösen. Abbruch sichtbar machen, offene Änderungen beim Wiederverbinden erhalten und den Wechsel zurück bewusst auslösen.
+4. **Prüfung** · Parallele Lesevorgänge, Bearbeiten und Speichern, Konflikte, Git-Status, falsche Zugangsdaten, Abbruch, Neuverbindung und Rückwechsel prüfen. Erst nach der IDE folgen die globale Umschaltung und die getrennten Berechtigungen für Agenten, Hub und Android-Dienste.
+5. **Veröffentlichung** · Engine-Build, Sprachstand und Sicherung an die aktiven Zweige anpassen. Nur vollständig enthaltene Stände per Fast-forward nach `standalone` und `standalone-dev` übernehmen, beide Server prüfen, dann den abgesicherten App-Zweig `antigem-canary` entfernen. Die v3-Alpha und die Sprachzweige bleiben eigenständig.
+
 ## Stand der Canary-Version Containers
 
 - **Schritte 1 bis 4** · Eigener Daemon und zwei parallele Ubuntu-Gäste auf dem Gerät bestätigt. [Kataloge und Gastverwaltung](antigem-container-und-pakete.md) sind eingebaut. Die [beiden Boot-Module](antigem-droidspaces.md#optionaler-root-dienst) wurden nur verglichen. Die globale Umschaltung und ein Boot-Test ohne das Originalmodul bleiben offen.
