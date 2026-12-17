@@ -167,8 +167,9 @@ internal fun BuildEnvironmentDialog(pinnedGuest: LinuxRuntime.Guest? = null, for
     var query by remember(view, guest, source) { mutableStateOf("") }
     var tick by remember { mutableIntStateOf(0) }
     val noShell = remote && !AuthPreferences.remoteShell
-    val guestTab = opened.takeIf { guest }
-    val selection = remember(runtime, active, guest, guestTab, source, tick, noShell) { Any() }
+    // Keep an automatically discovered guest pinned across refreshes, even if a different guest starts.
+    var guestTab by remember(runtime, active, guest, tabId, opened) { mutableStateOf(opened.takeIf { guest }) }
+    val selection = remember(runtime, active, guest, tabId, opened, source, tick, noShell) { Any() }
     var report by remember(selection) { mutableStateOf<EnvironmentReport?>(null) }
     var checked by remember(selection) { mutableLongStateOf(0L) }
     val ready = report as? EnvironmentReport.Ready
@@ -188,6 +189,7 @@ internal fun BuildEnvironmentDialog(pinnedGuest: LinuxRuntime.Guest? = null, for
             else AndroidToolInspector.inspect(context, source)
         } catch (e: kotlinx.coroutines.CancellationException) { throw e }
         catch (_: Exception) { EnvironmentReport.Problem.UNAVAILABLE }
+        if (guest && guestTab == null) guestTab = (report as? EnvironmentReport.Ready)?.guest
         checked = System.currentTimeMillis()
     }
     // IDE project reads can fail or wait for the bridge. Neither may hide a successful shell probe.

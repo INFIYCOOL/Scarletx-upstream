@@ -19,6 +19,7 @@ Edit `scripts/changelog_dev.json` and run `python3 scripts/changelog_dev.py` to 
 - Keep a full-height touch target on the chroot package entry. Use one fresh sudo session for the APT refresh and install in the same private guest terminal.
 - Calculate archive limits and copy blocks with BusyBox awk on Android so the 2 GiB bound cannot overflow mksh's signed 32-bit arithmetic. Test exact and oversized boundaries.
 - Pin the indexed German catalog, container and Linux package translations for Canary builds on Gitea.
+- Prefer the selected Droidspaces terminal when opening another shell and keep automatically detected build diagnostics on the same guest across refreshes.
 
 ## 2.0.9-beta.7
 

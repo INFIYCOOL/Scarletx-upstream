@@ -53,6 +53,22 @@ class GuestShortcutTest {
         }
     }
 
+    @Test fun selectedGuestTabTakesPrecedenceAndNeverFallsBackAfterRestart() = runBlocking {
+        val shortcut = GuestShortcut()
+        val first = LinuxRuntime.Guest(Droidspaces.Container(UbuntuGuest.NAME, 211), UbuntuGuest.account)
+        val second = LinuxRuntime.Guest(Droidspaces.Container("lab", 303, profile = GuestSystem.TRIXIE),
+            GuestSystem.TRIXIE.account)
+        shortcut.remember(second)
+        var pid = "211"
+        val client = Droidspaces { command, _ ->
+            assertEquals("${Droidspaces.BINARY} --name='ubuntu-2404' pid", command)
+            pid
+        }
+        assertEquals(first, shortcut.resolve(client, first) { fail() })
+        pid = "222"
+        assertNull(shortcut.resolve(client, first) { fail() })
+    }
+
     @Test fun newPidDoesNotReusePreviouslyVerifiedUser() = runBlocking {
         val shortcut = GuestShortcut()
         shortcut.remember(LinuxRuntime.Guest(Droidspaces.Container(UbuntuGuest.NAME, 211), UbuntuGuest.account))

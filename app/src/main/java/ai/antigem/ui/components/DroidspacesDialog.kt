@@ -45,7 +45,9 @@ internal fun DroidspacesNewShell(onClose: () -> Unit) {
     LaunchedEffect(Unit) {
         val shortcut = GuestShortcut.terminal
         try {
-            val target = shortcut.resolve(Droidspaces()) { Engine(context).status() }
+            val active = LocalTerminalManager.activeSessionId.value
+            val tab = LocalTerminalManager.sessions.value.firstOrNull { it.id == active }?.droidspaces
+            val target = shortcut.resolve(Droidspaces(), tab?.runtime) { Engine(context).status() }
             if (target == null) {
                 manage = true
                 return@LaunchedEffect

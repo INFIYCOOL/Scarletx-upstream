@@ -14,8 +14,10 @@ internal class GuestShortcut {
     }
 
     /** Null opens the manager. Never start, switch to another account, or fall back to the chroot here. */
-    suspend fun resolve(client: Droidspaces, verifyEngine: suspend () -> Unit): LinuxRuntime.Guest? {
-        val known = last
+    suspend fun resolve(client: Droidspaces, activeTab: LinuxRuntime.Guest? = null,
+                        verifyEngine: suspend () -> Unit): LinuxRuntime.Guest? {
+        // A tab switch does not open a new PTY, so the last opened guest may be a different one.
+        val known = activeTab ?: last
         if (known != null) {
             if (client.stillRunning(known.container)) return known
             forget()
