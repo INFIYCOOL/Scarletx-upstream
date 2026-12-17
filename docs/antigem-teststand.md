@@ -2,6 +2,21 @@
 
 Stand 17.12.2026 · [Übersicht](antigem-integration.md) · [Sicherung und Wiederherstellung](antigem-sichern.md) · [Gitea Actions](antigem-gitea.md)
 
+## Sitzungsmenü auf standalone-dev
+
+**AntiGem-2.0.9-Sessions.apk** · ARM64-Debug · `ai.antidev` · Version 2.0.9, Code 169 · Build aus `88365d55` · Sprachen `324ecb6`. Das Zertifikat stimmt mit dem Workspace-Build überein. Vor dem manuellen Aktualisieren offene Arbeiten speichern und laufende Sitzungen beenden. [Die beiden Ubuntu-Systeme im Terminal auswählen](antigem-container-und-pakete.md#ein-fenster-im-anderen-ubuntu-öffnen).
+
+| Prüfung am 17.12.2026 | Ergebnis |
+| --- | --- |
+| Automatisierte Tests | 152 ausgewählte Android-Unit-Tests in 29 Gruppen bestanden. Fünf neue Tests prüfen die Zielauswahl bei wechselnden Arbeitsumgebungen, mehreren Chroots und Gästen, fehlenden Installationen, geänderten Konten, Termux und SSH. Außerdem 37 Python-Tests und Tests in 17 Go-Paketen bestanden. |
+| Menü auf dem Gerät | Separate Test-App auf dem virtuellen Display mit 1080 × 2340 Pixeln bei 295 dpi, rund 586 dp Breite. Menüansicht mit Beispielzielen auf Deutsch und Englisch bedient. Chroot bei aktivem Gast zweimal gewählt, dann Gast bei aktivem Chroot. Der Stern blieb jeweils auf der Arbeitsumgebung. Die Zeilen waren 100 Pixel hoch, Termux ohne Installation deaktiviert. |
+| Startparameter | In der Test-App zwei Chroot-Installationen simuliert. Die echte Funktion `ChrootManager.terminalArgs` wählte den vorgegebenen Pfad, das Konto und `--quick`. Das Standardziel blieb erhalten. Ein ausgetauschtes Konto wurde abgewiesen. |
+| Umfang der Bedienprobe | Die Test-App ersetzte die Aktionen für Shell-Start und Verwaltung durch eine Ergebnisanzeige. Kein Root-Befehl für einen Shell-Start, kein Wechsel im laufenden AntiGem. Test-App anschließend entfernt und virtuellen Bildschirm geschlossen. |
+| APK | Signatur, X11-Paar, Archiv, DEX, Engine, BusyBox und beide Bridge-Binaries kontrolliert. 12.108 englische und 1.705 deutsche Texte, darunter jeweils 162 für Droidspaces. Sprachdateien aus dem Gitea-Buildverweis mit den lokalen Fassungen verglichen. |
+| Datei | 93.821.757 Bytes · SHA-256 `3a587391a4c8f627c37a1cac1f52af3cd061ea140843a85491a7bd07168efeb5` |
+
+**Nach der Installation** bei aktivem Gast aus dem Menü neben dem Blitz zwei echte Chroot-Fenster öffnen. In beiden `cat /proc/1/comm` prüfen. Im Chroot dieses Geräts steht `init`, im Gast `systemd`. Einen Schnellbefehl im jeweiligen Fenster einfügen. In der Seitenleiste prüfen, dass das normale Plus weiter den Gast öffnet. Danach über **Arbeitsumgebung verwalten → Trennen** zurückkehren und kontrollieren, dass die bestehenden Fenster erhalten bleiben.
+
 ## Gemeinsame Arbeitsumgebung auf standalone-dev
 
 **AntiGem-2.0.9-Workspace.apk** · ARM64-Debug · `ai.antidev` · Version 2.0.9, Code 169 · Build aus `5197874b` · Sprachen `bfc738d`. Das Zertifikat stimmt mit dem Gast-IDE-Build überein. Vor dem manuellen Aktualisieren offene Arbeiten speichern und laufende Sitzungen beenden. [Arbeitsumgebung auswählen und prüfen](antigem-container-und-pakete.md#die-gemeinsame-arbeitsumgebung-testen).

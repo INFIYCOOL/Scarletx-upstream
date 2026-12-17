@@ -44,6 +44,7 @@ Edit `scripts/changelog_dev.json` and run `python3 scripts/changelog_dev.py` to 
 - Pin Gitea builds to the matching English and German terminal menu strings from antigem_languages (324ecb6).
 - Document how to open a different Ubuntu per tab, keep Codex in its launch environment, check shared files and disconnect a guest workspace from the terminal.
 - Record how the upcoming guest installer must keep package selection, checks and installation bound to one guest when the user opens a different terminal.
+- Record the signed 2.0.9 Sessions APK, automated checks, and the isolated English and German device preview with simulated destinations.
 
 ## 2.0.9-beta.7
 
