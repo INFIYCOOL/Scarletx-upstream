@@ -17,6 +17,17 @@ class GuestBridgeTest {
             reply.replace("2.0.9", "2.0.8"), reply.replace("projects", "other"))) assertFalse(matches(invalid))
     }
 
+    @Test fun liveChannelStreamsOnlyTheDeclaredBinaryAndKeepsCredentialsOutOfArguments() {
+        val binary = File.createTempFile("session", ".test")
+        try {
+            binary.writeBytes(byteArrayOf(1, 0, 3, 10, 4))
+            val cmd = GuestBridge.command(guest, UbuntuGuest.account, share, binary)
+            assertTrue("head -c 5" in cmd && "--guest-ide" in cmd && "sha256sum" in cmd)
+            assertTrue("--name='ubuntu-2404' pid" in cmd && "--user=ubuntu --stdin run" in cmd)
+            assertFalse(listOf("token", "Bearer", "--port", "sudo", binary.absolutePath).any { it in cmd })
+        } finally { binary.delete() }
+    }
+
     @Test fun pipeChecksIdentityAndDigestWithoutStartingServices() {
         val binary = File.createTempFile("guest bridge", ".test")
         try {
