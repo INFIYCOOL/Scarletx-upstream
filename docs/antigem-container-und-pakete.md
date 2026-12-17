@@ -28,6 +28,31 @@ Die App filtert nach ARM64 und unterstützt aktuell Installationsprofile für **
 
 ## Sicher das richtige System treffen
 
+### „Use this“ und „Manage workspace“ verstehen
+
+Auf dem Testgerät steht `ubuntu-26.04` unter **Where agents run → Ubuntu chroot**. Die beiden Einträge `ubuntu-2404` und `debian-13` gehören zur **Droidspaces engine**. Ein grünes „Running“ bedeutet, dass das System läuft. Für die Auswahl sind zwei weitere Angaben wichtig.
+
+| Anzeige | Was sie bedeutet |
+| --- | --- |
+| **Phone default** / **Lokaler Standard** | Das Ubuntu, das AntiGem dauerhaft für die lokale Bridge, die lokalen Agentendienste und das normale Terminal auswählt. Unter „Where agents run“ steht dort „in use“. |
+| **Active workspace** / **Aktive Arbeitsumgebung** | Das aktuelle Ziel für IDE, Dateien, Run und das Standardterminal. Bei verbundenem Gast trägt dieser die Markierung. Das bisherige Chroot bleibt als lokaler Standard gespeichert. |
+
+Im Terminal auf das Sitzungssymbol neben dem Blitz tippen und **Manage workspace** (auf Deutsch **Arbeitsumgebung verwalten**) öffnen. Die Übersicht enthält beide Listen. Über **Manage** kommst du in die jeweilige Verwaltung. Das Antippen einer Zeile allein ändert keine Zuordnung.
+
+| Dein Ziel | Dein Weg |
+| --- | --- |
+| Den Gast verlassen und im bisherigen Chroot weiterarbeiten | Oben **Disconnect / Trennen** wählen und die Rückfrage bestätigen. Offene Gast-Terminals und der Container laufen weiter. |
+| Ein anderes registriertes Chroot als Standard verwenden | Nach dem Trennen beim gewünschten Chroot **Als lokalen Standard festlegen** wählen, Pfad und Konto prüfen. Bei einem aktiven PC oder Server zuerst unter **Where agents run** zum Telefon zurückkehren. |
+| Ein weiteres Chroot finden oder installieren | Im neuen Terminaldialog **Install another / find existing** öffnen. **Zur Liste hinzufügen** registriert ein gefundenes AntiGem-System. Eine Neuinstallation aus diesem Dialog lässt den bisherigen Standard ebenfalls bestehen. Du kannst anschließend den Wechsel prüfen oder abbrechen. |
+| Einmalig mit einem anderen System arbeiten | Unter **Neue Sitzung** das gewünschte System wählen. Die Verwaltungsseite eines Chroots hat außerdem einen eigenen Terminalknopf für genau diese Installation. |
+| Einen Gast auswählen | Beim Gast **Manage** öffnen, den Gast bei Bedarf starten und beim eingerichteten Benutzer **Als Arbeitsumgebung verwenden** wählen. |
+
+**Warum steht auf der alten Seite „Use this“?** In **Where agents run → Ubuntu chroot → Install another / find existing** übernimmt „Use this“ eine gefundene Installation mit AntiGem-Manifest direkt als lokalen Standard. Dazu speichert AntiGem unter anderem den Pfad und das Benutzerkonto und bietet an, die App neu zu öffnen. Ist bereits „in use“ beim gewünschten Ubuntu zu sehen, brauchst du diesen Schritt nicht. Bei mehreren registrierten Installationen gibt es dort auch Auswahlkreise für den Pfad. Ein dort ausgewählter Pfad wird für die Bridge beim Neustart wirksam. Eine aktive DS-Verbindung vorher trennen. „Adopt“ ist eine gesonderte Übernahme eines fremden oder älteren Linux-Systems, bei der AntiGem Prozesse anhalten und das Konto anpassen kann.
+
+**Vor „Wechseln und neu öffnen“** die Arbeit in allen Fenstern sichern. Diese Bestätigung prüft die gewählte Installation erneut, beendet bei einem Chroot-Wechsel die bisherige lokale Bridge und öffnet AntiGem neu. Laufende Agenten und Terminals können enden. Bei ungespeicherten IDE-Änderungen ist die Bestätigung gesperrt. Abbrechen behält den bisherigen Standard. Ein gerade hinzugefügtes Ubuntu bleibt in der Liste.
+
+**Der Projektordner bleibt beim ursprünglichen Chroot.** Die vorhandenen Container verwenden den beim Einrichten gespeicherten Pfad und Eigentümer von `~/projects`. Beim Wechsel auf ein zweites Chroot kopiert AntiGem weder Projekte noch Build-Tools. Bei einer abweichenden Freigabe kann die Gastprüfung fehlschlagen. Dann das ursprüngliche Ubuntu wieder als lokalen Standard wählen. Für einen zweiten Terminal-Tab reicht die einzelne Fensterauswahl.
+
 ### Ein Fenster im anderen Ubuntu öffnen
 
 Auf `standalone-dev` im Terminal neben dem Blitz auf das Sitzungssymbol tippen. Dieselben Ziele stehen in der Seitenleiste. **Der Stern markiert die Arbeitsumgebung.** Das normale Plus in der Seitenleiste öffnet das Standardterminal. Bei aktivem Gast ist das eine weitere Shell im Gast.
