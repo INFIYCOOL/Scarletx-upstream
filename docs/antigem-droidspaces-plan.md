@@ -4,6 +4,13 @@ Entwicklung `standalone-dev` · Freigabe `standalone` · [Gerätetest und Build]
 
 Die App verwaltet die Engine selbst. Terminal, IDE, Dateiansicht, Agenten und Builds sollen dieselbe ausgewählte Linux-Umgebung verwenden. Termux, Ubuntu-Chroot und bestehende Remote-Verbindungen bleiben erhalten. Die erste Gastdistribution ist Ubuntu 24.04 ARM64 mit systemd, eigenem Benutzer und NAT.
 
+## Gemeinsame Verwaltung aus dem Terminal
+
+1. **Zuständigkeiten.** Das Sitzungsmenü öffnet einzelne Fenster. „Arbeitsumgebung verwalten“ soll dagegen die lokalen Installationen und die Container gemeinsam zeigen. Die vorhandenen Karten, der Chroot-Manager, der Installationsdialog und die Gastverwaltung bleiben die Stellen für Details, Sicherung und Pakete. Beim Anzeigen nur den Bestand abfragen. Die Chroot-Liste bleibt auch bei einem Engine-Fehler benutzbar.
+2. **Lokaler Standard und aktive Arbeitsumgebung.** Die registrierten Chroots über ihren Pfad unterscheiden. Für den Gast den Namen und die Prozesskennung prüfen. Beim Trennen den bestehenden Dialog für offene Änderungen nutzen. Das Gastkonto, der lokale Standard und der Zustand „läuft“ haben unterschiedliche Bedeutungen.
+3. **Wechsel.** Im Terminal neue oder gefundene Systeme zunächst registrieren. Die eigentliche Wahl eines anderen lokalen Standards braucht eine Bestätigung mit Pfad, Konto, Projektfreigabe und Folgen für laufende Sitzungen. Bei aktiver Gast- oder Remote-Verbindung keine lokale Umschaltung im Hintergrund. Vor dem Wechsel das Ziel erneut prüfen. Eine alte lokale Bridge kann dieselben Ports belegen. Ausschließlich nach bestätigtem Wechsel die bisherige Chroot-Bridge beenden und AntiGem mit der neuen Auswahl wieder öffnen.
+4. **Prüfung.** Mehrere Installationen, gleiche Namen, Gastverbindung, veraltete Ziele und Abbruch mit Beispieldaten testen. Den produktiven Workspace, laufende Bridges und den Projektordner des Benutzers beim Test unverändert lassen. Anschließend wieder Schritt 6 verfolgen.
+
 ## Sitzungsmenü und nächster Ausbau
 
 **Umgesetzt auf `standalone-dev` am 17.12.2026.** Die Punkte 1 bis 3 sind im [Sitzungsmenü](antigem-container-und-pakete.md#ein-fenster-im-anderen-ubuntu-öffnen) enthalten. Beide Einstiege verwenden [dieselbe Ansicht](../app/src/main/java/ai/antigem/ui/components/SessionDestinations.kt) und [dieselbe Zielauswahl](../app/src/main/java/ai/antigem/data/local/SessionTargets.kt). Die [Prüfergebnisse](antigem-teststand.md) unterscheiden Tests mit Beispielzielen von echten Shell-Starts auf dem Gerät.
