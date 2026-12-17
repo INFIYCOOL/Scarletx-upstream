@@ -9,12 +9,13 @@ import android.net.Uri
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import ai.antigem.data.preferences.AuthPreferences
+import ai.antigem.data.jarvis.JarvisManagers
 import ai.antigem.data.remote.AgyHubClient
 import ai.antigem.data.remote.PromptExpansion
 import ai.antigem.domain.model.AgentKind
 import ai.antigem.domain.model.AiModel
-import ai.antigem.domain.model.ChatMessage
 import ai.antigem.domain.model.ChatAttachment
+import ai.antigem.domain.model.ChatMessage
 import ai.antigem.domain.model.Conversation
 import ai.antigem.domain.model.MessageRole
 import ai.antigem.domain.model.ModelQuota
@@ -798,14 +799,13 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
         }
         val jarvis = ai.antigem.data.jarvis.JarvisController
         val chatId = currentConversation.value?.id
-        // "/jarvis …": Jarvis answers in this very chat (its reply is added by JarvisChatNotes). The agent's own
-        // transcript is never touched, so nothing is sent to it and the message is not expanded.
-        if (jarvis.isAttached && jarvis.interceptChatCommand(chatId, content) == null) {
+        val attachments = _attachments.value
+        // "/jarvis …" is handled here; Jarvis answers in this chat and the agent's transcript is never touched.
+        if (jarvis.isAttached && jarvis.interceptChatCommand(chatId, content, attachments) == null) {
             ai.antigem.data.search.ChatSearchCache.onPromptSent(chatId, content)
             _attachments.value = emptyList()
             return true
         }
-        val attachments = _attachments.value
         // An explicit cancellation must always reach the running turn.
         if (isCodexActive && content.trim().equals("/stop", true) && attachments.isEmpty()) {
             stopStreaming()
@@ -1229,12 +1229,15 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
 
     private val _conversations = store.conversations
     /** Every conversation of the enabled agents, Jarvis' own chats included. */
-    val allConversations: StateFlow<List<Conversation>> = combine(_conversations, claudeBackend.conversations, openCodeBackend.conversations, combine(codexBackend.conversations, localBackend.conversations, dshBackend.conversations) { x, l, d -> Triple(x, l, d) }, enabledAgents) { agy, claude, openCode, codexLocalDsh, enabled ->
-        val (codex, local, dsh) = codexLocalDsh
+    val allConversations: StateFlow<List<Conversation>> = combine(_conversations, claudeBackend.conversations, openCodeBackend.conversations, combine(codexBackend.conversations, localBackend.conversations, dshBackend.conversations, JarvisManagers.managers) { x, l, d, managers -> AgentChats(x, l, d, managers) }, enabledAgents) { agy, claude, openCode, others, enabled ->
+        val (codex, local, dsh, managers) = others
+        // a guest's hidden chat is an implementation detail: it answers in the user's chat and is never listed
+        val hiddenGuests = managers.values.mapNotNull { m -> m.guestChatId.takeIf { id -> id.isNotBlank() } }.toSet()
         // a disabled agent's chats stay on disk but are not listed
         ((if (AgentKind.AGY in enabled) agy else emptyList()) + (if (AgentKind.CLAUDE in enabled) claude else emptyList()) +
             (if (AgentKind.OPENCODE in enabled) openCode else emptyList()) + (if (AgentKind.CODEX in enabled) codex else emptyList()) +
             (if (AgentKind.LOCAL in enabled) local else emptyList()) + (if (AgentKind.DSH in enabled) dsh else emptyList()))
+            .filter { it.id !in hiddenGuests }
             .sortedByDescending { it.updatedAt }
             // one row per id: the sidebar keys its rows by id and Compose crashes on a repeated key (the newest copy stays)
             .distinctBy { it.id }
@@ -2517,4 +2520,10 @@ private data class ExecutedToolResult(
     val exitCode: Int,
     val durationMs: Long,
     val status: String
+)
+private data class AgentChats(
+    val codex: List<Conversation>,
+    val local: List<Conversation>,
+    val dsh: List<Conversation>,
+    val managers: Map<String, ai.antigem.data.jarvis.JarvisManagers.Manager>
 )

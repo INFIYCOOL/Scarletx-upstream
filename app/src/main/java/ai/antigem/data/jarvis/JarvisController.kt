@@ -1305,40 +1305,43 @@ object JarvisController {
     }
 
     /**
-     * "/jarvis …" typed in a normal chat: Jarvis answers in that same chat (see [JarvisGuest]). Returns null when it
-     * took the message (the caller sends nothing to the agent), otherwise [text] unchanged.
+     * "/jarvis …" typed in a normal chat: Jarvis answers in that same chat (see [JarvisGuest]). The decision itself
+     * is [JarvisGuest.command] (pure); it returns [Command.AgentMessage] for everything that belongs to the chat's
+     * agent — ordinary messages and, when in-chat Jarvis is off, `/jarvis` lines too, which then reach the agent as
+     * ordinary text. Returns null when Jarvis took the message (the caller sends nothing to the agent), otherwise
+     * [text] unchanged.
      */
-    fun interceptChatCommand(chatId: String?, text: String): String? {
-        if (!attached || !JarvisPreferences.enabled.value || !JarvisPreferences.inChatEnabled.value) return text
+    fun interceptChatCommand(chatId: String?, text: String, attachments: List<ai.antigem.domain.model.ChatAttachment> = emptyList()): String? {
+        if (!attached || !JarvisPreferences.enabled.value) return text
         if (chatId.isNullOrBlank() || JarvisPreferences.isJarvisChat(chatId) || JarvisManagers.isTextManager(chatId)) return text
-        // [FORK-UNSHACKLE] /jarvis-autopilot <goal>: Jarvis takes over the chat and works to the goal
-        val autopilotGoal = JarvisGuest.parseAutopilot(text)
-        if (autopilotGoal != null) {
-            if (autopilotGoal.isEmpty()) {
-                JarvisChatNotes.add(chatId, "Usage: ${JarvisGuest.AUTOPILOT_TRIGGER} <goal>  (or ${JarvisGuest.AUTOPILOT_TRIGGER} stop)")
-                return null
+        return when (val c = JarvisGuest.command(text)) {
+            JarvisGuest.Command.AgentMessage -> text
+            JarvisGuest.Command.Usage -> {
+                JarvisChatNotes.add(chatId, L.jarvis.inChat.usage(JarvisGuest.trigger()))
+                null
             }
-            if (autopilotGoal.equals("stop", ignoreCase = true)) {
+            JarvisGuest.Command.Stop -> {
                 JarvisGuest.stop(chatId)
-                JarvisManagers.guestFor(chatId)?.let { JarvisManagers.setAutopilot(it.key, false) }
-                JarvisChatNotes.add(chatId, "Autopilot stopped.")
-                return null
+                null
             }
-            JarvisGuest.autopilot(chatId, autopilotGoal)
-            return null
+            JarvisGuest.Command.AutopilotUsage -> {
+                JarvisChatNotes.add(chatId, "Usage: ${JarvisGuest.AUTOPILOT_TRIGGER} <goal>  (or ${JarvisGuest.AUTOPILOT_TRIGGER} stop)")
+                null
+            }
+            JarvisGuest.Command.StopAutopilot -> {
+                JarvisGuest.stopAutopilot(chatId)
+                null
+            }
+            // [FORK-UNSHACKLE] /jarvis-autopilot <goal>: Jarvis works on the goal in the background; the chat's agent keeps its own messages
+            is JarvisGuest.Command.Autopilot -> {
+                JarvisGuest.autopilot(chatId, c.goal)
+                null
+            }
+            is JarvisGuest.Command.Question -> {
+                JarvisGuest.ask(chatId, c.text, attachments)
+                null
+            }
         }
-        val question = JarvisGuest.parse(text) ?: return text
-        val trigger = JarvisGuest.trigger()
-        if (question.isEmpty()) {
-            JarvisChatNotes.add(chatId, L.jarvis.inChat.usage(trigger))
-            return null
-        }
-        if (question.equals("stop", ignoreCase = true)) {
-            JarvisGuest.stop(chatId)
-            return null
-        }
-        JarvisGuest.ask(chatId, question)
-        return null
     }
 
     /**

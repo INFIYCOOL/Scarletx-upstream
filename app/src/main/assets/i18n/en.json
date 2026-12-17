@@ -3767,6 +3767,7 @@
     "jarvis.inChat.failed": "Jarvis couldn't answer: {message}",
     "jarvis.inChat.nothing": "Jarvis had nothing to add.",
     "jarvis.inChat.stalled": "Jarvis stopped making progress on that. Check the Jarvis panel, or try again.",
+    "jarvis.inChat.stopped": "Jarvis stopped.",
     "jarvis.commandCenter.jarvisVoiceChat": "Jarvis · voice chat",
     "jarvis.commandCenter.jarvisCommandCenter": "Jarvis command center",
     "jarvis.commandCenter.aTaskNeedsADecision": "A task needs a decision",

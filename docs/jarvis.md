@@ -345,6 +345,38 @@ filter in the chat list.
 With **Carry the conversation over** (default on), a new chat starts with the memory note and the last lines of the old
 conversation.
 
+### Calling Jarvis into any chat (`/jarvis`)
+
+With **Settings → Jarvis → In-chat → Call Jarvis into any chat** on, type `/jarvis <what you want>` in any normal chat.
+Jarvis answers in that same conversation, as a message marked **Jarvis**; the chat's agent is not sent the command and
+does not answer it.
+
+- **It has the chat's context.** The guest gets the recent user/agent messages, the project and the files attached to
+  your message (cloud chats get the file names, not local paths). Its own hidden chat keeps the back-and-forth, so
+  follow-ups stay continuous.
+- **Its hidden chat is not listed.** Jarvis works in a private chat behind the scenes; the sidebar shows only your chat.
+- **Two workers, one chat.** The chat's agent answers what you type plain; `/jarvis <what you want>` asks Jarvis.
+  Neither stops the other, so a running job is never killed to make room. Both replies appear in the same chat,
+  tagged apart (the agent's own messages vs. **Jarvis**). The `/jarvis` command itself is never sent to the agent,
+  so the agent does not answer that message too.
+- **Asking again:** type `/jarvis …` for another Jarvis answer; plain text goes to the chat's agent. `/jarvis stop`
+  stops the current Jarvis answer and cancels a running autopilot (the strip's Stop button does the same for the
+  answer).
+- **Busy:** a Jarvis question typed while Jarvis is still answering is queued (or refused, your setting). Autopilot
+  rounds wait for the chat's current turn instead, so a busy chat never skips a round.
+- **Autopilot:** `/jarvis-autopilot <goal>` starts a mission on the chat's guest and keeps Jarvis working in rounds
+  until it marks the mission done (`finished`), you stop it (`/jarvis-autopilot stop` or `/jarvis stop`), or the
+  round limit is reached (`paused`, mission kept). Continue a paused mission with `/jarvis-autopilot resume`.
+  Before each next round it waits (bounded) for the guest's adopted task in your chat, so the manager sees the
+  agent's result rather than a partial transcript.
+- **In-chat off:** with the setting off, `/jarvis …` lines are not swallowed; they reach the chat's agent as
+  ordinary text.
+- The chat stays a normal chat: the agent's own transcript is never touched, and the chat is not listed as a
+  Jarvis chat.
+
+**Who runs the guest:** the chat's own agent by default; Settings → Jarvis → In-chat → Which agent answers can use
+Jarvis' agent instead.
+
 **Speaking while Jarvis is still working** (Listening and sending): **Corrections interrupt** (default: "no, wait…",
 "actually…", "instead…" stop the current turn and switch to your new words), **Wait for it**, or **Always interrupt**.
 
@@ -396,6 +428,8 @@ Everything lives in **Settings → Jarvis**. Defaults in bold.
 | | Fresh chat after idle time / after messages | **Never** / … |
 | | Carry the conversation over | **on** / off |
 | | Jarvis memory | free text (Jarvis edits it too) |
+| In-chat | Call Jarvis into any chat | on / **off** |
+| | Trigger; which agent answers; read answers aloud; busy policy | `/jarvis` / the chat's agent (or Jarvis' agent) / off / queue or refuse |
 
 ---
 

@@ -57,7 +57,7 @@ object SlashCommandsCache {
             SlashCommandItem(APP_CONTEXT, "/$APP_CONTEXT", L.remote.slashCommandsCache.contextWindowUsageWhatFills, "app"),
             // [FORK-UNSHACKLE] discover Jarvis' in-chat commands in the "/" menu
             SlashCommandItem("jarvis", "/jarvis", "Ask Jarvis in this chat", "app", argumentHint = "<question>"),
-            SlashCommandItem("jarvis-autopilot", "/jarvis-autopilot", "Let Jarvis take over this chat and work to the goal (stop: \"/jarvis-autopilot stop\")", "app", argumentHint = "<goal>")
+            SlashCommandItem("jarvis-autopilot", "/jarvis-autopilot", "Let Jarvis take over this chat and work to the goal (stop: \"/jarvis-autopilot stop\", continue paused: \"/jarvis-autopilot resume\")", "app", argumentHint = "<goal>")
         )
 
     private val _commands = MutableStateFlow(appItems)
