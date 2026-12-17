@@ -800,7 +800,7 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
         val jarvis = ai.antigem.data.jarvis.JarvisController
         val chatId = currentConversation.value?.id
         val attachments = _attachments.value
-        // "/jarvis …" is handled here; Jarvis answers in this chat and the agent's transcript is never touched.
+        // [FORK-UNSHACKLE] "/jarvis …" is handled here; Jarvis answers in this chat and the agent's transcript is never touched.
         if (jarvis.isAttached && jarvis.interceptChatCommand(chatId, content, attachments) == null) {
             ai.antigem.data.search.ChatSearchCache.onPromptSent(chatId, content)
             _attachments.value = emptyList()
@@ -1231,7 +1231,7 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
     /** Every conversation of the enabled agents, Jarvis' own chats included. */
     val allConversations: StateFlow<List<Conversation>> = combine(_conversations, claudeBackend.conversations, openCodeBackend.conversations, combine(codexBackend.conversations, localBackend.conversations, dshBackend.conversations, JarvisManagers.managers) { x, l, d, managers -> AgentChats(x, l, d, managers) }, enabledAgents) { agy, claude, openCode, others, enabled ->
         val (codex, local, dsh, managers) = others
-        // a guest's hidden chat is an implementation detail: it answers in the user's chat and is never listed
+        // [FORK-UNSHACKLE] a guest's hidden chat is an implementation detail: it answers in the user's chat and is never listed
         val hiddenGuests = managers.values.mapNotNull { m -> m.guestChatId.takeIf { id -> id.isNotBlank() } }.toSet()
         // a disabled agent's chats stay on disk but are not listed
         ((if (AgentKind.AGY in enabled) agy else emptyList()) + (if (AgentKind.CLAUDE in enabled) claude else emptyList()) +

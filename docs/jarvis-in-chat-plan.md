@@ -129,6 +129,27 @@ No modes, no `/agent`/`/chat` handoff, no auto-stop of the chat's agent.
   are not dropped.
 - Regression: voice Jarvis, tasks, teams, and the command center still work; fork locks/upstream URLs intact.
 
+### Phase 5 results (on the CI-signed F2.0.10 debug APK, commit ca2b36a3, installed in place with data kept)
+
+- Passed: `/jarvis` answers in-chat; a plain message reaches the agent; `/jarvis` sent while an agent shell
+  job (`sleep 25`) was running answered without stopping it (the job ended `exit 0`).
+- Passed: two rapid `/jarvis` messages queued ("still answering the previous question; this one goes next")
+  and both answers arrived in order.
+- Passed: `/jarvis stop` cut an answer mid-count (1..300 of 5000) and showed "Jarvis stopped."; a new
+  `/jarvis` afterwards answered normally.
+- Passed: `/jarvis-autopilot <goal>` ran a round, answered, and reported "Autopilot finished after 1 round(s)."
+- Passed: `/jarvis` during autopilot was answered while autopilot kept running (4 more rounds); the nudge
+  limit then reported "Autopilot paused after 4 round(s); the mission is still active. Run
+  /jarvis-autopilot resume to continue."; `resume` ran more rounds; `/jarvis stop` during autopilot showed
+  "Jarvis stopped." and no further rounds ran.
+- Passed: with In-chat off, `/jarvis …` reached the chat's agent as ordinary text and was answered by it.
+- Passed: the hidden guest chat is not listed in the sidebar; the Jarvis and Teams tabs render.
+- Not exercised on device: voice (no microphone through the automation), attachment passthrough, and the
+  manager seeing an agent result at the round boundary (needs a long multi-agent mission). Covered by the
+  local unit tests where possible.
+- Note: the app's Remote/SSH reverse tunnel can drop while the phone is idle; reconnecting the app's SSH
+  session restores the MCP bridge (adb/Shizuku), no screen unlock needed for that.
+
 ## Out of scope / non-goals
 
 - Do not reintroduce Jarvis mode, `/agent`/`/chat` handoff, or stopping the chat's agent to answer `/jarvis`.

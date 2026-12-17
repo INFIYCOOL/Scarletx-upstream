@@ -79,9 +79,10 @@ object JarvisGuest {
     }
 
     /** The one-turn-at-a-time core; [env] wires it to the real Jarvis machinery (see [TurnCoordinator]). */
-    private val coordinator = TurnCoordinator(JarvisController.scopeForDrivers, env)
+    private val coordinator = TurnCoordinator(JarvisController.scopeForDrivers, env) // [FORK-UNSHACKLE]
 
     /** What autopilot needs from the real mission store, the chat and the settings (see [AutopilotRunner]). */
+    // [FORK-UNSHACKLE] autopilot rounds share the chat's single turn
     private val autopilotEnv = object : AutopilotRunner.Env {
         override fun begin(chatId: String, goal: String): Boolean {
             val key = JarvisManagers.guestKey(chatId)

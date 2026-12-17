@@ -1,5 +1,6 @@
 package ai.antigem.data.jarvis
 
+// [FORK-UNSHACKLE] truthful autopilot rounds (see docs/jarvis-in-chat-plan.md)
 /**
  * The autopilot loop of [JarvisGuest], kept free of Android classes so its round/outcome rules are unit-tested
  * ([AutopilotRunnerTest]). Each round is a real turn on the same [TurnCoordinator] `/jarvis` uses: the loop waits

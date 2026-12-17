@@ -9,6 +9,7 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import java.util.concurrent.ConcurrentHashMap
 
+// [FORK-UNSHACKLE] in-chat turn core (see docs/jarvis-in-chat-plan.md)
 /**
  * The one-turn-at-a-time core of the in-chat guest ([JarvisGuest]): coordination only, no Android classes, so
  * the stop/queue rules are unit-tested without a device ([TurnCoordinatorTest]). [Env] does the real work —
