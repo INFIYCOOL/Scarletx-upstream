@@ -1,4 +1,4 @@
-# AntiGem Unified
+# Antigem Unofficial
 
 One app built from five AntiGem editions. The base is
 [pranay-shah-live/antigem-fork](https://github.com/pranay-shah-live/antigem-fork) at `vF2.0.10-debug`,

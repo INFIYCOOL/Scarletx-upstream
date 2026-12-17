@@ -1,4 +1,4 @@
-name: Build Unified (chroot)
+name: Build Antigem Unofficial (chroot)
 
 # Chroot build of the unified app: the arm64 APK that also carries the Linux
 # bridge (agy_ide_bridge_linux.xz) for the rooted Ubuntu chroot.
