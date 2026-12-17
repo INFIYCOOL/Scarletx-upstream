@@ -24,6 +24,7 @@ import (
 	// Let's Encrypt roots for Android 7.0 (its system store has none); see pkg/androidcerts
 	_ "gemini-server/pkg/androidcerts"
 	"gemini-server/pkg/attention"
+	"gemini-server/pkg/buildinfo"
 	"gemini-server/pkg/checkpoint"
 	"gemini-server/pkg/claude"
 	"gemini-server/pkg/codex"
@@ -157,7 +158,29 @@ func stdoutIsTerminal() bool {
 	return err == nil && fi.Mode()&os.ModeCharDevice != 0
 }
 
+// A bounded request on the private Droidspaces pipe. Run before config.LoadConfig:
+// no token files, network listeners, agent startup or changes to the caller's project.
+func guestProbe(input io.Reader, output io.Writer) error {
+	challenge, err := io.ReadAll(io.LimitReader(input, 33))
+	if err != nil || len(challenge) != 32 || strings.Trim(string(challenge), "0123456789abcdef") != "" {
+		return fmt.Errorf("invalid guest probe")
+	}
+	dir, err := os.Getwd()
+	if err != nil {
+		return err
+	}
+	return json.NewEncoder(output).Encode(map[string]any{
+		"version": buildinfo.Version(), "uid": os.Getuid(), "directory": dir, "challenge": string(challenge),
+	})
+}
+
 func main() {
+	if len(os.Args) > 1 && os.Args[1] == "--guest-probe" {
+		if len(os.Args) != 2 || guestProbe(os.Stdin, os.Stdout) != nil {
+			os.Exit(1)
+		}
+		return
+	}
 	// `agy_ide_bridge relocate-debs …`: AntiGem's apt hook and dpkg wrapper rewrite Termux .debs with it (see
 	// pkg/relocate); nothing of the bridge itself starts
 	if len(os.Args) > 1 && os.Args[1] == "relocate-debs" {

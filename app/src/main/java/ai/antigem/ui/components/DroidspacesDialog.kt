@@ -9,6 +9,7 @@ import ai.antigem.i18n.L
 import ai.antigem.data.local.droidspaces.Engine
 import ai.antigem.data.local.droidspaces.EngineStatus
 import ai.antigem.data.local.droidspaces.GuestShortcut
+import ai.antigem.data.local.droidspaces.GuestBridge
 import ai.antigem.data.local.droidspaces.UbuntuGuest
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -80,6 +81,7 @@ internal fun DroidspacesDialog(
     var setup by remember { mutableStateOf<EngineStatus?>(null) }
     var stop by remember { mutableStateOf<Droidspaces.Container?>(null) }
     var verified by remember { mutableStateOf(false) }
+    var bridgeChecked by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     var containers by remember { mutableStateOf(emptyList<Droidspaces.Container>()) }
     var selected by remember { mutableStateOf<Droidspaces.Container?>(null) }
@@ -107,6 +109,7 @@ internal fun DroidspacesDialog(
 
     suspend fun select(container: Droidspaces.Container?) {
         verified = false
+        bridgeChecked = false
         account = null
         details = null
         selected = container
@@ -301,6 +304,17 @@ internal fun DroidspacesDialog(
                             if (guest.name == UbuntuGuest.NAME) {
                                 val managed = Droidspaces.setupAccount(info, status?.projects)
                                 if (managed != null && user == managed) {
+                                    OutlinedButton(onClick = {
+                                        perform(t.checking) {
+                                            bridgeChecked = false
+                                            GuestBridge.check(context, info, status?.projects)
+                                            bridgeChecked = true
+                                        }
+                                    }, enabled = ready, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
+                                        Text(t.bridgeCheck)
+                                    }
+                                    Text(if (bridgeChecked) "${t.bridgePassed} · ${ai.antigem.BuildConfig.VERSION_NAME} · UID ${managed.uid}"
+                                        else t.bridgeHint, style = MaterialTheme.typography.bodySmall)
                                     OutlinedButton(onClick = { sudoTarget = info }, enabled = ready,
                                         modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
                                         Icon(Icons.Outlined.Lock, null)

@@ -12393,7 +12393,10 @@
     "droidspaces.sudoExplain": "Set or replace the password for ubuntu in this container and grant it administrator rights there. Use a new password. Anyone with this password and access to the account can run commands as root in the guest.",
     "droidspaces.sudoPrompt": "Wait for the prompt, then type the new password twice. The terminal hides your input.",
     "droidspaces.sudoReady": "Setup complete. Open a new Droidspaces shell and run sudo apt update.",
-    "droidspaces.sudoFailed": "Setup did not finish. Check the terminal output before trying again."
+    "droidspaces.sudoFailed": "Setup did not finish. Check the terminal output before trying again.",
+    "droidspaces.bridgeCheck": "Test IDE bridge in this container",
+    "droidspaces.bridgePassed": "Bridge responded in the project folder",
+    "droidspaces.bridgeHint": "Run a temporary copy as the selected user. The active IDE and agents stay connected to their current environment."
   },
   "notes": {
     "settings.language.aiOff": "Segmented button: the agent picks its reply language",

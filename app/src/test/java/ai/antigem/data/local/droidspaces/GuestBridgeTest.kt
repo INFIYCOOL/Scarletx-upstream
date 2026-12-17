@@ -1,0 +1,37 @@
+package ai.antigem.data.local.droidspaces
+
+import java.io.File
+import org.junit.Assert.*
+import org.junit.Test
+
+class GuestBridgeTest {
+    private val share = ProjectsShare("/data/local/antigem/ubuntu-26.04", "ubuntu", 10459)
+    private val challenge = "abcdef01".repeat(4)
+    private val guest = Droidspaces.Container("ubuntu-2404", 172)
+
+    @Test fun staleOrWrongGuestCannotPass() {
+        val reply = """{"challenge":"$challenge","uid":1000,"version":"2.0.9","directory":"/home/ubuntu/projects"}"""
+        fun matches(value: String) = GuestBridge.matches(value, challenge, "2.0.9", UbuntuGuest.account)
+        assertTrue(matches(reply))
+        for (invalid in listOf("", "garbage", reply.replace(challenge, "old"), reply.replace("1000", "0"),
+            reply.replace("2.0.9", "2.0.8"), reply.replace("projects", "other"))) assertFalse(matches(invalid))
+    }
+
+    @Test fun pipeChecksIdentityAndDigestWithoutStartingServices() {
+        val binary = File.createTempFile("guest bridge", ".test")
+        try {
+            binary.writeText("abc")
+            val command = GuestBridge.command(guest, UbuntuGuest.account, share, binary, challenge)
+            assertEquals(2, command.split("--name='ubuntu-2404' pid").size - 1)
+            assertTrue(command.contains("--user=ubuntu --stdin run"))
+            assertTrue(command.contains("ba7816bf8f01cfea414140de5dae2223"))
+            assertTrue(command.contains("--guest-probe"))
+            assertFalse(command.contains(" start "))
+            assertFalse(command.contains("--bind"))
+            assertFalse(command.contains("sudo"))
+            assertTrue(runCatching { GuestBridge.command(guest.copy(pid = null), UbuntuGuest.account, share, binary, challenge) }.isFailure)
+        } finally {
+            binary.delete()
+        }
+    }
+}

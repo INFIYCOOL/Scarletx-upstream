@@ -67,7 +67,7 @@ internal class Droidspaces(
         require(container.pid == null)
         // The user explicitly chose Start. Let Droidspaces load its stored settings.
         try {
-            val check = if (container.name == UbuntuGuest.NAME) workspaceGuard(share) else ""
+            val check = if (container.name == UbuntuGuest.NAME) workspaceGuard(container, share) else ""
             execute(check + "exec ${named(container)} start >/dev/null", 60_000)
         } catch (e: Failure) {
             if (e.problem == Problem.FAILED) throw Failure(Problem.START_FAILED)
@@ -82,7 +82,7 @@ internal class Droidspaces(
     /** A plain bind fallback can succeed without actually giving the mapped user write access. */
     suspend fun checkProjects(container: Container, share: ProjectsShare?, unprivileged: Boolean = true) {
         require(container.name == UbuntuGuest.NAME)
-        val preflight = workspaceGuard(share)
+        val preflight = workspaceGuard(container, share)
         val projects = requireNotNull(share).source
         val uid = if (unprivileged) UbuntuGuest.account.uid else share.owner
         val token = ".antigem-write-" + java.util.UUID.randomUUID()
@@ -151,9 +151,9 @@ internal class Droidspaces(
     companion object {
         const val BASE = "/data/local/antigem/droidspaces"
         const val BINARY = "$BASE/bin/droidspaces"
-        private fun workspaceGuard(share: ProjectsShare?): String {
+        internal fun workspaceGuard(container: Container, share: ProjectsShare?): String {
             if (share == null) throw Failure(Problem.WORKSPACE)
-            val dir = "$BASE/Containers/${UbuntuGuest.NAME}"
+            val dir = "$BASE/Containers/${container.name}"
             val marker = "$dir/.antigem-projects"
             val path = RunCommand.quote(share.source)
             return "[ -f '$marker' ] && [ ! -L '$marker' ] && " +
@@ -179,9 +179,9 @@ internal class Droidspaces(
             exit 0
         """.trimIndent()
 
-        private fun named(c: Container) = "$BINARY --name=${RunCommand.quote(c.name)}"
+        internal fun named(c: Container) = "$BINARY --name=${RunCommand.quote(c.name)}"
 
-        private fun guard(c: Container) =
+        internal fun guard(c: Container) =
             "[ \"\$(${named(c)} pid)\" = '${requireNotNull(c.pid)}' ] || exit 45"
 
         private fun JsonObject.text(key: String) = this[key]?.jsonPrimitive?.content.orEmpty()
@@ -242,7 +242,7 @@ internal class Droidspaces(
         fun setupSudoArgs(details: Details, share: ProjectsShare?): Array<String> {
             val account = requireNotNull(setupAccount(details, share))
             val container = details.container
-            val line = workspaceGuard(share) + "${guard(container)}; exec ${named(container)} run -- /bin/sh -c " +
+            val line = workspaceGuard(container, share) + "${guard(container)}; exec ${named(container)} run -- /bin/sh -c " +
                 RunCommand.quote(sudoSetup(account.uid))
             return arrayOf("sh", "-c", "exec su -c ${RunCommand.quote(line)}")
         }
