@@ -51,6 +51,7 @@ fun GitSourceControlView(
     onOpenTerminal: (String) -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val workspace = LocalIdeWorkspace.current
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     // bigger row buttons while TalkBack is on
@@ -107,11 +108,11 @@ fun GitSourceControlView(
     fun refreshGitData() {
         val projPath = activeProject?.path ?: return
         scope.launch {
-            val s = GitApiClient.getStatus(projPath)
+            val s = workspace.git.getStatus(projPath)
             status = s
             if (s != null && s.isGitRepo) {
-                branches = GitApiClient.getBranches(projPath)
-                commitLogs = GitApiClient.getLog(projPath, 20)
+                branches = workspace.git.getBranches(projPath)
+                commitLogs = workspace.git.getLog(projPath, 20)
             } else {
                 branches = emptyList()
                 commitLogs = emptyList()
@@ -133,7 +134,7 @@ fun GitSourceControlView(
         while (true) {
             delay(3000)
             val projPath = activeProject?.path ?: continue
-            val freshStatus = GitApiClient.getStatus(projPath)
+            val freshStatus = workspace.git.getStatus(projPath)
             if (freshStatus != null && freshStatus != status) {
                 status = freshStatus
             }
@@ -231,7 +232,7 @@ fun GitSourceControlView(
                                         val projPath = activeProject?.path ?: return@DropdownMenuItem
                                         scope.launch {
                                             isOperating = true
-                                            val ok = GitApiClient.checkoutBranch(projPath, b.name, create = false)
+                                            val ok = workspace.git.checkoutBranch(projPath, b.name, create = false)
                                             if (ok) {
                                                 refreshGitData()
                                                 Toast.makeText(context, L.ide.gitSourceControlView.switchedToName(b.name), Toast.LENGTH_SHORT).show()
@@ -327,7 +328,7 @@ fun GitSourceControlView(
                                         val projPath = activeProject?.path ?: return@DropdownMenuItem
                                         scope.launch {
                                             isOperating = true
-                                            val ok = GitApiClient.stashPop(projPath)
+                                            val ok = workspace.git.stashPop(projPath)
                                             refreshGitData()
                                             Toast.makeText(context, if (ok) L.ide.gitSourceControlView.stashApplied else L.ide.gitSourceControlView.stashPopFailed, Toast.LENGTH_SHORT).show()
                                             isOperating = false
@@ -345,7 +346,7 @@ fun GitSourceControlView(
                         val projPath = activeProject?.path ?: return@IconButton
                         scope.launch {
                             isLoadingConfig = true
-                            val cfg = GitApiClient.getConfig(projPath)
+                            val cfg = workspace.git.getConfig(projPath)
                             if (cfg != null) {
                                 configUserName = cfg.userName
                                 configUserEmail = cfg.userEmail
@@ -439,7 +440,7 @@ fun GitSourceControlView(
                                 val projPath = activeProject?.path ?: return@Button
                                 scope.launch {
                                     isOperating = true
-                                    val res = GitApiClient.initRepo(projPath)
+                                    val res = workspace.git.initRepo(projPath)
                                     if (res.success) {
                                         Toast.makeText(context, L.ide.gitSourceControlView.gitRepositoryInitialized, Toast.LENGTH_SHORT).show()
                                         refreshGitData()
@@ -517,7 +518,7 @@ fun GitSourceControlView(
                     val projPath = activeProject?.path ?: return@Button
                     scope.launch {
                         isOperating = true
-                        val cfg = GitApiClient.getConfig(projPath)
+                        val cfg = workspace.git.getConfig(projPath)
                         isOperating = false
                         if (cfg == null || cfg.userName.isBlank() || cfg.userEmail.isBlank()) {
                             if (cfg != null) {
@@ -590,7 +591,7 @@ fun GitSourceControlView(
                                 onAction = {
                                     val projPath = activeProject?.path ?: return@GitFileRow
                                     scope.launch {
-                                        GitApiClient.unstage(projPath, listOf(file.path))
+                                        workspace.git.unstage(projPath, listOf(file.path))
                                         refreshGitData()
                                     }
                                 },
@@ -623,7 +624,7 @@ fun GitSourceControlView(
                                         onClick = {
                                             val projPath = activeProject?.path ?: return@IconButton
                                             scope.launch {
-                                                GitApiClient.stage(projPath, emptyList())
+                                                workspace.git.stage(projPath, emptyList())
                                                 refreshGitData()
                                             }
                                         },
@@ -644,7 +645,7 @@ fun GitSourceControlView(
                                 onAction = {
                                     val projPath = activeProject?.path ?: return@GitFileRow
                                     scope.launch {
-                                        GitApiClient.stage(projPath, listOf(file.path))
+                                        workspace.git.stage(projPath, listOf(file.path))
                                         refreshGitData()
                                     }
                                 },
@@ -680,7 +681,7 @@ fun GitSourceControlView(
                                         onClick = {
                                             val projPath = activeProject?.path ?: return@IconButton
                                             scope.launch {
-                                                GitApiClient.stage(projPath, untracked.map { it.path })
+                                                workspace.git.stage(projPath, untracked.map { it.path })
                                                 refreshGitData()
                                             }
                                         },
@@ -701,7 +702,7 @@ fun GitSourceControlView(
                                 onAction = {
                                     val projPath = activeProject?.path ?: return@GitFileRow
                                     scope.launch {
-                                        GitApiClient.stage(projPath, listOf(file.path))
+                                        workspace.git.stage(projPath, listOf(file.path))
                                         refreshGitData()
                                     }
                                 },
@@ -746,7 +747,7 @@ fun GitSourceControlView(
                             historyExpanded = !historyExpanded
                             if (historyExpanded && commitLogs.isEmpty()) {
                                 val projPath = activeProject?.path ?: return@SectionHeader
-                                scope.launch { commitLogs = GitApiClient.getLog(projPath, 20) }
+                                scope.launch { commitLogs = workspace.git.getLog(projPath, 20) }
                             }
                         }
                     )
@@ -771,7 +772,7 @@ fun GitSourceControlView(
                                     if (details == null && activeProject != null) {
                                         loadingCommitHash = commit.hash
                                         scope.launch {
-                                            val d = GitApiClient.getCommitDetails(activeProject.path, commit.hash)
+                                            val d = workspace.git.getCommitDetails(activeProject.path, commit.hash)
                                             if (d != null) {
                                                 commitDetailsCache = commitDetailsCache + (commit.hash to d)
                                             }
@@ -783,8 +784,8 @@ fun GitSourceControlView(
                             onOpenFileDiff = { filePath ->
                                 val projPath = activeProject?.path ?: return@CommitLogRow
                                 scope.launch {
-                                    val diffText = GitApiClient.getCommitFileDiff(projPath, commit.hash, filePath) ?: ""
-                                    IdeDaemonManager.openDiffTab(filePath, diffText, false, commit.hash)
+                                    val diffText = workspace.git.getCommitFileDiff(projPath, commit.hash, filePath) ?: ""
+                                    workspace.openDiffTab(filePath, diffText, false, commit.hash)
                                 }
                             }
                         )
@@ -975,7 +976,7 @@ fun GitSourceControlView(
                         }
                         scope.launch {
                             isOperating = true
-                            val res = GitApiClient.setConfig(
+                            val res = workspace.git.setConfig(
                                 projectPath = projPath,
                                 userName = configUserName.trim(),
                                 userEmail = configUserEmail.trim(),
@@ -1105,7 +1106,7 @@ fun GitSourceControlView(
                         if (name.isNotBlank()) {
                             scope.launch {
                                 isOperating = true
-                                val ok = GitApiClient.checkoutBranch(projPath, name, create = true)
+                                val ok = workspace.git.checkoutBranch(projPath, name, create = true)
                                 if (ok) {
                                     refreshGitData()
                                     Toast.makeText(context, L.ide.gitSourceControlView.branchNameCreatedActive(name), Toast.LENGTH_SHORT).show()
@@ -1176,7 +1177,7 @@ fun GitSourceControlView(
                         val projPath = activeProject?.path ?: return@TextButton
                         scope.launch {
                             isOperating = true
-                            val ok = GitApiClient.stash(projPath, stashMessage.trim())
+                            val ok = workspace.git.stash(projPath, stashMessage.trim())
                             if (ok) {
                                 refreshGitData()
                                 Toast.makeText(context, L.ide.gitSourceControlView.changesStashed, Toast.LENGTH_SHORT).show()
@@ -1216,7 +1217,7 @@ fun GitSourceControlView(
                         val projPath = activeProject?.path ?: return@Button
                         scope.launch {
                             isOperating = true
-                            GitApiClient.discard(projPath, listOf(filePath))
+                            workspace.git.discard(projPath, listOf(filePath))
                             refreshGitData()
                             isOperating = false
                         }
@@ -1248,7 +1249,7 @@ fun GitSourceControlView(
                         val projPath = activeProject?.path ?: return@Button
                         scope.launch {
                             isOperating = true
-                            GitApiClient.discard(projPath, emptyList())
+                            workspace.git.discard(projPath, emptyList())
                             refreshGitData()
                             isOperating = false
                         }
@@ -1281,7 +1282,7 @@ fun GitSourceControlView(
                         val untrackedPaths = status?.untrackedFiles?.map { it.path } ?: emptyList()
                         scope.launch {
                             isOperating = true
-                            GitApiClient.discard(projPath, untrackedPaths)
+                            workspace.git.discard(projPath, untrackedPaths)
                             refreshGitData()
                             isOperating = false
                         }
@@ -1315,7 +1316,7 @@ fun GitSourceControlView(
                         scope.launch {
                             isOperating = true
                             val stagedPaths = status?.stagedFiles?.map { it.path } ?: emptyList()
-                            GitApiClient.unstage(projPath, stagedPaths)
+                            workspace.git.unstage(projPath, stagedPaths)
                             refreshGitData()
                             isOperating = false
                         }
@@ -1347,7 +1348,7 @@ fun GitSourceControlView(
                         val projPath = activeProject?.path ?: return@Button
                         scope.launch {
                             isOperating = true
-                            val res = GitApiClient.pullDetailed(projPath)
+                            val res = workspace.git.pullDetailed(projPath)
                             refreshGitData()
                             if (res.success) {
                                 Toast.makeText(context, L.ide.gitSourceControlView.gitPullSuccessful, Toast.LENGTH_SHORT).show()
@@ -1378,7 +1379,7 @@ fun GitSourceControlView(
         var checking by remember { mutableStateOf(true) }
         var config by remember { mutableStateOf<GitConfig?>(null) }
         LaunchedEffect(folder) {
-            config = folder?.let { GitApiClient.getConfig(it) }
+            config = folder?.let { workspace.git.getConfig(it) }
             checking = false
         }
         val info = config?.push
@@ -1437,7 +1438,7 @@ fun GitSourceControlView(
                         val projPath = activeProject?.path ?: return@Button
                         scope.launch {
                             isOperating = true
-                            val res = GitApiClient.pushDetailed(projPath, info?.review)
+                            val res = workspace.git.pushDetailed(projPath, info?.review)
                             refreshGitData()
                             if (res.success) {
                                 Toast.makeText(context, L.ide.gitSourceControlView.gitPushSuccessful, Toast.LENGTH_SHORT).show()
@@ -1492,9 +1493,9 @@ fun GitSourceControlView(
                         scope.launch {
                             isOperating = true
                             if (status?.stagedFiles.isNullOrEmpty()) {
-                                GitApiClient.stage(projPath, emptyList())
+                                workspace.git.stage(projPath, emptyList())
                             }
-                            val res = GitApiClient.commitDetailed(projPath, commitMessage.trim())
+                            val res = workspace.git.commitDetailed(projPath, commitMessage.trim())
                             if (res.success) {
                                 commitMessage = ""
                                 refreshGitData()

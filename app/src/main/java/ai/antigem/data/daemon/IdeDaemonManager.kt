@@ -2,7 +2,6 @@ package ai.antigem.data.daemon
 
 import android.content.Context
 import android.util.Log
-import ai.antigem.data.preferences.AuthPreferences
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -46,9 +45,29 @@ enum class TabDiskUpdateResult {
     CONFLICT_DETECTED
 }
 
-object IdeDaemonManager {
+object IdeDaemonManager : IdeWorkspace()
 
-    private const val TAG = "IdeDaemonManager"
+/** Tabs, refreshes and pending requests stay with the workspace that created them. */
+open class IdeWorkspace internal constructor(
+    internal val guest: ai.antigem.data.local.LinuxRuntime.Guest? = null,
+    internal val api: EditorApi = IdeApiClient,
+    internal val git: WorkspaceGit = GitApiClient
+) {
+    internal val target get() = guest?.key ?: ai.antigem.data.ide.RunConfigManager.target
+    internal val files = if (guest == null) ai.antigem.data.files.FileExplorerApi else ai.antigem.data.files.WorkspaceFiles(api)
+    internal fun guestState(connected: Boolean) {
+        check(guest != null)
+        _status.value = if (connected) DaemonStatus.RUNNING else DaemonStatus.ERROR
+        _statusMessage.value = guest.tabLabel(guest.user.name)
+        if (connected) _serverReconnectedEvent.tryEmit(Unit)
+    }
+    internal fun disposeGuest() {
+        check(guest != null)
+        scope.cancel()
+    }
+
+
+    private val TAG = "IdeDaemonManager"
     private val timeFormat = SimpleDateFormat("HH:mm:ss", Locale.getDefault())
 
     private val _status = MutableStateFlow(DaemonStatus.STOPPED)
@@ -76,15 +95,15 @@ object IdeDaemonManager {
     val openTabs: StateFlow<List<OpenTab>> = _openTabs.asStateFlow()
 
     suspend fun loadProjects(conversations: List<ai.antigem.domain.model.Conversation> = emptyList()): List<ProjectItem> = withContext(Dispatchers.IO) {
-        var daemonList = IdeApiClient.getProjects()
-        if (daemonList.isEmpty()) {
-            val httpUrl = AuthPreferences.currentBridgeHttpUrl
+        var daemonList = api.getProjects()
+        if (guest == null && daemonList.isEmpty()) {
+            val httpUrl = api.baseUrl
             val res = ai.antigem.data.remote.AgyBridgeService().fetchProjects(httpUrl)
             if (res.isSuccess) {
                 daemonList = res.getOrThrow().map { ProjectItem(it.name, it.path) }
             }
         }
-        val merged = mergeProjects(conversations, daemonList, _activeProject.value)
+        val merged = mergeProjects(if (guest == null) conversations else emptyList(), daemonList, _activeProject.value)
         _projects.value = merged
         if (_activeProject.value == null && merged.isNotEmpty()) {
             _activeProject.value = merged.first()
@@ -102,7 +121,7 @@ object IdeDaemonManager {
 
     @Synchronized
     fun init(context: Context) {
-        if (prefs != null) return
+        if (guest != null || prefs != null) return
         prefs = context.applicationContext.getSharedPreferences("termux_ide_prefs", Context.MODE_PRIVATE)
         val savedName = prefs?.getString("active_proj_name", null)
         val savedPath = prefs?.getString("active_proj_path", null)
@@ -116,13 +135,13 @@ object IdeDaemonManager {
                 when (state) {
                     is ai.antigem.data.remote.SystemConnectionState.Connected -> {
                         _status.value = DaemonStatus.RUNNING
-                        val ep = AuthPreferences.currentBridgeHttpUrl.removePrefix("http://").removePrefix("https://")
+                        val ep = api.baseUrl.removePrefix("http://").removePrefix("https://")
                         _statusMessage.value = L.daemon.ideDaemonManager.runningOnEp(ep)
                     }
                     is ai.antigem.data.remote.SystemConnectionState.Offline,
                     is ai.antigem.data.remote.SystemConnectionState.Error -> {
                         _status.value = DaemonStatus.ERROR
-                        val ep = AuthPreferences.currentBridgeHttpUrl.removePrefix("http://").removePrefix("https://")
+                        val ep = api.baseUrl.removePrefix("http://").removePrefix("https://")
                         _statusMessage.value = "Server Offline ($ep)"
                     }
                 }
@@ -138,7 +157,7 @@ object IdeDaemonManager {
                 ?.putString("active_proj_path", project.path)
                 ?.apply()
             scope.launch {
-                IdeApiClient.addSavedProject(project.path, project.name)
+                api.addSavedProject(project.path, project.name)
             }
         } else {
             prefs?.edit()
@@ -327,22 +346,22 @@ object IdeDaemonManager {
 
     suspend fun checkHealthAndReconnect(isSilent: Boolean = false): Boolean = withContext(Dispatchers.IO) {
         val previousStatus = _status.value
-        val isHealthy = IdeApiClient.checkHealth()
+        val isHealthy = api.checkHealth()
         if (isHealthy) {
             _status.value = DaemonStatus.RUNNING
-            val ep = AuthPreferences.currentBridgeHttpUrl.removePrefix("http://").removePrefix("https://")
+            val ep = api.baseUrl.removePrefix("http://").removePrefix("https://")
             _statusMessage.value = L.daemon.ideDaemonManager.runningOnEp(ep)
             if (previousStatus != DaemonStatus.RUNNING) {
-                log("✅ Unified Bridge & IDE Daemon is online on ${AuthPreferences.currentBridgeHttpUrl}!")
+                log("✅ Unified Bridge & IDE Daemon is online on ${api.baseUrl}!")
                 _serverReconnectedEvent.tryEmit(Unit)
             }
             true
         } else {
             _status.value = DaemonStatus.ERROR
-            val ep = AuthPreferences.currentBridgeHttpUrl.removePrefix("http://").removePrefix("https://")
+            val ep = api.baseUrl.removePrefix("http://").removePrefix("https://")
             _statusMessage.value = "Server Offline ($ep)"
             if (!isSilent || previousStatus == DaemonStatus.RUNNING) {
-                log("❌ Server is offline on ${AuthPreferences.currentBridgeHttpUrl}/api/health")
+                log("❌ Server is offline on ${api.baseUrl}/api/health")
             }
             false
         }
@@ -356,9 +375,9 @@ object IdeDaemonManager {
         pass: String = ""
     ): Boolean = withContext(Dispatchers.IO) {
         _status.value = DaemonStatus.STARTING
-        val ep = AuthPreferences.currentBridgeHttpUrl.removePrefix("http://").removePrefix("https://")
+        val ep = api.baseUrl.removePrefix("http://").removePrefix("https://")
         _statusMessage.value = "Checking $ep..."
-        log("Checking HTTP healthcheck at ${AuthPreferences.currentBridgeHttpUrl}/api/health...")
+        log("Checking HTTP healthcheck at ${api.baseUrl}/api/health...")
         checkHealthAndReconnect(isSilent = false)
     }
 }

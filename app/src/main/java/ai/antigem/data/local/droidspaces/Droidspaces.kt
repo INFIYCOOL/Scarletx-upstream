@@ -21,13 +21,14 @@ import kotlinx.serialization.json.jsonPrimitive
 
 /** Belongs to one PTY only. The IDE and agent runtime selections are independent. */
 class DroidspacesTab internal constructor(
-    container: Droidspaces.Container, account: Droidspaces.Account, book: QuickLibrary
+    container: Droidspaces.Container, account: Droidspaces.Account, book: QuickLibrary,
+    directory: String? = null
 ) {
     val title = "DS · ${account.name}@${container.name}"
     internal val runtime = LinuxRuntime.Guest(container, account)
     val target = runtime.key
     internal val slash = QuickSlash()
-    internal val args = Droidspaces.terminalArgs(container, account, slash.guestPrompt(book))
+    internal val args = Droidspaces.terminalArgs(container, account, slash.guestPrompt(book), directory)
 }
 
 /** Host metadata and the guest login are separate. No config is sourced and no image is mounted here. */
@@ -296,11 +297,15 @@ internal class Droidspaces(
                 id -nG ubuntu | tr ' ' '\n' | grep -qx sudo
             """.trimIndent().replace("ubuntu", system.id)
 
-        fun terminalArgs(container: Container, account: Account, bashPrompt: String): Array<String> {
+        fun terminalArgs(container: Container, account: Account, bashPrompt: String, directory: String? = null): Array<String> {
             // 'enter' has a shell fallback if su is missing. 'run --user' fails closed.
             val login = buildString {
                 append("[ -t 0 ] && [ -t 1 ] && [ \"\$(id -u)\" = '${account.uid}' ] && ")
                 append("[ \"\$(id -un)\" = '${account.name}' ] && cd \"\$HOME\" || exit 45; ")
+                if (directory != null) {
+                    require(directory.startsWith('/') && directory.none(Char::isISOControl))
+                    append("cd ${RunCommand.quote(directory)} || exit 45; ")
+                }
                 val shell = "exec ${account.shell} -il"
                 if (account.shell.endsWith("/bash")) {
                     append("export PROMPT_COMMAND=${RunCommand.quote(bashPrompt)}; ")

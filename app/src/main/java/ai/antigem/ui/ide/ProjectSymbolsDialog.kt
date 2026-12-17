@@ -47,6 +47,7 @@ internal class EditorSymbols(enabled: Boolean) {
 internal fun rememberEditorSymbols(
     root: String?, target: String, tabs: List<OpenTab>, active: String?, isVisible: Boolean
 ): EditorSymbols {
+    val workspace = LocalIdeWorkspace.current
     val context = LocalContext.current
     val state = remember(root, target) {
         EditorSymbols(context.getSharedPreferences("anti_gem_sync_prefs", Context.MODE_PRIVATE).getBoolean(SUGGESTIONS, false))
@@ -65,7 +66,7 @@ internal fun rememberEditorSymbols(
         if (!state.visible) delay(300)
         val inputs = tabs.filterNot { it.isExternal || it.isDiff }.map { it.path to it.content }
         val fresh = withContext(Dispatchers.Default) { grammar.value.openBuffers(root, inputs, active) }
-        if (target == RunConfigManager.target && root == IdeDaemonManager.activeProject.value?.path) {
+        if (target == workspace.target && root == workspace.activeProject.value?.path) {
             state.paths = inputs.mapTo(mutableSetOf()) { it.first }
             state.buffers = fresh
         }
@@ -80,6 +81,7 @@ internal fun ProjectSymbolsDialog(
     target: String,
     select: (EditorLocation, Boolean) -> Unit
 ) {
+    val workspace = LocalIdeWorkspace.current
     val t = L.ide.diagnostics
     var query by remember(state) { mutableStateOf("") }
     var scan by remember(state) { mutableIntStateOf(0) }
@@ -90,8 +92,8 @@ internal fun ProjectSymbolsDialog(
         loading = true
         failed = false
         try {
-            val result = IdeApiClient.projectSymbols(root)
-            if (target == RunConfigManager.target && root == IdeDaemonManager.activeProject.value?.path) {
+            val result = workspace.api.projectSymbols(root)
+            if (target == workspace.target && root == workspace.activeProject.value?.path) {
                 if (result != null) state.disk = result else failed = true
             }
         } finally { loading = false }

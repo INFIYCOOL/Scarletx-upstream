@@ -28,25 +28,26 @@ internal suspend fun selectEditorLocation(
     location: EditorLocation,
     root: String,
     target: String,
-    openOnly: Boolean
+    openOnly: Boolean,
+    workspace: ai.antigem.data.daemon.IdeWorkspace = IdeDaemonManager
 ): String? {
-    fun sameProject() = IdeDaemonManager.activeProject.value?.path == root && RunConfigManager.target == target
+    fun sameProject() = workspace.activeProject.value?.path == root && workspace.target == target
     if (!sameProject()) return L.ide.diagnostics.sameProject
     val path = location.path
     val name = path.substringAfterLast('/')
     if (BuildDiagnostics.projectPath(root, root, path) != path || IdeFileLauncher.isViewerImage(name))
         return L.ide.diagnostics.failedToOpen
-    val existing = IdeDaemonManager.openTabs.value.firstOrNull { it.path == path }
+    val existing = workspace.openTabs.value.firstOrNull { it.path == path }
     if (existing != null) {
         if (existing.isDiff || existing.isExternal) return L.ide.diagnostics.failedToOpen
-        IdeDaemonManager.setActiveTabPath(path)
+        workspace.setActiveTabPath(path)
         return null
     }
     if (openOnly) return L.ide.diagnostics.failedToOpen
-    val result = IdeApiClient.readFileLimited(path, IdeFileLauncher.MAX_TEXT_BYTES)
+    val result = workspace.api.readFileLimited(path, IdeFileLauncher.MAX_TEXT_BYTES)
     if (!sameProject()) return L.ide.diagnostics.sameProject
     if (result !is FileReadOutcome.Ok || result.result.category != "text") return L.ide.diagnostics.failedToOpen
-    IdeDaemonManager.openOrSelectTab(path, name, result.result.content)
+    workspace.openOrSelectTab(path, name, result.result.content)
     return null
 }
 

@@ -85,7 +85,8 @@ fun ProjectSidebar(
     var showDeleteDialog by remember { mutableStateOf<FileNode?>(null) }
     var showDetailsDialog by remember { mutableStateOf<FileNode?>(null) }
     val treeScope = rememberCoroutineScope()
-    val daemonStatus by ai.antigem.data.daemon.IdeDaemonManager.status.collectAsState()
+    val workspace = LocalIdeWorkspace.current
+    val daemonStatus by workspace.status.collectAsState()
     // bigger buttons and rows while TalkBack is on
     val talkBackOn = rememberTalkBackOn()
 
@@ -299,7 +300,7 @@ fun ProjectSidebar(
 
         if (selectedTab == SidebarTab.SOURCE_CONTROL) {
             // Project changes invalidate open dialogs, edits and in-flight requests to the old repository.
-            key(activeProject?.path, ai.antigem.data.ide.RunConfigManager.target) {
+            key(activeProject?.path, workspace.target) {
                 GitSourceControlView(
                     activeProject = activeProject,
                     onOpenFileDiff = onOpenFileDiff,
@@ -430,7 +431,7 @@ fun ProjectSidebar(
                                 color = MaterialTheme.colorScheme.onSurface
                             )
                             Spacer(modifier = Modifier.height(4.dp))
-                            val ep = AuthPreferences.currentBridgeHttpUrl.removePrefix("http://").removePrefix("https://")
+                            val ep = workspace.guest?.container?.name ?: workspace.api.baseUrl.removePrefix("http://").removePrefix("https://")
                             Text(
                                 text = L.ide.projectSidebar.checkingEpAutoRetrying(ep),
                                 style = MaterialTheme.typography.bodySmall,
@@ -732,6 +733,7 @@ fun FileTreeNodeItem(
     /** TalkBack is on: a 48dp row and options button. */
     talkBackOn: Boolean = false
 ) {
+    val workspace = LocalIdeWorkspace.current
     val context = LocalContext.current
     val coroutineScope = rememberCoroutineScope()
     var menuExpanded by remember { mutableStateOf(false) }
@@ -903,7 +905,8 @@ fun FileTreeNodeItem(
                                     FileShareHelper.shareFile(
                                         context = context,
                                         filePath = node.path,
-                                        fileName = node.name
+                                        fileName = node.name,
+                                        workspace = workspace
                                     )
                                 }
                             }
@@ -985,7 +988,8 @@ object FileShareHelper {
     suspend fun shareFile(
         context: Context,
         filePath: String,
-        fileName: String
+        fileName: String,
+        workspace: ai.antigem.data.daemon.IdeWorkspace = ai.antigem.data.daemon.IdeDaemonManager
     ) = withContext(Dispatchers.IO) {
         try {
             val localFile = File(filePath)
@@ -998,11 +1002,11 @@ object FileShareHelper {
 
             val shareFile = File(cacheDir, fileName)
 
-            if (localFile.exists()) {
+            if (workspace.guest == null && localFile.exists()) {
                 localFile.copyTo(shareFile, overwrite = true)
             } else {
                 // a file only the bridge sees: streamed to the cache byte for byte (never read whole into memory)
-                val r = ai.antigem.data.files.FileExplorerApi.download(filePath, shareFile)
+                val r = workspace.files.download(filePath, shareFile)
                 if (!r.ok) throw java.io.IOException(r.error ?: "Download failed")
             }
 

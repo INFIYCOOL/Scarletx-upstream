@@ -25,7 +25,7 @@ sealed class TreeRow(val key: String, val depth: Int) {
  * Used from the main thread only.
  */
 @Stable
-class IdeFileTreeState {
+class IdeFileTreeState(private val api: ai.antigem.data.daemon.EditorApi = IdeApiClient) {
     private class Listing(val entries: List<FileNode>, val truncated: Boolean, val error: String? = null)
 
     var root by mutableStateOf<String?>(null)
@@ -164,7 +164,7 @@ class IdeFileTreeState {
         try {
             val old = listings[dir]
             val etag = if (force || old == null || old.error != null) null else etags[dir]
-            val res = IdeApiClient.listTreeLevel(dir, etag)
+            val res = api.listTreeLevel(dir, etag)
             if (gen != generation) return
             when (res) {
                 is TreeLevelResult.NotModified -> Unit

@@ -12436,7 +12436,21 @@
     "droidspaces.sudoReview": "Set up sudo for this account first. Enter the password only at the sudo prompt and review the APT confirmation.",
     "droidspaces.aptReady": "APT finished successfully.",
     "droidspaces.aptFailed": "APT did not finish. Check the output and the sudo setup for this account.",
-    "droidspaces.aptAbort": "Interrupting APT can leave packages partially installed. Stop the terminal anyway?"
+    "droidspaces.aptAbort": "Interrupting APT can leave packages partially installed. Stop the terminal anyway?",
+    "droidspaces.ideConnect": "Connect IDE to this container",
+    "droidspaces.ideConnecting": "Connecting IDE…",
+    "droidspaces.ideHint": "Opens the project tree, editor and Git as this Linux user. Checks write access with a temporary file. Chat, agents and builds keep their current environment.",
+    "droidspaces.ideConnected": "Connected. Open the IDE tab to work in this container.",
+    "droidspaces.ideBusy": "Another container is assigned to the IDE. Disconnect it in the IDE first.",
+    "droidspaces.ideOffline": "IDE disconnected. Your open edits are still here.",
+    "droidspaces.ideRetry": "Reconnect",
+    "droidspaces.ideRetryFailed": "Check the container and its project share. After a container restart, save a copy of pending edits before opening a new session.",
+    "droidspaces.ideDisconnect": "Disconnect IDE",
+    "droidspaces.ideCloseQuestion": "Return to the previous IDE workspace? Only this IDE connection will close. The container keeps running.",
+    "droidspaces.ideDiscard": "Unsaved guest changes will be lost. Save or copy them before disconnecting.",
+    "droidspaces.ideDiscardConfirm": "Discard changes and disconnect",
+    "droidspaces.ideDirectoryError": "Could not open this folder in the selected container.",
+    "droidspaces.ideTitle": "Guest IDE"
   },
   "notes": {
     "settings.language.aiOff": "Segmented button: the agent picks its reply language",

@@ -11,6 +11,7 @@ import ai.antigem.data.local.droidspaces.Engine
 import ai.antigem.data.local.droidspaces.EngineStatus
 import ai.antigem.data.local.droidspaces.GuestShortcut
 import ai.antigem.data.local.droidspaces.GuestBridge
+import ai.antigem.data.local.droidspaces.GuestIde
 import ai.antigem.ui.settings.LinuxPackagesDialog
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -344,6 +345,24 @@ internal fun DroidspacesDialog(
                             if (guest.managed != null) {
                                 val managed = Droidspaces.setupAccount(info, status?.projects)
                                 if (managed != null && user == managed) {
+                                    val activeIde by GuestIde.active.collectAsState()
+                                    val target = LinuxRuntime.Guest(info.container, managed)
+                                    val taken = activeIde != null && activeIde?.target != target
+                                    val connected = activeIde?.workspace?.status?.collectAsState()?.value ==
+                                        ai.antigem.data.daemon.DaemonStatus.RUNNING && !taken
+                                    OutlinedButton(onClick = {
+                                        val share = status?.projects ?: return@OutlinedButton
+                                        perform(t.ideConnecting) { GuestIde.connect(context, target, share) }
+                                    }, enabled = ready && !connected && !taken,
+                                        modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp)) {
+                                        Icon(Icons.Outlined.Code, null)
+                                        Text(t.ideConnect, Modifier.padding(start = 8.dp))
+                                    }
+                                    Text(when {
+                                        taken -> t.ideBusy
+                                        connected -> t.ideConnected
+                                        else -> t.ideHint
+                                    }, style = MaterialTheme.typography.bodySmall)
                                     Button(onClick = { packageTarget = info }, enabled = ready,
                                         modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp)) {
                                         Icon(Icons.Outlined.Inventory2, null)

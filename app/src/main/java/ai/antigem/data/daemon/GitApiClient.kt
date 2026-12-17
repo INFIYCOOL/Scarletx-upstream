@@ -113,13 +113,15 @@ data class GitDiffResponse(
     val deletions: Int
 )
 
-object GitApiClient {
-    private const val TAG = "GitApiClient"
-    var baseUrl: String
-        get() = AuthPreferences.currentBridgeHttpUrl
-        set(value) { AuthPreferences.currentBridgeHttpUrl = value }
+object GitApiClient : WorkspaceGit()
 
-    private val client: OkHttpClient get() = ai.antigem.data.remote.AgyBridgeService.instance.client
+open class WorkspaceGit internal constructor(private val guestClient: (() -> OkHttpClient)? = null) {
+    private val TAG = "GitApiClient"
+    var baseUrl: String
+        get() = if (guestClient != null) ai.antigem.data.local.droidspaces.GuestPipe.URL else AuthPreferences.currentBridgeHttpUrl
+        set(value) { check(guestClient == null); AuthPreferences.currentBridgeHttpUrl = value }
+
+    private val client: OkHttpClient get() = guestClient?.invoke() ?: ai.antigem.data.remote.AgyBridgeService.instance.client
 
     private val JSON_MEDIA_TYPE = "application/json; charset=utf-8".toMediaType()
 

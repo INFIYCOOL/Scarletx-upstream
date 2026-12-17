@@ -9,6 +9,16 @@ class GuestBridgeTest {
     private val challenge = "abcdef01".repeat(4)
     private val guest = Droidspaces.Container("ubuntu-2404", 172)
 
+    @Test fun terminalFromProjectUsesThePinnedGuestAndAnAbsoluteQuotedPath() {
+        fun command(directory: String) = Droidspaces.terminalArgs(guest, UbuntuGuest.account, "", directory).last()
+        val directory = "/home/ubuntu/projects/a b'c; echo hello"
+        val cmd = command(directory)
+        assertTrue("--name='ubuntu-2404' pid" in cmd && "--user=ubuntu run" in cmd)
+        assertTrue("a b" in cmd && "c; echo hello" in cmd && directory !in cmd)
+        for (invalid in listOf("relative/path", "/tmp/bad\nname", "/tmp/\u0000", "/" + "x".repeat(4096)))
+            assertTrue(runCatching { command(invalid) }.isFailure)
+    }
+
     @Test fun staleOrWrongGuestCannotPass() {
         val reply = """{"challenge":"$challenge","uid":1000,"version":"2.0.9","directory":"/home/ubuntu/projects"}"""
         fun matches(value: String) = GuestBridge.matches(value, challenge, "2.0.9", UbuntuGuest.account)

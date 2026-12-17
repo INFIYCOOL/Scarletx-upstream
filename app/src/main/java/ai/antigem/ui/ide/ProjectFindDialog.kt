@@ -36,6 +36,7 @@ internal fun ProjectFindDialog(
     root: String, target: String, tabs: List<OpenTab>, dismiss: () -> Unit,
     select: (EditorLocation, Boolean) -> Unit
 ) {
+    val workspace = LocalIdeWorkspace.current
     val t = L.ide.workspace
     var query by remember { mutableStateOf("") }
     var files by remember { mutableStateOf(false) }
@@ -47,9 +48,9 @@ internal fun ProjectFindDialog(
     LaunchedEffect(input, request) {
         if (request == 0 || !input.valid) return@LaunchedEffect
         val buffers = tabs.filterNot { it.isExternal || it.isDiff }.map { it.path to it.content }
-        val disk = IdeApiClient.projectFind(input)
+        val disk = workspace.api.projectFind(input)
         val hits = withContext(Dispatchers.Default) { input.withBuffers(disk, buffers) }
-        if (target == RunConfigManager.target && root == IdeDaemonManager.activeProject.value?.path) results = hits
+        if (target == workspace.target && root == workspace.activeProject.value?.path) results = hits
         else dismiss()
     }
     Dialog(onDismissRequest = dismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {

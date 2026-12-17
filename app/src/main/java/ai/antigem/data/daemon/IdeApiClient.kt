@@ -143,19 +143,21 @@ fun computeSha256(content: String): String {
     return bytes.joinToString("") { "%02x".format(it) }
 }
 
-object IdeApiClient {
-    private const val TAG = "IdeApiClient"
-    var baseUrl: String
-        get() = AuthPreferences.currentBridgeHttpUrl
-        set(value) { AuthPreferences.currentBridgeHttpUrl = value }
+object IdeApiClient : EditorApi()
 
-    val okHttpClient: OkHttpClient get() = ai.antigem.data.remote.AgyBridgeService.instance.client
+open class EditorApi internal constructor(private val guestClient: (() -> OkHttpClient)? = null) {
+    private val TAG = "IdeApiClient"
+    var baseUrl: String
+        get() = if (guestClient != null) ai.antigem.data.local.droidspaces.GuestPipe.URL else AuthPreferences.currentBridgeHttpUrl
+        set(value) { check(guestClient == null); AuthPreferences.currentBridgeHttpUrl = value }
+
+    val okHttpClient: OkHttpClient get() = guestClient?.invoke() ?: ai.antigem.data.remote.AgyBridgeService.instance.client
     private val client: OkHttpClient get() = okHttpClient
 
     private val JSON_MEDIA_TYPE = "application/json; charset=utf-8".toMediaType()
 
     /** [readFileDetailed] refuses files above this: text this big would already strain the app's memory. */
-    const val READ_SAFETY_CAP_BYTES = 32L * 1024 * 1024
+    private val READ_SAFETY_CAP_BYTES = 32L * 1024 * 1024
 
     /**
      * Runs the call so that cancelling the coroutine also aborts the request. A plain execute() keeps downloading after

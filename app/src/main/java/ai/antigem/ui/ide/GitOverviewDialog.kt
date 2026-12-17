@@ -43,8 +43,9 @@ internal fun GitPushInfo.agentLabel(): String = when {
 
 @Composable
 internal fun GitOverviewDialog(project: ProjectItem, onTerminal: (String) -> Unit, onClose: () -> Unit) {
-    val projects by IdeDaemonManager.projects.collectAsState()
-    val target = RunConfigManager.target
+    val workspace = LocalIdeWorkspace.current
+    val projects by workspace.projects.collectAsState()
+    val target = workspace.target
     var selected by remember(project.path, target) { mutableStateOf(project) }
     var tab by remember { mutableIntStateOf(0) }
     Dialog(onDismissRequest = onClose, properties = DialogProperties(usePlatformDefaultWidth = false)) {
@@ -67,8 +68,8 @@ internal fun GitOverviewDialog(project: ProjectItem, onTerminal: (String) -> Uni
                     generation++
                 }
                 LaunchedEffect(generation) {
-                    val response = GitApiClient.overview(path, request)
-                    if (target == RunConfigManager.target) {
+                    val response = workspace.git.overview(path, request)
+                    if (target == workspace.target) {
                         result = response
                         if (request != null) checkedAt = DateFormat.getTimeInstance().format(Date())
                     } else onClose()
@@ -115,7 +116,7 @@ internal fun GitOverviewDialog(project: ProjectItem, onTerminal: (String) -> Uni
                                 }
                             }
                             if (tab != 1) OutlinedButton(
-                                onClick = { if (target == RunConfigManager.target) onTerminal(path) else onClose() },
+                                onClick = { if (target == workspace.target) onTerminal(path) else onClose() },
                                 modifier = Modifier.fillMaxWidth()
                             ) { Text(L.ide.gitSourceControlView.openProjectTerminal) }
                         }
@@ -127,7 +128,7 @@ internal fun GitOverviewDialog(project: ProjectItem, onTerminal: (String) -> Uni
                         }
                         if (confirm) CheckPermission(report, onClose = { confirm = false }) {
                             confirm = false
-                            if (target == RunConfigManager.target) load(report.review) else onClose()
+                            if (target == workspace.target) load(report.review) else onClose()
                         }
                     }
                 }

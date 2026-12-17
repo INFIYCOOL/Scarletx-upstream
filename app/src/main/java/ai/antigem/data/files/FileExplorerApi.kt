@@ -80,16 +80,20 @@ enum class ConflictPolicy(val wire: String) { RENAME("rename"), OVERWRITE("overw
  * Files screen client. Every action runs on the IDE bridge, so the same explorer works for the phone, a Linux distro and a
  * remote server. Large transfers use their own client (no network inspector buffering, long timeouts).
  */
-object FileExplorerApi {
-    private const val TAG = "FileExplorerApi"
+object FileExplorerApi : WorkspaceFiles(ai.antigem.data.daemon.IdeApiClient)
+
+open class WorkspaceFiles internal constructor(private val editor: ai.antigem.data.daemon.EditorApi) {
+    private val isGuest get() = editor !== ai.antigem.data.daemon.IdeApiClient
+    private val TAG = "FileExplorerApi"
     private val JSON = "application/json; charset=utf-8".toMediaType()
     private val OCTET = "application/octet-stream".toMediaType()
 
-    private val base: String get() = AuthPreferences.currentBridgeHttpUrl.trimEnd('/')
-    private val client: OkHttpClient get() = ai.antigem.data.daemon.IdeApiClient.okHttpClient
+    private val base: String get() = editor.baseUrl.trimEnd('/')
+    private val client: OkHttpClient get() = editor.okHttpClient
 
     /** For big uploads / downloads: auth header only, nothing that reads bodies into memory. */
-    val transferClient: OkHttpClient by lazy {
+    val transferClient: OkHttpClient get() = if (isGuest) client else standardTransfers
+    private val standardTransfers: OkHttpClient by lazy {
         OkHttpClient.Builder().proxySelector(ai.antigem.data.remote.core.LocalDirectProxySelector)
             .connectTimeout(15, TimeUnit.SECONDS)
             .readTimeout(10, TimeUnit.MINUTES)
@@ -109,7 +113,7 @@ object FileExplorerApi {
 
     /** True when the bridge runs on this phone and the app can read the file itself (no download needed). */
     fun isLocallyReadable(path: String): Boolean =
-        !AuthPreferences.isRemoteEndpoint() && runCatching { File(path).let { it.isFile && it.canRead() } }.getOrDefault(false)
+        !isGuest && !AuthPreferences.isRemoteEndpoint() && runCatching { File(path).let { it.isFile && it.canRead() } }.getOrDefault(false)
 
     private fun errorOf(code: Int, body: String?): String {
         val msg = runCatching { JSONObject(body ?: "").optString("error") }.getOrNull().orEmpty()
