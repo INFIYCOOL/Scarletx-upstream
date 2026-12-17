@@ -2,6 +2,23 @@
 
 Stand 17.12.2026 · [Übersicht](antigem-integration.md) · [Sicherung und Wiederherstellung](antigem-sichern.md) · [Gitea Actions](antigem-gitea.md)
 
+## Gemeinsame Arbeitsumgebung auf standalone-dev
+
+**AntiGem-2.0.9-Workspace.apk** · ARM64-Debug · `ai.antidev` · Version 2.0.9, Code 169 · Build aus `5197874b` · Sprachen `bfc738d`. Das Zertifikat stimmt mit dem Gast-IDE-Build überein. Vor dem manuellen Aktualisieren offene Arbeiten speichern und laufende Sitzungen beenden. [Arbeitsumgebung auswählen und prüfen](antigem-container-und-pakete.md#die-gemeinsame-arbeitsumgebung-testen).
+
+| Prüfung am 17.12.2026 | Ergebnis |
+| --- | --- |
+| Automatisierte Tests | 147 ausgewählte Android-Unit-Tests in 28 Gruppen, davon 43 für Droidspaces. Außerdem 37 Python-Tests und Tests in 17 Go-Paketen bestanden. |
+| Gast auf dem Telefon | Eigenes unprivilegiertes Ubuntu 24.04 mit systemd, NAT, DNS, UID 1000 und separater schreibbarer Projektfreigabe. Der bereits laufende Gast behielt seine Prozess-ID. Testgast, Abbild, Archiv und Testverzeichnis anschließend entfernt. |
+| Dateizugriff | Kotlin-Client und Linux-Bridge des APK-Builds im Testgast geprüft. Anlegen, Kopieren, Umbenennen, Rechte, Dateiinformationen, Suche, ZIP, Entpacken, Lesen und Löschen funktionierten. Dazu Projektbaum, Git, 20 parallele Lesevorgänge und Schreibkonflikte bei lokalen und globalen Run-Profilen. |
+| Run und Terminal | Arbeitsordner, UID, systemd, private Variable und Rückgabewert 17 geprüft. Das einmalige Skript war danach entfernt. Wiederholung desselben Auftrags, falsche Prüfsumme und leeres Skript abgewiesen. Ein Debian-Paket über das Gastterminal gebaut und aus dem Testordner gelesen. Strg+C beendete einen laufenden Auftrag. |
+| Agenten und Ausfall | Ein Testprogramm anstelle des Codex-CLI bestätigte die interaktive Projekt-Shell. Das normale Terminal startete im Gast-Home. Keine Anmeldung bei einem Anbieter. Beim Abbruch der Gast-Bridge blieb der Client offline, bis die Verbindung erneut angefordert wurde. |
+| APK | Signatur, Kennung, X11-Paar, Archiv, DEX, Engine, BusyBox und beide Bridge-Binaries kontrolliert. 12.105 englische und 1.702 deutsche Texte, darunter jeweils 159 für Droidspaces. Sprachdateien aus dem Gitea-Buildverweis mit der lokalen Fassung verglichen. |
+| Datei | 93.821.757 Bytes · SHA-256 `dd03eed29da7d73dcde9f45823b4044bba23052d5225750b468e992b8e475558` |
+| Linux-Bridge im Gast und im APK-Archiv | SHA-256 `e23f68b84dc9863613e82e14febd4bfc45bb41f0cf6904e4f6805f57c3428dd5` |
+
+Offen bleiben die Bedienprobe der neuen Oberfläche auf dem Telefon, der Start mit einer echten Agentenanmeldung und ein vollständiger Android-Projektbuild im Gast. Die Test-APK wurde für die manuelle Installation bereitgestellt. `standalone` bleibt auf dem vorigen Gast-IDE-Stand.
+
 ## Gast-IDE auf standalone und standalone-dev
 
 **AntiGem-2.0.9-DS-IDE.apk** · ARM64-Debug · `ai.antidev` · Version 2.0.9, Code 169 · App `a142422d` · Sprachen `c645355`. Das Zertifikat stimmt mit dem vorigen Container-Build überein. Das Update wird manuell installiert. Vorher Arbeit speichern und die aktive Sitzung beenden.

@@ -112,6 +112,20 @@ Im geprüften Ubuntu-24.04-Gast kam `/snap/bin` aus `/etc/environment`. Dieser O
 4. Über **Agenten** in der IDE ein im Gast installiertes Programm wählen. Die Schaltfläche wird nach der Projektauswahl aktiv. `command -v codex` im Gast zeigt, ob dort Codex gefunden wird. Wenn ein Programm fehlt, bleibt eine Shell im Gast verfügbar. Für die App-Chats laufen die bisherigen Dienste weiter. Die Anmeldung im Gast erfolgt separat.
 5. Die Auswahl gilt bis zum Trennen oder zum Ende des App-Prozesses. Mit **×** in einer der drei Kopfzeilen zurückwechseln. Die IDE fragt auch beim Trennen über Dateien oder Run nach offenen Änderungen. Bereits gestartete Prozesse behalten ihr Ziel.
 
-**Build-Werkzeuge.** Vorschläge und Projektprofile kommen aus der gewählten Umgebung. Die Prüfung verwalteter Android-Befehle verwendet die Werkzeuge im Gast. Ein Verweis in `local.properties` kann nur in einem der Systeme gültig sein. Der vollständige Installer mit Versionsauswahl für SDK, NDK, CMake und Flutter bleibt vorerst beim bisherigen Ubuntu. Der separate Chroot-Installer kann fehlende Gastpakete nicht beheben.
+### Wo arbeitet Codex?
+
+Wenn du Codex bittest, Java zu prüfen, hängt die Antwort davon ab, wo der Codex-Prozess läuft. Dass in zwei Fenstern dasselbe Projekt geöffnet ist, sagt darüber wenig aus.
+
+| Wo du Codex öffnest | Wo der Befehl ausgeführt wird |
+| --- | --- |
+| In der Gast-IDE über **Agenten → codex** | Im gewählten Container, in einer neuen interaktiven Shell im Projektordner. Entspricht dem Aufruf von `codex` im dortigen Terminal. |
+| In einem bereits geöffneten Terminal | Im ursprünglichen System dieses Fensters, auch nach einem Wechsel der Arbeitsumgebung. |
+| Im eingebauten AntiGem-Chat | Beim Dienst, mit dem dieser Chat verbunden ist. Ein Chat im bisherigen Ubuntu bleibt dort. Eine eigene Gastverbindung für den Chat steht noch aus. |
+
+Zum Vergleichen kannst du Codex in jedem Fenster bitten, `pwd`, `cat /etc/os-release`, `cat /proc/1/comm`, `id -u` und `command -v java` auszuführen. Auf dem Testgerät haben beide Ubuntu-Systeme denselben Projektpfad. Nur der Gast meldet `systemd` und UID 1000. Ein Gespräch wird durch den Start aus der Gast-IDE weder verschoben noch fortgesetzt.
+
+### Build-Werkzeuge
+
+Vorschläge und Projektprofile kommen aus der gewählten Umgebung. Die Prüfung verwalteter Android-Befehle verwendet die Werkzeuge im Gast. Ein Verweis in `local.properties` kann nur in einem der Systeme gültig sein. Der vollständige Installer mit Versionsauswahl für SDK, NDK, CMake und Flutter bleibt vorerst beim bisherigen Ubuntu. Der separate Chroot-Installer kann fehlende Gastpakete nicht beheben.
 
 Die HTML-Vorschau, die direkte Einbindung der App-Chats und weitere Optionen für Mounts, Sicherungen, Netzwerk, Ressourcen und Desktop sind im [Neun-Schritte-Plan](antigem-droidspaces-plan.md) eingeordnet.
