@@ -196,7 +196,9 @@ android {
 
     signingConfigs {
         create("release") {
-            storeFile = file("release.jks")
+            // app/release.jks is a CI secret and is never committed; -PreleaseKeystore points at the decoded copy.
+            val providedReleaseKeystore = (findProperty("releaseKeystore") as String?)?.trim()?.ifEmpty { null }
+            storeFile = file(providedReleaseKeystore ?: "release.jks")
             storePassword = "123456"
             keyAlias = "antigem"
             keyPassword = "123456"

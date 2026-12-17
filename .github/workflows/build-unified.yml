@@ -2,8 +2,19 @@ name: Build Unified (chroot)
 
 # Chroot build of the unified app: the arm64 APK that also carries the Linux
 # bridge (agy_ide_bridge_linux.xz) for the rooted Ubuntu chroot.
+#
+# Push builds are debug-variant APKs, signed with the AntiGem keystore when the
+# RELEASE_KEYSTORE_BASE64 secret exists (otherwise with a throwaway key, which
+# Android refuses over an installed app). Dispatch with variant=release for the
+# minified release APK the official releases ship.
 on:
   workflow_dispatch:
+    inputs:
+      variant:
+        description: 'APK variant'
+        type: choice
+        options: [ debug, release ]
+        default: debug
   push:
     branches: [ main, master ]
 
@@ -49,10 +60,9 @@ jobs:
           npm --prefix web-sync-ui ci
           npm --prefix web-sync-ui run build
 
-      # Android only replaces an installed app when the new APK carries the same signing key. The official
-      # AntiGem keystore is the same one debug.yml uses, so decoding it here makes this APK install straight
-      # over an existing antigem.ai build. Without the secret the build still succeeds, but it is signed with
-      # a throwaway debug key and can only be installed after uninstalling the old app.
+      # Android only replaces an installed app when the new APK carries the same signing key, and that key
+      # is the AntiGem release keystore (never committed; debug.yml uses the same secret). Without it the
+      # build still succeeds, but the APK cannot update an existing antigem.ai install.
       - name: Prepare release signing
         id: signing
         env:
@@ -67,29 +77,46 @@ jobs:
             echo "::warning::RELEASE_KEYSTORE_BASE64 is not set. The APK is signed with a debug key and cannot update an installed AntiGem app."
           fi
 
-      - name: Build chroot debug APK (arm64)
+      - name: Build chroot APK (arm64)
+        id: build
+        env:
+          VARIANT: ${{ inputs.variant || 'debug' }}
+          SIGNED: ${{ steps.signing.outputs.signed }}
         run: |
-          ./gradlew assembleDebug -Pchroot=true --stacktrace \
-            ${{ steps.signing.outputs.signed == 'true' && format('-PdebugKeystore={0}/release.jks -PdebugStorePassword=123456 -PdebugKeyAlias=antigem', runner.temp) || '' }}
+          if [ "$VARIANT" = "release" ] && [ "$SIGNED" = "true" ]; then
+            ./gradlew assembleRelease -Pchroot=true -PreleaseKeystore="$RUNNER_TEMP/release.jks" --stacktrace
+            echo "dir=app/build/outputs/apk/release" >> $GITHUB_OUTPUT
+            echo "name=antigem-unified-chroot-release" >> $GITHUB_OUTPUT
+          else
+            EXTRA=""
+            if [ "$SIGNED" = "true" ]; then
+              EXTRA="-PdebugKeystore=$RUNNER_TEMP/release.jks -PdebugStorePassword=123456 -PdebugKeyAlias=antigem"
+            fi
+            ./gradlew assembleDebug -Pchroot=true $EXTRA --stacktrace
+            echo "dir=app/build/outputs/apk/debug" >> $GITHUB_OUTPUT
+            echo "name=antigem-unified-chroot-debug" >> $GITHUB_OUTPUT
+          fi
 
       - name: Report APK
+        env:
+          APK_DIR: ${{ steps.build.outputs.dir }}
         run: |
-          APK_FILE=$(ls app/build/outputs/apk/debug/*.apk | head -n 1)
+          APK_FILE=$(ls "$APK_DIR"/*.apk | head -n 1)
           test -f "$APK_FILE" || { echo "No APK built"; exit 1; }
           ls -lh "$APK_FILE"
           unzip -l "$APK_FILE" | grep -E "agy_ide_bridge_linux|libtermux" || true
           APKSIGNER=$(find "$ANDROID_HOME/build-tools" -name apksigner 2>/dev/null | sort -V | tail -n 1)
+          BUILD_TOOLS=$(ls "$ANDROID_HOME/build-tools" | sort -V | tail -n 1)
           if [ -n "$APKSIGNER" ]; then
             echo "--- signing certificate (compare with: adb shell dumpsys package antigem.ai | grep -i signature) ---"
             "$APKSIGNER" verify --print-certs "$APK_FILE" | grep -i "SHA-256"
             echo "--- versionCode / package ---"
-            "$APKSIGNER" verify --print-certs "$APK_FILE" >/dev/null && \
-              "$ANDROID_HOME/build-tools/$(ls "$ANDROID_HOME/build-tools" | sort -V | tail -n 1)/aapt2" dump badging "$APK_FILE" 2>/dev/null | head -n 1 || true
+            "$ANDROID_HOME/build-tools/$BUILD_TOOLS/aapt2" dump badging "$APK_FILE" 2>/dev/null | head -n 1 || true
           fi
 
       - name: Upload chroot APK
         uses: actions/upload-artifact@v4
         with:
-          name: antigem-unified-chroot-debug
-          path: app/build/outputs/apk/debug/*.apk
+          name: ${{ steps.build.outputs.name }}
+          path: ${{ steps.build.outputs.dir }}/*.apk
           if-no-files-found: error

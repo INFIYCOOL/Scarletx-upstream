@@ -1,8 +1,10 @@
 {
-  "version_code": 2100100,
-  "version_name": "2.1.1",
+  "version_code": 2100200,
+  "version_name": "2.1.2",
   "min_supported_version_code": 2,
   "changelog": [
+    "The app is now called AntiGem Unified in every build; the debug variant no longer shows \"AntiGem Dev\"",
+    "Build Unified (chroot) can produce the minified release APK: dispatch it with variant=release once the release keystore secret is in the repository",
     "Rebuilt on the latest official AntiGem (v2.0.9) merged with AntiGem Fork vF2.0.10: one app from all five editions",
     "Cloud Desktop (Kirino): open an InstaBox or Colab machine's desktop inside the app with the bundled noVNC viewer, quick keys, trackpad, resolution presets and a Colab runtime picker",
     "Aura skills: the Gravitas engineering-reliability skill and the last30days research skill ship inside the app. Settings -> Editions installs them into every agent's own skills folder, all agents at once",

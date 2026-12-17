@@ -66,7 +66,7 @@ The APK lands in `app/build/outputs/apk/debug/`.
 Android only replaces an installed app when the new APK carries the same signing key. This workflow
 signs with `RELEASE_KEYSTORE_BASE64` whenever that repository secret exists (the same keystore
 `debug.yml` uses), and every run prints the signing certificate's SHA-256 and the APK's
-`versionCode` in the *Report APK* step. The build here is `2.1.1` (`2100100`), above every released
+`versionCode` in the *Report APK* step. The build here is `2.1.2` (`2100200`), above every released
 code, so the version check never blocks the install.
 
 1. Add the AntiGem release keystore (`release.jks`, alias `antigem`, store password `123456`) as the
