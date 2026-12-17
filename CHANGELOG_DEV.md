@@ -49,6 +49,7 @@ Edit `scripts/changelog_dev.json` and run `python3 scripts/changelog_dev.py` to 
 - Show AntiGem Ubuntu installations and Droidspaces containers together in Manage workspace. Distinguish the phone default and active guest, and reuse each system’s management, setup and package screens.
 - Register systems added from the terminal before switching. Confirm the target and app restart, recheck the account and manifest, and protect open IDE changes and active guest or remote connections.
 - Bind management terminals to the selected local installation and avoid opening another system if it disappears. Cover workspace selection and stale targets with five new unit tests.
+- Point Gitea at antigem_languages e675c4d for the shared workspace manager and switch confirmation in English and German.
 
 ## 2.0.9-beta.7
 
