@@ -454,7 +454,7 @@ private fun ColumnScope.CommandReview(
         Text(item.name, style = MaterialTheme.typography.titleMedium)
         if (item.subtitle.isNotBlank()) Note(item.subtitle)
         if (file && activeFile != null) Note("${t.activeFile} · $activeFile")
-        if (!guest && parsed.names.any { it in QuickGitRefs.keys }) {
+        if ((!guest || !terminal) && parsed.names.any { it in QuickGitRefs.keys }) {
             QuickGitChoices(folder, sessionFolder, parsed.names, values) { key, value ->
                 values = values + (key to value)
             }
@@ -497,7 +497,7 @@ private fun ColumnScope.CommandReview(
             }
         }
         // Only a deliberate tap can change future Bash tabs. Never submit the preview to the live shell.
-        if (guest) Note(L.droidspaces.preview)
+        if (guest && terminal) Note(L.droidspaces.preview)
         else if (terminal && item.alias.isNotEmpty()) {
             if (QuickAliases.canRun(item)) {
                 Row(Modifier.fillMaxWidth().toggleable(item.direct, enabled = !writing, role = Role.Checkbox,

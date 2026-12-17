@@ -1,7 +1,6 @@
 package ai.antigem.data.run
 
 import android.content.Context
-import ai.antigem.data.ide.RunConfigManager
 import ai.antigem.data.ide.RunConfiguration
 import ai.antigem.data.local.LocalEnvironmentManager
 import ai.antigem.data.preferences.AuthPreferences
@@ -35,18 +34,22 @@ data class RunTemplateGroup(
 object RunTemplates {
     private val APP_ID = Regex("""applicationId\s*=?\s*["']([^"']+)["']""")
 
-    suspend fun detect(context: Context, folder: String): List<RunTemplateGroup> {
+    suspend fun detect(
+        context: Context, folder: String,
+        workspace: ai.antigem.data.daemon.IdeWorkspace = ai.antigem.data.daemon.IdeDaemonManager
+    ): List<RunTemplateGroup> {
         if (folder.isBlank()) return emptyList()
-        val remote = AuthPreferences.currentRemoteMode
+        val remote = workspace.guest != null || AuthPreferences.currentRemoteMode
         val adevReady = when {
+            workspace.guest != null -> workspace.profiles.readText("/usr/local/bin/adev") != null
             remote -> true
             ai.antigem.data.local.chroot.ChrootManager.isActiveNow() ->
-                RunConfigManager.readText("/usr/local/bin/adev") != null
+                workspace.profiles.readText("/usr/local/bin/adev") != null
             else -> File(LocalEnvironmentManager.getBinDir(context), "adev").canExecute()
         }
-        val adev = if (remote) "" else "adev "
+        val adev = if (!remote || workspace.guest != null && adevReady) "adev " else ""
         val androidGradle = "${adev}./gradlew -Pandroid.builder.sdkDownload=false -Dorg.gradle.java.installations.auto-download=false"
-        suspend fun read(rel: String) = RunConfigManager.readText("$folder/$rel")
+        suspend fun read(rel: String) = workspace.profiles.readText("$folder/$rel")
 
         val groups = mutableListOf<RunTemplateGroup>()
         val pubspec = read("pubspec.yaml")

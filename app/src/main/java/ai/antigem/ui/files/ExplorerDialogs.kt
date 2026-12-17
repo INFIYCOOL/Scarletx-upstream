@@ -565,12 +565,14 @@ internal fun NewProjectDialog(onCreate: suspend (name: String, template: String)
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun DetailsSheet(entry: ExplorerEntry, onCopyPath: (String) -> Unit, onDismiss: () -> Unit, side: ExplorerSide = ExplorerSide.BRIDGE) {
+    val workspace = ai.antigem.ui.ide.LocalIdeWorkspace.current
+    val source: ExplorerSource = if (side == ExplorerSide.PHONE) PhoneSource else workspace.files
     var stat by remember { mutableStateOf<ExplorerStat?>(null) }
     var error by remember { mutableStateOf<String?>(null) }
     var reload by remember { mutableIntStateOf(0) }
     val scope = rememberCoroutineScope()
     LaunchedEffect(entry.path, reload) {
-        ExplorerSource.of(side).stat(entry.path).onSuccess { stat = it }.onFailure { error = it.message }
+        source.stat(entry.path).onSuccess { stat = it }.onFailure { error = it.message }
     }
     ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
         Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp).padding(bottom = 28.dp)) {
@@ -604,7 +606,7 @@ internal fun DetailsSheet(entry: ExplorerEntry, onCopyPath: (String) -> Unit, on
                 if (!s.isDir && side == ExplorerSide.BRIDGE) {
                     val onToggleExecutable: (Boolean) -> Unit = { on ->
                         scope.launch {
-                            FileExplorerApi.chmod(entry.path, if (on) "755" else "644")
+                            workspace.files.chmod(entry.path, if (on) "755" else "644")
                             reload++
                         }
                     }
@@ -676,11 +678,13 @@ private fun ChoiceButton(icon: ImageVector, title: String, subtitle: String, dan
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun ArchiveSheet(entry: ExplorerEntry, onExtractHere: () -> Unit, onExtractTo: () -> Unit, onDismiss: () -> Unit, side: ExplorerSide = ExplorerSide.BRIDGE) {
+    val workspace = ai.antigem.ui.ide.LocalIdeWorkspace.current
+    val source: ExplorerSource = if (side == ExplorerSide.PHONE) PhoneSource else workspace.files
     var entries by remember { mutableStateOf<List<ArchiveEntry>?>(null) }
     var truncated by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
     LaunchedEffect(entry.path) {
-        ExplorerSource.of(side).archiveEntries(entry.path).onSuccess { entries = it.first; truncated = it.second }.onFailure { error = it.message }
+        source.archiveEntries(entry.path).onSuccess { entries = it.first; truncated = it.second }.onFailure { error = it.message }
     }
     ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
         Column(Modifier.fillMaxWidth().fillMaxHeight(0.85f).padding(horizontal = 16.dp)) {

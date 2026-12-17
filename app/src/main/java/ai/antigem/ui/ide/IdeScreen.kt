@@ -99,9 +99,6 @@ import ai.antigem.ui.components.a11yMinTouchTarget
 import ai.antigem.ui.components.rememberTalkBackOn
 
 import ai.antigem.data.local.droidspaces.GuestIde
-import ai.antigem.data.local.droidspaces.Droidspaces
-import ai.antigem.data.local.droidspaces.DroidspacesTab
-import ai.antigem.data.ide.QuickCommandStore
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -122,7 +119,7 @@ fun IdeScreen(
                 IdeContent(viewModel, isVisible, onNavigateToChat, onExecuteRunCommand, onNavigateToTerminal, onNavigateToBrowser, modifier)
             } else {
                 Column(modifier.fillMaxSize().statusBarsPadding()) {
-                    GuestIdeBar(session)
+                    GuestIdeBar(session, onNavigateToTerminal)
                     IdeContent(null, isVisible, onNavigateToChat, {}, onNavigateToTerminal, {}, Modifier.weight(1f).fillMaxWidth())
                 }
             }
@@ -179,6 +176,8 @@ private fun IdeContent(
 
     var showRunMenu by remember { mutableStateOf(false) }
     val profileTarget = workspace.target
+    val bridgeStatus by workspace.status.collectAsState()
+    val guestStatus = bridgeStatus.takeIf { guest != null }
     val projectRoot = activeProject?.path?.takeIf { it.trimEnd('/').isNotBlank() }
     val symbols = rememberEditorSymbols(projectRoot, profileTarget, openTabs, activeTabPath, isVisible)
     var showAddProfileDialog by remember(activeProject?.path, profileTarget) { mutableStateOf(false) }
@@ -210,28 +209,26 @@ private fun IdeContent(
     var isRunnerMaximized by remember { mutableStateOf(true) }
     var lastExecutedProfile by remember(activeProject?.path, profileTarget) { mutableStateOf<RunConfiguration?>(null) }
 
-    LaunchedEffect(activeProject?.path, profileTarget, openTabs.size, refreshProfiles, isVisible) {
+    LaunchedEffect(activeProject?.path, profileTarget, openTabs.size, refreshProfiles, isVisible, guestStatus) {
         val path = activeProject?.path
-        if (guest == null && !path.isNullOrBlank() && isVisible) {
-            profiles = RunConfigManager.loadProject(path)
+        if (!path.isNullOrBlank() && isVisible) {
+            profiles = workspace.profiles.loadProject(path)
         }
     }
 
     // Ready-made commands for the project's kind (Flutter, React Native, Gradle, npm…), as in the Run panel's Suggested
     var suggestedRuns by remember { mutableStateOf<List<Pair<String, ai.antigem.data.run.RunTemplate>>>(emptyList()) }
-    LaunchedEffect(activeProject?.path, profileTarget) {
+    LaunchedEffect(activeProject?.path, profileTarget, guestStatus) {
         val path = activeProject?.path
         suggestedRuns = emptyList()
-        suggestedRuns = if (guest != null || path.isNullOrBlank()) emptyList() else
-            ai.antigem.data.run.RunTemplates.detect(context, path).flatMap { g -> g.templates.map { g.kind to it } }
+        suggestedRuns = if (path.isNullOrBlank()) emptyList() else
+            ai.antigem.data.run.RunTemplates.detect(context, path, workspace).flatMap { g -> g.templates.map { g.kind to it } }
     }
 
     val reviewBuild = ai.antigem.ui.run.rememberBuildReview()
     fun executeRun(profile: RunConfiguration) {
-        if (guest != null) return
-        if (ai.antigem.data.preferences.AuthPreferences.currentRemoteMode &&
-            !ai.antigem.data.preferences.AuthPreferences.remoteShell) {
-            Toast.makeText(context, L.run.screen.thisPcDoesntLetThePhone, Toast.LENGTH_LONG).show()
+        if (!workspace.canRun) {
+            Toast.makeText(context, if (guest != null) L.droidspaces.ideOffline else L.run.screen.thisPcDoesntLetThePhone, Toast.LENGTH_LONG).show()
             return
         }
         val projectPath = activeProject?.path.orEmpty()
@@ -241,31 +238,36 @@ private fun IdeContent(
             return
         }
         reviewBuild(resolved) {
-            lastExecutedProfile = profile
-            closeIdeRun()
-            ideRunProject = projectPath
-            ideRunId = ai.antigem.data.run.RunManager.start(context, profile.name, resolved, origin = "ide").id
+            coroutineScope.launch {
+                if (profileTarget != workspace.target || projectPath != workspace.activeProject.value?.path.orEmpty()) return@launch
+                val run = ai.antigem.data.run.RunManager.startIn(context, workspace, profile.name, resolved, origin = "ide") ?: return@launch
+                lastExecutedProfile = profile
+                closeIdeRun()
+                ideRunProject = projectPath
+                ideRunId = run.id
+            }
         }
     }
 
     var showQuick by remember(isVisible, activeProject?.path, activeTabPath, profileTarget) { mutableStateOf(false) }
-    if (guest == null && showQuick && isVisible) {
+    if (showQuick && isVisible) {
         val path = activeProject?.path.orEmpty()
         val file = activeTabPath
-        val allowed = !ai.antigem.data.preferences.AuthPreferences.currentRemoteMode ||
-            ai.antigem.data.preferences.AuthPreferences.remoteShell
+        val allowed = workspace.canRun
         fun sameTarget() = path == workspace.activeProject.value?.path.orEmpty() &&
             file == workspace.activeTabPath.value && profileTarget == workspace.target &&
-            (!ai.antigem.data.preferences.AuthPreferences.currentRemoteMode || ai.antigem.data.preferences.AuthPreferences.remoteShell)
+            workspace.canRun
         fun runQuick(name: String, command: RunCommand): Boolean {
             if (!sameTarget()) return false
             reviewBuild(command) {
-                if (sameTarget()) {
+                coroutineScope.launch {
+                    if (!sameTarget()) return@launch
+                    val run = ai.antigem.data.run.RunManager.startIn(context, workspace, name, command, origin = "ide") ?: return@launch
                     // Previous processes remain accessible in Run.
                     lastExecutedProfile = null
                     ideRunProject = path
                     runHidden = false
-                    ideRunId = ai.antigem.data.run.RunManager.start(context, name, command, origin = "ide").id
+                    ideRunId = run.id
                 }
             }
             return true
@@ -347,7 +349,6 @@ private fun IdeContent(
     }
 
     // Auto-refresh file tree and projects whenever user switches to IDE screen
-    val bridgeStatus by workspace.status.collectAsState()
     val available = guest == null || bridgeStatus == ai.antigem.data.daemon.DaemonStatus.RUNNING
     LaunchedEffect(isVisible, available) {
         if (isVisible && available) {
@@ -438,7 +439,7 @@ private fun IdeContent(
             add(WorkspaceAction.FIND)
         }
         if (canOpenShell) add(WorkspaceAction.TERMINAL)
-        if (guest == null) {
+        if (available) {
             add(WorkspaceAction.COMMANDS)
             add(WorkspaceAction.RUN)
         }
@@ -454,12 +455,8 @@ private fun IdeContent(
             startingShell = true
             coroutineScope.launch {
                 try {
-                    Droidspaces().verify(guest.container, guest.user)
-                    val book = QuickCommandStore(context.noBackupFilesDir).load()
-                    if (GuestIde.active.value?.workspace !== workspace || !workspaceVisible) return@launch
-                    val tab = DroidspacesTab(guest.container, guest.user, book, path?.takeIf { it.isNotBlank() })
-                    LocalTerminalManager.openDroidspaces(context, tab)
-                    onNavigateToTerminal()
+                    val session = GuestIde.active.value?.takeIf { it.workspace === workspace } ?: return@launch
+                    if (workspaceVisible && LocalTerminalManager.openGuestProject(context, session, path)) onNavigateToTerminal()
                 } catch (cancel: kotlinx.coroutines.CancellationException) { throw cancel }
                 catch (_: Exception) { Toast.makeText(context, L.ide.workspace.shellFailed, Toast.LENGTH_SHORT).show() }
                 finally { startingShell = false }
@@ -967,7 +964,7 @@ private fun IdeContent(
                         }
 
                         // Run Action Split Button & Dropdown Menu
-                        if (guest == null) Box {
+                        if (available) Box {
                             val isCustomMode = selectedProfileName != null
                             val customProfile = if (isCustomMode) runConfigurations.find { it.name == selectedProfileName } else null
 
@@ -1287,7 +1284,7 @@ private fun IdeContent(
                                             Toast.makeText(context, L.ide.screen.openAProjectFolderFirst, Toast.LENGTH_SHORT).show()
                                         } else {
                                             coroutineScope.launch {
-                                                val file = RunConfigManager.openProfileFile(projectPath, activeTabPath)
+                                                val file = workspace.profiles.openProfileFile(projectPath, activeTabPath)
                                                 if (projectPath != activeProject?.path || profileTarget != workspace.target) return@launch
                                                 if (file == null) {
                                                     Toast.makeText(context, L.run.screen.unavailableProfiles, Toast.LENGTH_LONG).show()
@@ -2303,7 +2300,7 @@ private fun IdeContent(
                                     val updated = snapshot?.commands.orEmpty().filterNot {
                                         it.name.equals(newProfile.name, ignoreCase = true)
                                     } + newProfile
-                                    val ok = RunConfigManager.save(snapshot, updated)
+                                    val ok = workspace.profiles.save(snapshot, updated)
                                     if (activeProject?.path != projPath || profileTarget != workspace.target) return@launch
                                     refreshProfiles++
                                     if (ok) {
@@ -2376,12 +2373,12 @@ private fun IdeContent(
                                 }
                             },
                             onRetry = {
-                                if (runnerEntry != null && runnerEntry.target == workspace.target &&
+                                if (runnerEntry != null && runnerEntry.matches(workspace) && workspace.canRun &&
                                     ideRunProject == activeProject?.path.orEmpty()) {
                                     val profile = lastExecutedProfile
                                     if (profile != null) executeRun(profile)
                                     else reviewBuild(runnerEntry.profile) {
-                                        ai.antigem.data.run.RunManager.restart(context, runnerEntry.id)
+                                        coroutineScope.launch { ai.antigem.data.run.RunManager.restartIn(context, workspace, runnerEntry.id) }
                                     }
                                 }
                             },

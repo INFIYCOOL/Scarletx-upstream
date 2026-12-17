@@ -19,16 +19,21 @@ import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 
-/** Belongs to one PTY only. The IDE and agent runtime selections are independent. */
+/** Only these literal programs may be launched by the guest IDE's agent menu. */
+internal enum class GuestAgent(val binary: String) {
+    CODEX("codex"), CLAUDE("claude"), OPENCODE("opencode"), AGY("agy"), DSH("dsh")
+}
+
+/** An open PTY keeps its original target across workspace changes. */
 class DroidspacesTab internal constructor(
     container: Droidspaces.Container, account: Droidspaces.Account, book: QuickLibrary,
-    directory: String? = null
+    directory: String? = null, agent: GuestAgent? = null, share: ProjectsShare? = null
 ) {
-    val title = "DS · ${account.name}@${container.name}"
+    val title = "DS · ${account.name}@${container.name}" + (agent?.let { " · ${it.binary}" } ?: "")
     internal val runtime = LinuxRuntime.Guest(container, account)
     val target = runtime.key
     internal val slash = QuickSlash()
-    internal val args = Droidspaces.terminalArgs(container, account, slash.guestPrompt(book), directory)
+    internal val args = Droidspaces.terminalArgs(container, account, slash.guestPrompt(book), directory, agent, share)
 }
 
 /** Host metadata and the guest login are separate. No config is sourced and no image is mounted here. */
@@ -297,7 +302,10 @@ internal class Droidspaces(
                 id -nG ubuntu | tr ' ' '\n' | grep -qx sudo
             """.trimIndent().replace("ubuntu", system.id)
 
-        fun terminalArgs(container: Container, account: Account, bashPrompt: String, directory: String? = null): Array<String> {
+        fun terminalArgs(
+            container: Container, account: Account, bashPrompt: String, directory: String? = null,
+            agent: GuestAgent? = null, share: ProjectsShare? = null
+        ): Array<String> {
             // 'enter' has a shell fallback if su is missing. 'run --user' fails closed.
             val login = buildString {
                 append("[ -t 0 ] && [ -t 1 ] && [ \"\$(id -u)\" = '${account.uid}' ] && ")
@@ -306,20 +314,28 @@ internal class Droidspaces(
                     require(directory.startsWith('/') && directory.none(Char::isISOControl))
                     append("cd ${RunCommand.quote(directory)} || exit 45; ")
                 }
-                val shell = "exec ${account.shell} -il"
+                val shell = if (agent == null) "exec ${account.shell} -il" else {
+                    require(directory != null && account.shell.endsWith("/bash") && share != null)
+                    val program = agent.binary
+                    // A missing guest tool leaves an interactive guest prompt. Never try the phone.
+                    val run = "command -v $program >/dev/null && exec $program; " +
+                        "echo '$program: command not found in ${container.name}' >&2; exec /bin/bash -il"
+                    "exec /bin/bash -ilc ${RunCommand.quote(run)}"
+                }
                 if (account.shell.endsWith("/bash")) {
                     append("export PROMPT_COMMAND=${RunCommand.quote(bashPrompt)}; ")
                     // su -c can leave the PTY fds open but detach the controlling terminal.
                     // Give Bash its own PTY only in that case. No session transcript is kept.
                     append("if [ -x /usr/bin/script ] && ! ( : </dev/tty ) 2>/dev/null; then ")
-                    append("exec /usr/bin/script -qec '$shell' /dev/null; fi; ")
+                    append("exec /usr/bin/script -qec ${RunCommand.quote(shell)} /dev/null; fi; ")
                 }
                 append(shell)
             }
             // Droidspaces builds a 4096-byte su -c line. Keep the whole login in one argument.
             val script = "/bin/sh -c " + RunCommand.quote(login)
             require(script.toByteArray().size < 4096)
-            val line = "${guard(container)}; exec ${named(container)} --user=${account.name} run -- ${RunCommand.quote(script)}"
+            val workspace = share?.let { workspaceGuard(container, it) }.orEmpty()
+            val line = "$workspace${guard(container)}; exec ${named(container)} --user=${account.name} run -- ${RunCommand.quote(script)}"
             return arrayOf("sh", "-c", "exec su -c ${RunCommand.quote(line)}")
         }
     }

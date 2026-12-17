@@ -6,6 +6,9 @@ import android.util.Log
 import ai.antigem.data.preferences.AuthPreferences
 import ai.antigem.data.ide.QuickSlash
 import ai.antigem.data.local.droidspaces.DroidspacesTab
+import ai.antigem.data.local.droidspaces.GuestIde
+import ai.antigem.data.local.droidspaces.GuestIdeSession
+import ai.antigem.data.local.droidspaces.GuestAgent
 import ai.antigem.data.local.droidspaces.GuestShortcut
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.asSharedFlow
@@ -1611,6 +1614,38 @@ object LocalTerminalManager {
         GuestShortcut.terminal.remember(tab.runtime)
         _sessions.value = _sessions.value + session
         _activeSessionId.value = session.id
+    }
+
+    /** Only the terminal's New action follows the workspace. Maintenance commands are explicitly targeted. */
+    internal fun newWorkspaceSession(context: Context, forceShell: String? = null, onlyIfEmpty: Boolean = false) {
+        val active = GuestIde.active.value
+        if (active == null) {
+            createNewSession(context, forceShell = forceShell)
+            return
+        }
+        managerScope.launch {
+            openGuestProject(context, active, null, onlyIfEmpty = onlyIfEmpty)
+        }
+    }
+
+    internal suspend fun openGuestProject(
+        context: Context, session: GuestIdeSession, path: String?, agent: GuestAgent? = null,
+        onlyIfEmpty: Boolean = false
+    ): Boolean {
+        try {
+            check(session.online && GuestIde.active.value === session)
+            val book = ai.antigem.data.ide.QuickCommandStore(context.noBackupFilesDir).load()
+            if (onlyIfEmpty && _sessions.value.isNotEmpty()) return false
+            check(session.online && GuestIde.active.value === session)
+            val tab = DroidspacesTab(session.target.container, session.target.user, book,
+                path?.takeIf { it.isNotBlank() }, agent, session.share)
+            openDroidspaces(context, tab)
+            return true
+        } catch (e: kotlinx.coroutines.CancellationException) { throw e }
+        catch (_: Exception) {
+            android.widget.Toast.makeText(context, ai.antigem.i18n.L.ide.workspace.shellFailed, android.widget.Toast.LENGTH_SHORT).show()
+            return false
+        }
     }
 
     fun createNewSession(

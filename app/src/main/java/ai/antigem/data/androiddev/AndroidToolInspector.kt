@@ -56,13 +56,13 @@ internal object AndroidToolInspector {
 
     data class LocalRuntimes(val termux: Boolean, val proot: Boolean, val remoteProfiles: List<String>)
 
-    suspend fun project(folder: String?): AndroidProject? = withContext(Dispatchers.IO) {
+    suspend fun project(folder: String?, profiles: ai.antigem.data.ide.WorkspaceProfiles = RunConfigManager): AndroidProject? = withContext(Dispatchers.IO) {
         if (folder.isNullOrBlank()) return@withContext null
-        val runtime = RunConfigManager.target
+        val runtime = profiles.target
         AndroidProjectInspector.inspect(folder) { path ->
             ensureActive()
-            if (runtime == RunConfigManager.target) RunConfigManager.readText(path) else null
-        }?.takeIf { runtime == RunConfigManager.target }
+            if (runtime == profiles.target) profiles.readText(path) else null
+        }?.takeIf { runtime == profiles.target }
     }
 
     private fun inspector(context: Context) =

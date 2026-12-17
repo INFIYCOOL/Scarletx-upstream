@@ -104,7 +104,7 @@ internal fun EntryIcon(entry: ExplorerEntry, size: Dp, thumbnails: Boolean, corn
                 modifier = Modifier.size(size * 0.52f)
             )
         }
-        if (showThumb) {
+        if (showThumb && ai.antigem.ui.ide.LocalIdeWorkspace.current.guest == null) {
             val context = LocalContext.current
             // the phone tab's files are read here, not through the bridge
             val onPhone = LocalExplorerSide.current == ai.antigem.data.files.ExplorerSide.PHONE

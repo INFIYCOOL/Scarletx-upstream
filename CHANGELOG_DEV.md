@@ -30,6 +30,10 @@ Edit `scripts/changelog_dev.json` and run `python3 scripts/changelog_dev.py` to 
 - Document how to connect, test and leave the guest IDE, the remaining agent and build scope, and the 2.0.9 ARM64 APK checks with a disposable Ubuntu guest on the phone.
 - Plan a single verified working environment for the editor, Files, new terminals and project runs. Keep system services and existing sessions pinned.
 - Stage guest Run commands over the authenticated IDE pipe in a private, expiring file. Keep script contents and environment variables out of Android process arguments and remove pending files on disconnect.
+- Choose a verified Droidspaces container as the work environment for the IDE, Files, Run and new terminal tabs. Switching is explicit and lasts until disconnect or app restart. Open terminals and chats keep their original system.
+- Read and write through the guest file service with separate favourites, history, file selections and cached exports. The shared projects directory remains writable from both Ubuntu systems.
+- Use guest project and global Run profiles, suggestions, build checks, Git choices and PTYs. Check the original session before restarting jobs and refuse stale or offline targets.
+- Start installed Codex, Claude, OpenCode, agy or dsh commands from the guest IDE in a project terminal without copying credentials or chat history. Added English and German work environment labels.
 
 ## 2.0.9-beta.7
 

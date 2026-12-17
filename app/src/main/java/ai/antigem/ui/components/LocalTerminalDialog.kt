@@ -156,7 +156,9 @@ fun LocalTerminalContent(
     // Ensure sessions are restored from remote tmux or created
     LaunchedEffect(customSession) {
         if (customSession == null && sessions.isEmpty()) {
-            LocalTerminalManager.getOrCreateOrRestoreSessions(context)
+            if (ai.antigem.data.local.droidspaces.GuestIde.active.value == null)
+                LocalTerminalManager.getOrCreateOrRestoreSessions(context)
+            else LocalTerminalManager.newWorkspaceSession(context, onlyIfEmpty = true)
         }
     }
 
@@ -518,7 +520,7 @@ fun LocalTerminalContent(
     fun runSessionShortcut(ctx: Context, codePoint: Int): Boolean {
         val action = sessionShortcuts[Character.toLowerCase(codePoint)] ?: return false
         when (action) {
-            "create" -> LocalTerminalManager.createNewSession(ctx)
+            "create" -> LocalTerminalManager.newWorkspaceSession(ctx)
             "next" -> LocalTerminalManager.selectNextSession(ctx)
             "previous" -> LocalTerminalManager.selectPreviousSession(ctx)
             "rename" -> renamingSession = LocalTerminalManager.sessions.value.find { it.id == LocalTerminalManager.activeSessionId.value }
@@ -1189,11 +1191,11 @@ fun LocalTerminalContent(
                                         .combinedClickable(
                                             enabled = !isSyncingTmux,
                                             onClick = {
-                                                LocalTerminalManager.createNewSession(context)
+                                                LocalTerminalManager.newWorkspaceSession(context)
                                                 isTabsMenuExpanded = false
                                             },
                                             onLongClick = {
-                                                LocalTerminalManager.createNewSession(context, forceShell = "bash")
+                                                LocalTerminalManager.newWorkspaceSession(context, forceShell = "bash")
                                                 android.widget.Toast.makeText(context, L.components.localTerminal.createdBashSession, android.widget.Toast.LENGTH_SHORT).show()
                                                 isTabsMenuExpanded = false
                                             }
@@ -1263,9 +1265,9 @@ fun LocalTerminalContent(
                 activeSessionId = activeSession.id,
                 canCreateSession = !isSyncingTmux,
                 onSelectSession = { LocalTerminalManager.selectSession(it.id) },
-                onNewSession = { LocalTerminalManager.createNewSession(context) },
+                onNewSession = { LocalTerminalManager.newWorkspaceSession(context) },
                 onNewBashSession = {
-                    LocalTerminalManager.createNewSession(context, forceShell = "bash")
+                    LocalTerminalManager.newWorkspaceSession(context, forceShell = "bash")
                     android.widget.Toast.makeText(context, L.components.localTerminal.createdBashSession, android.widget.Toast.LENGTH_SHORT).show()
                 },
                 onToggleKeyboard = toggleKeyboard,
@@ -1601,6 +1603,8 @@ private fun TerminalTextInputBox(
 /** The plus button uses the default terminal even when the visible tab is a guest. */
 @Composable
 internal fun newTerminalLabel(action: String): String {
+    val active by ai.antigem.data.local.droidspaces.GuestIde.active.collectAsState()
+    active?.let { return "$action · ${it.label}" }
     val context = LocalContext.current
     val prefs = remember(context) { AuthPreferences(context) }
     val ssh by prefs.useSshTerminal.collectAsState(initial = null)

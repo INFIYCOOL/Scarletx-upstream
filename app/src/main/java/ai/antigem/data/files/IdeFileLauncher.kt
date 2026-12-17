@@ -108,8 +108,8 @@ object IdeFileLauncher {
         return Outcome.Opened
     }
 
-    fun openFolderAsProject(path: String) {
+    fun openFolderAsProject(path: String, workspace: ai.antigem.data.daemon.IdeWorkspace = IdeDaemonManager) {
         val name = path.trimEnd('/').substringAfterLast('/').ifBlank { path }
-        IdeDaemonManager.setActiveProject(ProjectItem(name = name, path = path))
+        workspace.setActiveProject(ProjectItem(name = name, path = path))
     }
 }

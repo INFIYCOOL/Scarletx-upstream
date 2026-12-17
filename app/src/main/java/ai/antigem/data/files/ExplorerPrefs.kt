@@ -32,7 +32,9 @@ data class ExplorerSettings(
 )
 
 /** Files screen preferences, kept in memory and on disk. */
-object ExplorerPrefs {
+object ExplorerPrefs : WorkspaceExplorerPrefs("file_explorer")
+
+open class WorkspaceExplorerPrefs internal constructor(private val storage: String) {
     private var prefs: SharedPreferences? = null
     private val _settings = MutableStateFlow(ExplorerSettings())
     val settings: StateFlow<ExplorerSettings> = _settings.asStateFlow()
@@ -42,7 +44,7 @@ object ExplorerPrefs {
 
     fun init(context: Context) {
         if (prefs != null) return
-        val p = context.applicationContext.getSharedPreferences("file_explorer", Context.MODE_PRIVATE)
+        val p = context.applicationContext.getSharedPreferences(storage, Context.MODE_PRIVATE)
         prefs = p
         _settings.value = ExplorerSettings(
             sortBy = runCatching { SortBy.valueOf(p.getString("sort_by", SortBy.NAME.name)!!) }.getOrDefault(SortBy.NAME),

@@ -1,7 +1,5 @@
 package ai.antigem.ui.run
 
-import ai.antigem.data.daemon.GitApiClient
-import ai.antigem.data.daemon.IdeDaemonManager
 import ai.antigem.data.ide.QuickGitRefs
 import ai.antigem.i18n.L
 import androidx.compose.foundation.clickable
@@ -57,7 +55,8 @@ internal fun QuickGitChoices(
     change: (String, String) -> Unit
 ) {
     val t = L.quick
-    val projects by IdeDaemonManager.projects.collectAsState()
+    val workspace = ai.antigem.ui.ide.LocalIdeWorkspace.current
+    val projects by workspace.projects.collectAsState()
     var path by remember { mutableStateOf(folder) }
     var requested by remember { mutableStateOf<String?>(null) }
     var generation by remember { mutableIntStateOf(0) }
@@ -81,7 +80,7 @@ internal fun QuickGitChoices(
     LaunchedEffect(generation) {
         val dir = requested ?: return@LaunchedEffect
         loading = true
-        refs = GitApiClient.quickRefs(dir)
+        refs = workspace.git.quickRefs(dir)
         loading = false
     }
     Note(t.gitSourceHint)
