@@ -4,6 +4,14 @@ Entwicklung `standalone-dev` · Freigabe `standalone` · [Gerätetest und Build]
 
 Die App verwaltet die Engine selbst. Terminal, IDE, Dateiansicht, Agenten und Builds sollen dieselbe ausgewählte Linux-Umgebung verwenden. Termux, Ubuntu-Chroot und bestehende Remote-Verbindungen bleiben erhalten. Die erste Gastdistribution ist Ubuntu 24.04 ARM64 mit systemd, eigenem Benutzer und NAT.
 
+## Sitzungsmenü und nächster Ausbau
+
+1. **Ein einzelnes Fenster auswählen.** Das Menü neben dem Blitz und die Seitenleiste bieten dieselben Ziele an. Das aktuelle Arbeitsziel ist markiert. Der Benutzer kann ein neues Fenster im AntiGem-Chroot, im Gast oder im eingerichteten Termux öffnen. Ein eingerichteter SSH-Zugang bleibt erreichbar. Die Liste verwendet bekannte Ziele und benötigt beim Öffnen keinen Root-Aufruf.
+2. **Start und Zuordnung.** Die gewählte Installation und das Konto an die neue PTY binden. Bestehende Tabs, die IDE, Run, Dateien, Chats und die Voreinstellungen bleiben beim Öffnen eines Tabs unverändert. Schnellbefehle müssen die Kennung des aufrufenden Fensters verwenden. Ein verschwundenes Ziel darf keinen Start in einem anderen System auslösen.
+3. **Arbeitsumgebung verwalten.** Aus dem Terminal die Containerverwaltung öffnen. Die aktive Verbindung dort trennen oder erneut herstellen können. Beim Trennen aus jedem Einstieg vor ungespeicherten IDE-Änderungen warnen.
+4. **Prüfung und Auslieferung.** Beide Richtungen zwischen Gast und Chroot, Termux, SSH, veraltete Ziele und die Zuordnung der Schnellbefehle prüfen. Englische und deutsche Texte, APK, Signatur und Sicherung kontrollieren. Die laufende App bleibt beim Test unangetastet.
+5. **Weitere Reihenfolge.** Nach der Sitzungswahl folgen die Gastinstallation der Build-Tools in Schritt 6, der separate Dienst für den grafischen Agenten-Chat und die übrigen Verwaltungsoptionen. Ein in einem Chroot-Tab gestarteter Codex-Prozess arbeitet bis zum Beenden dort, auch bei aktivem Gast-Workspace.
+
 ## Gemeinsame Arbeitsumgebung nach der Gast-IDE
 
 1. **Auswahl und Lebensdauer.** Die geprüfte Sitzung aus Schritt 5 ist das gemeinsame Ziel für die Arbeitsansichten. Ein Klick in der Gastverwaltung aktiviert sie. Anzeige mit Benutzer und Name, expliziter Rückwechsel, bei Verbindungsverlust keine Ausweichbefehle. Die Wahl gilt für diesen App-Prozess. Bereits geöffnete Shells, laufende Chats und explizite Systemaufträge bleiben ihrem Ursprungsziel zugeordnet.

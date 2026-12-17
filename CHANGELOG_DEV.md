@@ -37,6 +37,7 @@ Edit `scripts/changelog_dev.json` and run `python3 scripts/changelog_dev.py` to 
 - Document how to verify the shared ~/projects mount, check PATH entries, distinguish guest and chroot tools, start agents in the IDE and return to the previous work environment.
 - Pin Gitea builds to language revision bfc738d. Both English and German copies were fetched by commit and compared with the development build inputs.
 - Add a guide to where Codex runs and record the ARM64 Workspace APK checks, isolated guest Run and file tests, terminal interruption, reconnect and cleanup.
+- Plan direct per-tab destinations in the terminal menu and drawer, independent of the active IDE workspace, before the guest SDK installer and chat integration.
 
 ## 2.0.9-beta.7
 
