@@ -142,7 +142,7 @@ internal fun environmentTab(title: String?): EnvironmentView? {
 }
 
 @Composable
-internal fun BuildEnvironmentDialog(pinnedGuest: LinuxRuntime.Guest? = null, onClose: () -> Unit) {
+internal fun BuildEnvironmentDialog(pinnedGuest: LinuxRuntime.Guest? = null, forceLocal: Boolean = false, onClose: () -> Unit) {
     val context = LocalContext.current
     val current by IdeDaemonManager.activeProject.collectAsState()
     val installs by ChrootManager.installs.collectAsState()
@@ -153,8 +153,8 @@ internal fun BuildEnvironmentDialog(pinnedGuest: LinuxRuntime.Guest? = null, onC
     val t = L.androiddev.tools
     val sessions by LocalTerminalManager.sessions.collectAsState()
     val tabId by LocalTerminalManager.activeSessionId.collectAsState()
-    val opened = pinnedGuest ?: sessions.firstOrNull { it.id == tabId }?.droidspaces?.runtime
-    val canInspectGuest = !remote && BuildConfig.HAS_CHROOT && BuildConfig.TARGET_ABI == "arm64"
+    val opened = pinnedGuest ?: sessions.firstOrNull { it.id == tabId }?.droidspaces?.runtime?.takeUnless { forceLocal }
+    val canInspectGuest = !forceLocal && !remote && BuildConfig.HAS_CHROOT && BuildConfig.TARGET_ABI == "arm64"
     var guest by remember(runtime, active, tabId, opened, canInspectGuest) {
         mutableStateOf(pinnedGuest != null || (canInspectGuest && opened != null))
     }

@@ -28,6 +28,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import ai.antigem.data.adb.AdbConnectManager
+import ai.antigem.data.local.LinuxRuntime
+import ai.antigem.data.local.chroot.ChrootInstall
+import ai.antigem.data.local.chroot.ChrootSetup
 import ai.antigem.data.androiddev.AndroidDevManager
 import ai.antigem.data.androiddev.AndroidToolInspector
 import ai.antigem.ui.settings.search.SettingsSearchNav
@@ -53,13 +56,26 @@ fun AndroidDevScreen(
     cardBg: Color,
     cardBorder: BorderStroke,
     onOpenAdbConnect: () -> Unit,
-    onOpenPlugins: () -> Unit
+    onOpenPlugins: () -> Unit,
+    manageOnly: ChrootInstall? = null
 ) {
     val context = LocalContext.current
+    val current = ChrootSetup.install()
+    if (manageOnly != null && manageOnly != current) {
+        ToolNote(L.droidspaces.activeOnly, true)
+        return
+    }
+    val managed = current != null && manageOnly == null
+    var packages by remember(current) { mutableStateOf(false) }
+    if (packages && current != null) LinuxPackagesDialog(LinuxRuntime.Ubuntu(current), startAndroid = true) {
+        packages = false
+    }
     LaunchedEffect(Unit) {
         AndroidDevManager.init(context)
-        AdbConnectManager.init(context)
-        AdbConnectManager.refresh(quiet = true)
+        if (manageOnly == null) {
+            AdbConnectManager.init(context)
+            AdbConnectManager.refresh(quiet = true)
+        }
         AndroidDevManager.refresh()
         AndroidDevManager.checkForUpdate()
         // The terminal (or an agent) changes things while the user is away; keep the page live
@@ -87,7 +103,7 @@ fun AndroidDevScreen(
     var importSetup by remember(target) { mutableStateOf(false) }
     val search = SettingsSearchNav.target
     LaunchedEffect(search?.token, state.ready) {
-        if (!state.ready || search?.section != SettingsSection.ANDROID_DEV) return@LaunchedEffect
+        if (manageOnly != null || !state.ready || search?.section != SettingsSection.ANDROID_DEV) return@LaunchedEffect
         val t = L.androiddev.tools
         val title = search.title
         // Navigation can choose a view or filter. Never change runtime, package selection or consent.
@@ -101,7 +117,7 @@ fun AndroidDevScreen(
                 t.all, t.required, t.offered, L.common.installed, t.filters, t.catalogInfo, t.showUnsupported, t.categories
             ))) requested = emptyList()
     }
-    if (environment) BuildEnvironmentDialog { environment = false }
+    if (environment) BuildEnvironmentDialog(forceLocal = manageOnly != null) { environment = false }
     requested?.let { parts ->
         if (parts.isEmpty() || parts.any { it.versioned }) {
             PackageDialog(parts, state) { requested = null }
@@ -143,7 +159,7 @@ fun AndroidDevScreen(
             InstallationProgress(state, cardBg, cardBorder)
             return@Column
         }
-        IntroCard(state, cardBg, cardBorder)
+        if (manageOnly == null) IntroCard(state, cardBg, cardBorder)
 
         state.message?.let { msg ->
             Surface(shape = RoundedCornerShape(12.dp), color = (if (state.isError) MaterialTheme.colorScheme.error else QuotaGreen).copy(alpha = 0.1f)) {
@@ -175,61 +191,83 @@ fun AndroidDevScreen(
             return@Column
         }
 
-        SearchableSetting(SettingsSection.ANDROID_DEV, L.androiddev.tools.versions, hint = L.androiddev.tools.versionsHint,
-            keywords = "SDK NDK CMake JDK packages build tools version install") {
-            Column {
-                Button(enabled = !busy, onClick = { requested = emptyList() }, modifier = Modifier.fillMaxWidth()) {
-                    Text(L.androiddev.tools.versions)
+        if (managed) {
+            SearchableSetting(SettingsSection.ANDROID_DEV, L.droidspaces.packages,
+                keywords = "Check tools SDK NDK setup doctor Flutter versions install") {
+                OutlinedButton(onClick = { packages = true }, modifier = Modifier.fillMaxWidth().heightIn(min = 50.dp)) {
+                    Text(L.droidspaces.managePackages)
                 }
-                Hint(L.androiddev.tools.versionsHint)
+                Hint(L.droidspaces.manageHint)
             }
-        }
+        } else {
+            SearchableSetting(SettingsSection.ANDROID_DEV, L.androiddev.tools.versions, hint = L.androiddev.tools.versionsHint,
+                keywords = "SDK NDK CMake JDK packages build tools version install") {
+                Column {
+                    Button(enabled = !busy, onClick = { requested = emptyList() }, modifier = Modifier.fillMaxWidth()) {
+                        Text(L.androiddev.tools.versions)
+                    }
+                    Hint(L.androiddev.tools.versionsHint)
+                }
+            }
 
-        // Step 1: import the debug snapshot or download from the configured repository.
-        SearchableSetting(SettingsSection.ANDROID_DEV, L.settings.androidDev.setupFiles, hint = L.settings.androidDev.theSetupScriptAndroidSetupSh, keywords = "download scripts update source") {
-            StepCard(
-                1, L.settings.androidDev.setupFiles,
-                when {
-                    state.filesUpdate != null -> L.common.update
-                    state.filesVersion != null -> "v${state.filesVersion}"
-                    else -> null
-                },
-                cardBg, cardBorder,
-                badgeColor = if (state.filesUpdate != null) Amber else QuotaGreen
-            ) {
-                Hint(L.settings.androidDev.theSetupScriptAndroidSetupSh)
-                DevSourceRow(state.source, enabled = !busy)
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            // Step 1: import the debug snapshot or download from the configured repository.
+            SearchableSetting(SettingsSection.ANDROID_DEV, L.settings.androidDev.setupFiles, hint = L.settings.androidDev.theSetupScriptAndroidSetupSh, keywords = "download scripts update source") {
+                StepCard(
+                    1, L.settings.androidDev.setupFiles,
                     when {
-                        state.filesVersion == null -> Button(enabled = !busy, onClick = AndroidDevManager::downloadSetupFiles) {
-                            Icon(Icons.Outlined.Download, null, Modifier.size(18.dp)); Spacer(Modifier.width(8.dp)); Text(L.settings.androidDev.getSetupFiles)
+                        state.filesUpdate != null -> L.common.update
+                        state.filesVersion != null -> "v${state.filesVersion}"
+                        else -> null
+                    },
+                    cardBg, cardBorder,
+                    badgeColor = if (state.filesUpdate != null) Amber else QuotaGreen
+                ) {
+                    Hint(L.settings.androidDev.theSetupScriptAndroidSetupSh)
+                    DevSourceRow(state.source, enabled = !busy)
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        when {
+                            state.filesVersion == null -> Button(enabled = !busy, onClick = AndroidDevManager::downloadSetupFiles) {
+                                Icon(Icons.Outlined.Download, null, Modifier.size(18.dp)); Spacer(Modifier.width(8.dp)); Text(L.settings.androidDev.getSetupFiles)
+                            }
+                            state.filesUpdate != null -> Button(enabled = !busy, onClick = AndroidDevManager::downloadSetupFiles) {
+                                Icon(Icons.Outlined.Download, null, Modifier.size(18.dp)); Spacer(Modifier.width(8.dp)); Text(L.settings.androidDev.updateToVFilesupdate(state.filesUpdate))
+                            }
+                            else -> OutlinedButton(enabled = !busy, onClick = AndroidDevManager::downloadSetupFiles) { Text(L.settings.androidDev.downloadAgain) }
                         }
-                        state.filesUpdate != null -> Button(enabled = !busy, onClick = AndroidDevManager::downloadSetupFiles) {
-                            Icon(Icons.Outlined.Download, null, Modifier.size(18.dp)); Spacer(Modifier.width(8.dp)); Text(L.settings.androidDev.updateToVFilesupdate(state.filesUpdate))
+                        if (state.filesVersion != null && state.filesUpdate == null) {
+                            TextButton(enabled = !busy, onClick = AndroidDevManager::checkForUpdate) { Text(L.common.checkForUpdate) }
                         }
-                        else -> OutlinedButton(enabled = !busy, onClick = AndroidDevManager::downloadSetupFiles) { Text(L.settings.androidDev.downloadAgain) }
                     }
-                    if (state.filesVersion != null && state.filesUpdate == null) {
-                        TextButton(enabled = !busy, onClick = AndroidDevManager::checkForUpdate) { Text(L.common.checkForUpdate) }
+                    state.bundledVersion?.let { version ->
+                        OutlinedButton(onClick = { importSetup = true }, enabled = !busy,
+                            modifier = Modifier.fillMaxWidth().searchableSetting(SettingsSection.ANDROID_DEV,
+                                L.androiddev.tools.importScripts, hint = L.androiddev.tools.importDetail, keywords = "debug plugin")) {
+                            Text("${L.androiddev.tools.importScripts} · v$version")
+                        }
                     }
+                    if (state.packageApi != 2) Hint(L.androiddev.tools.oldSetup)
+                    TaskOutput(state, "files")
                 }
-                state.bundledVersion?.let { version ->
-                    OutlinedButton(onClick = { importSetup = true }, enabled = !busy,
-                        modifier = Modifier.fillMaxWidth().searchableSetting(SettingsSection.ANDROID_DEV,
-                            L.androiddev.tools.importScripts, hint = L.androiddev.tools.importDetail, keywords = "debug plugin")) {
-                        Text("${L.androiddev.tools.importScripts} · v$version")
+            }
+
+            // Step 2: what to build → the parts it needs
+            SearchableSetting(SettingsSection.ANDROID_DEV, L.androiddev.tools.setupGuide, hint = L.androiddev.tools.setupGuideHint,
+                keywords = "install sdk kotlin flutter react native compose") {
+                InstallStep(state, cardBg, cardBorder) { requested = it }
+            }
+
+            // Check
+            SearchableSetting(SettingsSection.ANDROID_DEV, L.settings.androidDev.checkTheTools, hint = L.settings.androidDev.printsTheVersionOfEveryTool, keywords = "doctor health versions") {
+                DevInfoCard(L.settings.androidDev.checkTheTools, cardBg, cardBorder) {
+                    Hint(L.settings.androidDev.printsTheVersionOfEveryTool)
+                    OutlinedButton(enabled = !busy && Component.CONTAINER in state.installed && state.filesReady, onClick = AndroidDevManager::runDoctor) {
+                        Icon(Icons.Outlined.HealthAndSafety, null, Modifier.size(18.dp)); Spacer(Modifier.width(8.dp)); Text(L.common.check)
                     }
+                    TaskOutput(state, "doctor")
                 }
-                if (state.packageApi != 2) Hint(L.androiddev.tools.oldSetup)
-                TaskOutput(state, "files")
             }
         }
-
-        // Step 2: what to build → the parts it needs
-        SearchableSetting(SettingsSection.ANDROID_DEV, L.androiddev.tools.setupGuide, hint = L.androiddev.tools.setupGuideHint,
-            keywords = "install sdk kotlin flutter react native compose") {
-            InstallStep(state, cardBg, cardBorder) { requested = it }
-        }
+        if (manageOnly != null) return@Column
 
         // Step 3: a hello world per framework proves the setup works
         SearchableSetting(SettingsSection.ANDROID_DEV, L.settings.androidDev.buildATestApp, keywords = "hello world test apk") {
@@ -258,17 +296,6 @@ fun AndroidDevScreen(
                 Hint(L.settings.androidDev.theInstallButtonsAboveOpenAndroids)
                 val device = adb.connectedDevice
                 if (device != null) Mono("adb connected: ${device.serial}") else OutlinedButton(onClick = onOpenAdbConnect) { Text(L.common.setUpAdbConnect) }
-            }
-        }
-
-        // Check
-        SearchableSetting(SettingsSection.ANDROID_DEV, L.settings.androidDev.checkTheTools, hint = L.settings.androidDev.printsTheVersionOfEveryTool, keywords = "doctor health versions") {
-            DevInfoCard(L.settings.androidDev.checkTheTools, cardBg, cardBorder) {
-                Hint(L.settings.androidDev.printsTheVersionOfEveryTool)
-                OutlinedButton(enabled = !busy && Component.CONTAINER in state.installed && state.filesReady, onClick = AndroidDevManager::runDoctor) {
-                    Icon(Icons.Outlined.HealthAndSafety, null, Modifier.size(18.dp)); Spacer(Modifier.width(8.dp)); Text(L.common.check)
-                }
-                TaskOutput(state, "doctor")
             }
         }
 

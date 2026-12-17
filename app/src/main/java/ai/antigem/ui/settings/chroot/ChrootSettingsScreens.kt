@@ -11,14 +11,11 @@ import ai.antigem.data.local.chroot.ChrootInstall
 import ai.antigem.data.local.chroot.ChrootInstaller
 import ai.antigem.data.local.chroot.ChrootManager
 import ai.antigem.data.local.chroot.ChrootNsMode
-import ai.antigem.data.local.chroot.ChrootPackageBundle
 import ai.antigem.data.local.chroot.ChrootScripts
 import ai.antigem.data.preferences.AuthPreferences
 import ai.antigem.theme.AppColors
 import ai.antigem.theme.ClaudeTerracotta
-import ai.antigem.ui.components.mergedIntoRow
 import ai.antigem.ui.components.rememberFilePickerLauncher
-import ai.antigem.ui.components.toggleRowSemantics
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
@@ -57,7 +54,6 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Checkbox
-import androidx.compose.material3.CheckboxDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -77,7 +73,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.PasswordVisualTransformation
@@ -484,6 +479,9 @@ fun ChrootManageScreen(
             }
         }
 
+        // ---------------- packages
+        ChrootPackagesSection(install, cardBg, cardBorder)
+
         // ---------------- mounts
         SearchableSetting(SettingsSection.UBUNTU_CHROOT, L.settings.chrootSettingsScreens.mounts, keywords = "unmount bind filesystem") {
             ChrootSection(L.settings.chrootSettingsScreens.mounts, L.settings.chrootSettingsScreens.whatIsMountedInsideItRight((s?.let { if (it.holderPid != null) L.settings.chrootSettingsScreens.inItsPrivateNamespace else if (it.mounts.isNotEmpty()) L.settings.chrootSettingsScreens.inAndroidsNamespace else "" } ?: "")),
@@ -594,9 +592,6 @@ fun ChrootManageScreen(
                     modifier = Modifier.padding(top = 6.dp)) { Text(L.settings.chrootSettingsScreens.exportACleanImage) }
             }
         }
-
-        // ---------------- packages
-        ChrootPackagesSection(install, cardBg, cardBorder)
 
         // ---------------- user
         ChrootUserSection(install, cardBg, cardBorder)
@@ -737,48 +732,20 @@ private fun ChrootConfigSection(install: ChrootInstall, conf: ChrootConfig, card
     }
 }
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun ChrootPackagesSection(install: ChrootInstall, cardBg: Color, cardBorder: BorderStroke) {
-    val context = LocalContext.current
-    var bundles by remember { mutableStateOf(emptySet<ChrootPackageBundle>()) }
-    var extra by remember { mutableStateOf("") }
-    val names = extra.split(Regex("[\\s,]+")).filter { it.isNotBlank() }
-    SearchableSetting(SettingsSection.UBUNTU_CHROOT, L.settings.chrootSettingsScreens.packages, keywords = "apt install software") {
-        ChrootSection(L.settings.chrootSettingsScreens.packages, "apt inside the chroot (as root)", Icons.Outlined.Inventory2, AppColors.success, cardBg, cardBorder) {
-            ai.antigem.ui.settings.ToolNote(L.androiddev.tools.sdkNote)
-            ChrootPackageBundle.entries.forEach { b ->
-                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().toggleRowSemantics(b in bundles, { on -> bundles = if (on) bundles + b else bundles - b }, role = Role.Checkbox)) {
-                    Checkbox(b in bundles, { on -> bundles = if (on) bundles + b else bundles - b },
-                        colors = CheckboxDefaults.colors(checkedColor = ClaudeTerracotta), modifier = Modifier.mergedIntoRow())
-                    Column(Modifier.weight(1f)) {
-                        Text(b.title, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = AppColors.onBackground)
-                        Text(b.description, fontSize = 11.sp, color = AppColors.textSecondary)
-                    }
-                }
-            }
-            OutlinedTextField(extra, { extra = it }, label = { Text(L.settings.chrootSettingsScreens.packagesSpaceSeparated) }, modifier = Modifier.fillMaxWidth())
-            val bad = names.filter { !ChrootScripts.isPackageName(it) }
-            if (bad.isNotEmpty()) ChrootNote(L.settings.chrootSettingsScreens.notPackageNamesValue(bad.joinToString(" ")), AppColors.danger)
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(top = 8.dp)) {
-                Button(
-                    onClick = {
-                        val pkgs = bundles.flatMap { it.packages } + names
-                        val node = bundles.any { it.nodeJs }
-                        ChrootManager.runTask(context, L.settings.chrootSettingsScreens.installingPackages) { log ->
-                            ChrootManager.execAsRoot(context, install.path, ChrootScripts.packagesScript(pkgs, node, upgrade = false), log)
-                        }
-                        bundles = emptySet(); extra = ""
-                    },
-                    enabled = (bundles.isNotEmpty() || names.isNotEmpty()) && bad.isEmpty(),
-                    colors = ButtonDefaults.buttonColors(containerColor = ClaudeTerracotta), shape = RoundedCornerShape(10.dp)
-                ) { Text(L.common.install) }
-                OutlinedButton(onClick = {
-                    ChrootManager.runTask(context, L.settings.chrootSettingsScreens.updatingUbuntu) { log ->
-                        ChrootManager.execAsRoot(context, install.path, ChrootScripts.packagesScript(emptyList(), nodeJs = false, upgrade = true), log)
-                    }
-                }, shape = RoundedCornerShape(10.dp),
-                modifier = Modifier.searchableSetting(SettingsSection.UBUNTU_CHROOT, L.settings.chrootSettingsScreens.updateUpgradeAll, keywords = "apt ubuntu packages newer")) { Text(L.settings.chrootSettingsScreens.updateUpgradeAll) }
+    var show by remember(install) { mutableStateOf(false) }
+    if (show) ai.antigem.ui.settings.LinuxPackagesDialog(ai.antigem.data.local.LinuxRuntime.Ubuntu(install)) {
+        show = false
+    }
+    SearchableSetting(SettingsSection.UBUNTU_CHROOT, L.droidspaces.packages,
+        keywords = "apt install Linux tools versions docker SDK NDK packages upgrade") {
+        ChrootSection(L.droidspaces.packages, install.name, Icons.Outlined.Inventory2, AppColors.success, cardBg, cardBorder) {
+            ChrootNote(L.droidspaces.packageHint)
+            OutlinedButton(onClick = { show = true }, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)
+                .searchableSetting(SettingsSection.UBUNTU_CHROOT, L.settings.chrootSettingsScreens.updateUpgradeAll,
+                    keywords = "apt ubuntu packages newer")) {
+                Text(L.droidspaces.managePackages)
             }
         }
     }

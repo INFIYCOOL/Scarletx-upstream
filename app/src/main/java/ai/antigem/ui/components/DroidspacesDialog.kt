@@ -11,6 +11,7 @@ import ai.antigem.data.local.droidspaces.Engine
 import ai.antigem.data.local.droidspaces.EngineStatus
 import ai.antigem.data.local.droidspaces.GuestShortcut
 import ai.antigem.data.local.droidspaces.GuestBridge
+import ai.antigem.ui.settings.LinuxPackagesDialog
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
@@ -78,6 +79,8 @@ internal fun DroidspacesDialog(
     var status by remember { mutableStateOf<EngineStatus?>(null) }
     var sudoTarget by remember { mutableStateOf<Droidspaces.Details?>(null) }
     var sudoTerminal by remember { mutableStateOf<LocalPtySession?>(null) }
+    var packageTarget by remember { mutableStateOf<Droidspaces.Details?>(null) }
+    var packageTerminal by remember { mutableStateOf<LocalPtySession?>(null) }
     var confirmModule by remember { mutableStateOf(false) }
     var setup by remember { mutableStateOf<EngineStatus?>(null) }
     var stop by remember { mutableStateOf<Droidspaces.Container?>(null) }
@@ -160,6 +163,23 @@ internal fun DroidspacesDialog(
     }
     environment?.let { target ->
         ai.antigem.ui.settings.BuildEnvironmentDialog(target) { environment = null }
+    }
+    packageTarget?.let { target ->
+        val managed = Droidspaces.setupAccount(target, status?.projects)
+        if (managed != null) LinuxPackagesDialog(LinuxRuntime.Guest(target.container, managed),
+            onGuestRequest = { request ->
+                perform(t.opening) {
+                    val current = engine.status()
+                    if (current.projects != status?.projects || client.details(target.container) != target)
+                        throw Droidspaces.Failure(Droidspaces.Problem.CHANGED)
+                    val args = request.guestArgs(target, current.projects)
+                    packageTerminal = LocalPtySession(
+                        id = "ds-packages-" + java.util.UUID.randomUUID(),
+                        initialTitle = t.packages, context = context.applicationContext,
+                        rawShellArgs = args, preparedForChroot = true, showExitNotice = false
+                    )
+                }
+            }) { packageTarget = null }
     }
     sudoTarget?.let { target ->
         AlertDialog(onDismissRequest = { sudoTarget = null },
@@ -322,6 +342,11 @@ internal fun DroidspacesDialog(
                             if (guest.managed != null) {
                                 val managed = Droidspaces.setupAccount(info, status?.projects)
                                 if (managed != null && user == managed) {
+                                    Button(onClick = { packageTarget = info }, enabled = ready,
+                                        modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp)) {
+                                        Icon(Icons.Outlined.Inventory2, null)
+                                        Text(t.packages, Modifier.padding(start = 8.dp))
+                                    }
                                     OutlinedButton(onClick = { environment = LinuxRuntime.Guest(info.container, managed) },
                                         enabled = ready && !ai.antigem.data.preferences.AuthPreferences.currentRemoteMode,
                                         modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
@@ -431,32 +456,47 @@ internal fun DroidspacesDialog(
     sudoTerminal?.let { terminal ->
         SudoTerminal(terminal) { sudoTerminal = null }
     }
+    packageTerminal?.let { terminal ->
+        SudoTerminal(terminal, selected?.name.orEmpty()) { packageTerminal = null }
+    }
 }
 
 @Composable
-private fun SudoTerminal(session: LocalPtySession, onClose: () -> Unit) {
+private fun SudoTerminal(session: LocalPtySession, packageGuest: String? = null, onClose: () -> Unit) {
     val t = L.droidspaces
     val exited by session.isExited.collectAsState()
+    var abort by remember { mutableStateOf(false) }
+    fun close() {
+        if (packageGuest != null && !exited) abort = true else onClose()
+    }
     DisposableEffect(session) { onDispose { session.close() } }
-    Dialog(onDismissRequest = onClose, properties = DialogProperties(
+    Dialog(onDismissRequest = ::close, properties = DialogProperties(
         usePlatformDefaultWidth = false, dismissOnClickOutside = false, securePolicy = SecureFlagPolicy.SecureOn
     )) {
         Surface(Modifier.fillMaxWidth(.96f).fillMaxHeight(.9f), shape = RoundedCornerShape(18.dp)) {
             Column(Modifier.fillMaxSize().imePadding().padding(12.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(t.sudoSetup, Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
-                    TextButton(onClick = onClose) { Text(if (exited) L.common.close else L.common.cancel) }
+                    Text(if (packageGuest != null) "${t.packages} · $packageGuest" else t.sudoSetup,
+                        Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
+                    TextButton(onClick = ::close) { Text(if (exited) L.common.close else L.common.cancel) }
                 }
                 Text(when {
+                    packageGuest != null && !exited -> t.sudoReview
+                    packageGuest != null && session.terminalSession.exitStatus == 0 -> t.aptReady
+                    packageGuest != null -> t.aptFailed
                     !exited -> t.sudoPrompt
                     session.terminalSession.exitStatus == 0 -> t.sudoReady
                     else -> t.sudoFailed
                 }, Modifier.padding(bottom = 10.dp), style = MaterialTheme.typography.bodyMedium)
                 Box(Modifier.fillMaxWidth().weight(1f)) {
-                    LocalTerminalContent(onClose = onClose, customSession = session, showFloatingPill = false,
+                    LocalTerminalContent(onClose = ::close, customSession = session, showFloatingPill = false,
                         showSessionHeader = false, focusScreenMode = null)
                 }
             }
         }
     }
+    if (abort && !exited) AlertDialog(onDismissRequest = { abort = false },
+        title = { Text(t.packages) }, text = { Text(t.aptAbort) },
+        confirmButton = { TextButton(onClick = onClose) { Text(L.common.stop) } },
+        dismissButton = { TextButton(onClick = { abort = false }) { Text(L.common.cancel) } })
 }
