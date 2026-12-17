@@ -22,6 +22,7 @@ Edit `scripts/changelog_dev.json` and run `python3 scripts/changelog_dev.py` to 
 - Prefer the selected Droidspaces terminal when opening another shell and keep automatically detected build diagnostics on the same guest across refreshes.
 - Document the two standard repositories, optional sources, guest-specific package workflow, concurrent device test, and the read-only comparison of both boot modules. Leave boot behavior and SELinux rules unchanged.
 - Plan a private, authenticated guest IDE session with independent tabs and a verified transition to standalone and standalone-dev.
+- Serve the existing project, editor, file and Git endpoints over a private multiplexed Droidspaces pipe. Authenticate every request with a fresh in-memory key and exclude hub, shell, MCP and shutdown routes.
 
 ## 2.0.9-beta.7
 

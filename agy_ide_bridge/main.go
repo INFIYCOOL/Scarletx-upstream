@@ -4,8 +4,10 @@ import (
 	"bufio"
 	"bytes"
 	"context"
+	"crypto/subtle"
 	"encoding/json"
 	"fmt"
+	"golang.org/x/net/http2"
 	"io"
 	"log"
 	"net"
@@ -174,7 +176,131 @@ func guestProbe(input io.Reader, output io.Writer) error {
 	})
 }
 
+// The normal listener and the private guest process share exactly the same editor handlers.
+func registerEditor(mux *http.ServeMux, h *handlers.Handler) {
+	mux.HandleFunc("/api/projects", h.ProjectsHandler)
+	mux.HandleFunc("/api/tools/environment", h.ToolEnvironmentHandler)
+	mux.HandleFunc("/api/projects/add", h.ProjectsAddHandler)
+	mux.HandleFunc("/api/projects/remove", h.ProjectsRemoveHandler)
+	mux.HandleFunc("/api/projects/create", h.CreateProjectHandler)
+	mux.HandleFunc("/api/fs/browse", h.FsBrowseHandler)
+	mux.HandleFunc("/api/fs/mkdir", h.FsMkdirHandler)
+	// Files screen (explorer): places, details, safe create / rename, batch copy / move / delete, zip, unzip, search, streaming
+	mux.HandleFunc("/api/fs/roots", h.FsRootsHandler)
+	mux.HandleFunc("/api/fs/stat", h.FsStatHandler)
+	mux.HandleFunc("/api/fs/new", h.FsNewHandler)
+	mux.HandleFunc("/api/fs/rename", h.FsRenameHandler)
+	mux.HandleFunc("/api/fs/chmod", h.FsChmodHandler)
+	mux.HandleFunc("/api/fs/transfer", h.FsTransferHandler)
+	mux.HandleFunc("/api/fs/delete", h.FsDeleteHandler)
+	mux.HandleFunc("/api/fs/compress", h.FsCompressHandler)
+	mux.HandleFunc("/api/fs/extract", h.FsExtractHandler)
+	mux.HandleFunc("/api/fs/archive/list", h.FsArchiveListHandler)
+	mux.HandleFunc("/api/fs/search", h.FsSearchHandler)
+	mux.HandleFunc("/api/fs/raw", h.FsRawHandler)
+	// a web page shown in the chat (html_app block naming an .html file): only files inside its folder
+	mux.HandleFunc("/api/fs/site", h.FsSiteHandler)
+	mux.HandleFunc("/api/fs/upload", h.FsUploadHandler)
+	mux.HandleFunc("/api/tree", h.FileTreeHandler)
+	mux.HandleFunc("/api/file/read", h.FileReadHandler)
+	mux.HandleFunc("/api/file/save", h.FileSaveHandler)
+	mux.HandleFunc("/api/file/patch", h.FilePatchHandler)
+	mux.HandleFunc("/api/file/create", h.FileCreateHandler)
+	mux.HandleFunc("/api/file/delete", h.FileDeleteHandler)
+	mux.HandleFunc("/api/file/rename", h.FileRenameHandler)
+	mux.HandleFunc("/api/file/copy", h.FileCopyHandler)
+	mux.HandleFunc("/api/search", h.FileSearchHandler)
+	mux.HandleFunc("/api/ide/symbols", h.ProjectSymbolsHandler)
+	mux.HandleFunc("/api/ide/find", h.ProjectFindHandler)
+	mux.HandleFunc("/api/upload", h.UploadHandler)
+
+	// Git Source Control Endpoints
+	mux.HandleFunc("/api/git/status", h.GitStatusHandler)
+	mux.HandleFunc("POST /api/git/overview", h.GitOverviewHandler)
+	mux.HandleFunc("/api/git/init", h.GitInitHandler)
+	mux.HandleFunc("/api/git/clone", h.GitCloneHandler)
+	mux.HandleFunc("/api/git/config", func(w http.ResponseWriter, r *http.Request) {
+		if r.Method == http.MethodPost {
+			h.GitSetConfigHandler(w, r)
+		} else {
+			h.GitGetConfigHandler(w, r)
+		}
+	})
+	mux.HandleFunc("/api/git/branches", h.GitBranchesHandler)
+	mux.HandleFunc("/api/git/quick-refs", h.GitQuickRefsHandler)
+	mux.HandleFunc("/api/git/checkout", h.GitCheckoutHandler)
+	mux.HandleFunc("/api/git/branch/create", h.GitCheckoutHandler)
+	mux.HandleFunc("/api/git/stage", h.GitStageHandler)
+	mux.HandleFunc("/api/git/unstage", h.GitUnstageHandler)
+	mux.HandleFunc("/api/git/discard", h.GitDiscardHandler)
+	mux.HandleFunc("/api/git/commit", h.GitCommitHandler)
+	mux.HandleFunc("/api/git/push", h.GitPushHandler)
+	mux.HandleFunc("/api/git/pull", h.GitPullHandler)
+	mux.HandleFunc("/api/git/stash", h.GitStashHandler)
+	mux.HandleFunc("/api/git/stash/pop", h.GitStashPopHandler)
+	mux.HandleFunc("/api/git/diff", h.GitDiffHandler)
+	mux.HandleFunc("/api/git/log", h.GitLogHandler)
+	mux.HandleFunc("/api/git/commit/details", h.GitCommitDetailsHandler)
+	mux.HandleFunc("/api/git/commit/diff", h.GitCommitFileDiffHandler)
+	mux.HandleFunc("/api/git/commit/content", h.GitCommitFileContentHandler)
+}
+
+// Serve one multiplexed HTTP/2 session over the already opened Droidspaces pipes.
+// No TCP, SSH, hub, terminal, bearer file, agent startup, or reuse of the phone's credentials.
+func guestIDE(input io.Reader, output io.Writer) error {
+	if os.Getuid() == 0 {
+		return fmt.Errorf("guest IDE requires a normal account")
+	}
+	var preface [96]byte
+	if _, err := io.ReadFull(input, preface[:]); err != nil {
+		return err
+	}
+	if strings.Trim(string(preface[:]), "0123456789abcdef") != "" {
+		return fmt.Errorf("bad session preface")
+	}
+	token := "Bearer " + string(preface[:64])
+	challenge := string(preface[64:])
+	clear(preface[:])
+	cfg := config.LoadConfig()
+	dir, err := os.Getwd()
+	if err != nil || dir != filepath.Join(cfg.HomeDir, "projects") {
+		return fmt.Errorf("wrong workspace")
+	}
+	cfg.WorkspaceDir, cfg.ProjectsBaseDir = dir, dir
+	mux := http.NewServeMux()
+	registerEditor(mux, handlers.NewHandler(cfg, nil))
+	mux.HandleFunc("GET /api/health", func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		_ = guestProbe(strings.NewReader(challenge), w)
+	})
+	handler := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if subtle.ConstantTimeCompare([]byte(r.Header.Get("Authorization")), []byte(token)) != 1 {
+			http.Error(w, "Unauthorized", http.StatusUnauthorized)
+			return
+		}
+		r.Header.Del("Authorization")
+		mux.ServeHTTP(w, r)
+	})
+	// A net.Pipe also gives the HTTP/2 server deadlines. Either half closing ends the session.
+	server, stream := net.Pipe()
+	defer server.Close()
+	defer stream.Close()
+	go func() { _, _ = io.Copy(stream, input); _ = stream.Close() }()
+	go func() { _, _ = io.Copy(output, stream); _ = stream.Close() }()
+	h2 := http2.Server{MaxConcurrentStreams: 32}
+	h2.ServeConn(server, &http2.ServeConnOpts{Handler: handler})
+	return nil
+}
+
 func main() {
+	if len(os.Args) > 1 && os.Args[1] == "--guest-ide" {
+		output := os.Stdout
+		os.Stdout = os.Stderr // keep diagnostic prints out of the protocol
+		if len(os.Args) != 2 || guestIDE(os.Stdin, output) != nil {
+			os.Exit(1)
+		}
+		return
+	}
 	if len(os.Args) > 1 && os.Args[1] == "--guest-probe" {
 		if len(os.Args) != 2 || guestProbe(os.Stdin, os.Stdout) != nil {
 			os.Exit(1)
@@ -616,76 +742,12 @@ func main() {
 	mux.HandleFunc("/api/abort", h.AbortHandler)
 	mux.HandleFunc("/api/conversations", h.ConversationsHandler)
 	mux.HandleFunc("/api/system-prompt", h.SystemPromptHandler)
-	mux.HandleFunc("/api/projects", h.ProjectsHandler)
-	mux.HandleFunc("/api/tools/environment", h.ToolEnvironmentHandler)
-	mux.HandleFunc("/api/projects/add", h.ProjectsAddHandler)
-	mux.HandleFunc("/api/projects/remove", h.ProjectsRemoveHandler)
-	mux.HandleFunc("/api/projects/create", h.CreateProjectHandler)
-	mux.HandleFunc("/api/fs/browse", h.FsBrowseHandler)
-	mux.HandleFunc("/api/fs/mkdir", h.FsMkdirHandler)
-	// Files screen (explorer): places, details, safe create / rename, batch copy / move / delete, zip, unzip, search, streaming
-	mux.HandleFunc("/api/fs/roots", h.FsRootsHandler)
-	mux.HandleFunc("/api/fs/stat", h.FsStatHandler)
-	mux.HandleFunc("/api/fs/new", h.FsNewHandler)
-	mux.HandleFunc("/api/fs/rename", h.FsRenameHandler)
-	mux.HandleFunc("/api/fs/chmod", h.FsChmodHandler)
-	mux.HandleFunc("/api/fs/transfer", h.FsTransferHandler)
-	mux.HandleFunc("/api/fs/delete", h.FsDeleteHandler)
-	mux.HandleFunc("/api/fs/compress", h.FsCompressHandler)
-	mux.HandleFunc("/api/fs/extract", h.FsExtractHandler)
-	mux.HandleFunc("/api/fs/archive/list", h.FsArchiveListHandler)
-	mux.HandleFunc("/api/fs/search", h.FsSearchHandler)
-	mux.HandleFunc("/api/fs/raw", h.FsRawHandler)
-	// a web page shown in the chat (html_app block naming an .html file): only files inside its folder
-	mux.HandleFunc("/api/fs/site", h.FsSiteHandler)
-	mux.HandleFunc("/api/fs/upload", h.FsUploadHandler)
-	mux.HandleFunc("/api/tree", h.FileTreeHandler)
-	mux.HandleFunc("/api/file/read", h.FileReadHandler)
-	mux.HandleFunc("/api/file/save", h.FileSaveHandler)
-	mux.HandleFunc("/api/file/patch", h.FilePatchHandler)
-	mux.HandleFunc("/api/file/create", h.FileCreateHandler)
-	mux.HandleFunc("/api/file/delete", h.FileDeleteHandler)
-	mux.HandleFunc("/api/file/rename", h.FileRenameHandler)
-	mux.HandleFunc("/api/file/copy", h.FileCopyHandler)
+	registerEditor(mux, h)
 	// the browser version's Terminal panel (antigem-web only; pkg/term): shells that outlive a page reload
 	mux.HandleFunc("/api/term/ws", term.WSHandler)
 	mux.HandleFunc("/api/term/list", term.ListHandler)
 	mux.HandleFunc("/api/term/kill", term.KillHandler)
-	mux.HandleFunc("/api/search", h.FileSearchHandler)
-	mux.HandleFunc("/api/ide/symbols", h.ProjectSymbolsHandler)
-	mux.HandleFunc("/api/ide/find", h.ProjectFindHandler)
-	mux.HandleFunc("/api/upload", h.UploadHandler)
 	mux.HandleFunc("/api/mcp/config", h.McpConfigHandler)
-
-	// Git Source Control Endpoints
-	mux.HandleFunc("/api/git/status", h.GitStatusHandler)
-	mux.HandleFunc("POST /api/git/overview", h.GitOverviewHandler)
-	mux.HandleFunc("/api/git/init", h.GitInitHandler)
-	mux.HandleFunc("/api/git/clone", h.GitCloneHandler)
-	mux.HandleFunc("/api/git/config", func(w http.ResponseWriter, r *http.Request) {
-		if r.Method == http.MethodPost {
-			h.GitSetConfigHandler(w, r)
-		} else {
-			h.GitGetConfigHandler(w, r)
-		}
-	})
-	mux.HandleFunc("/api/git/branches", h.GitBranchesHandler)
-	mux.HandleFunc("/api/git/quick-refs", h.GitQuickRefsHandler)
-	mux.HandleFunc("/api/git/checkout", h.GitCheckoutHandler)
-	mux.HandleFunc("/api/git/branch/create", h.GitCheckoutHandler)
-	mux.HandleFunc("/api/git/stage", h.GitStageHandler)
-	mux.HandleFunc("/api/git/unstage", h.GitUnstageHandler)
-	mux.HandleFunc("/api/git/discard", h.GitDiscardHandler)
-	mux.HandleFunc("/api/git/commit", h.GitCommitHandler)
-	mux.HandleFunc("/api/git/push", h.GitPushHandler)
-	mux.HandleFunc("/api/git/pull", h.GitPullHandler)
-	mux.HandleFunc("/api/git/stash", h.GitStashHandler)
-	mux.HandleFunc("/api/git/stash/pop", h.GitStashPopHandler)
-	mux.HandleFunc("/api/git/diff", h.GitDiffHandler)
-	mux.HandleFunc("/api/git/log", h.GitLogHandler)
-	mux.HandleFunc("/api/git/commit/details", h.GitCommitDetailsHandler)
-	mux.HandleFunc("/api/git/commit/diff", h.GitCommitFileDiffHandler)
-	mux.HandleFunc("/api/git/commit/content", h.GitCommitFileContentHandler)
 
 	// Sub-resource endpoints
 	mux.HandleFunc("/api/instances/", func(w http.ResponseWriter, r *http.Request) {
