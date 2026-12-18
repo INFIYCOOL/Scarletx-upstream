@@ -1,6 +1,7 @@
 package ai.antigem.data.jarvis
 
 import android.content.Context
+import android.util.Log
 import ai.antigem.i18n.L
 import ai.antigem.data.agent.ChatCompletionMonitor
 import ai.antigem.data.daemon.IdeApiClient
@@ -13,6 +14,7 @@ import ai.antigem.domain.model.Conversation
 import ai.antigem.domain.model.MessageRole
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withTimeoutOrNull
@@ -135,6 +137,16 @@ object JarvisMcp {
             "id" to prop("string", "The item id from jarvis_teams"),
             "action" to prop("string", "approve, deny, always, accept, no or answer"),
             "text" to prop("string", "The answer or a note (optional)")))
+        // [FORK-UNSHACKLE] Jarvis controls Teams (thin wrapper over TeamCore)
+        put(tool("jarvis_team_manage",
+            "Control the user's Teams: create or delete a team, assign work to it, steer or message it, stop or resume it, add or remove members, " +
+                "set its lead. Destructive actions (delete, remove members, stop) need the user's clear yes: ask with jarvis_ask first.",
+            listOf("action", "team"),
+            "action" to prop("string", "What to do", listOf("create", "delete", "assign", "steer", "message", "stop", "resume", "add_members", "remove_members", "set_lead")),
+            "team" to prop("string", "Team name"),
+            "members" to prop("string", "Member names, comma-separated (create / add_members / remove_members)"),
+            "text" to prop("string", "Purpose (create), the work to assign, or the message to steer with"),
+            "lead" to prop("string", "A member's name (create or set_lead)")))
         // ---- tasks (Jarvis as a manager)
         put(tool("jarvis_task_start",
             "Start a big, independent job as a TASK in its own new chat that the phone watches for you (a build, a refactor, a bug fix, a long " +
@@ -201,6 +213,24 @@ object JarvisMcp {
             managerId))
         put(tool("jarvis_team_list", "Your teams with their agent, model, project and role, and how many of their tasks are running.", emptyList(), managerId))
         put(tool("jarvis_team_delete", "Remove one of your teams (its tasks keep running).", listOf("name"), "name" to prop("string", "Team name"), managerId))
+        // ---- teams routines (autonomy for Jarvis)
+        put(tool("jarvis_routine", "Manage or run routines for your teams. Actions: list, create, run_now, pause, resume, delete.",
+            listOf("action"),
+            "action" to prop("string", "What to do", listOf("list", "create", "run_now", "pause", "resume", "delete")),
+            "id" to prop("string", "Routine id (for run_now, pause, resume, delete)"),
+            "member" to prop("string", "Member name (for create)"),
+            "title" to prop("string", "Routine title (for create)"),
+            "schedule" to prop("string", "When it runs, e.g. 'daily 09:00', 'weekly mon,thu 10:00' (for create)"),
+            "instructions" to prop("string", "What the routine does (for create)"),
+            "post_to" to prop("string", "Chat to post results in (for create)"),
+            "notify" to prop("boolean", "Notify user on each run (for create)"),
+            managerId))
+        put(tool("jarvis_routine_need_answer", "Answer a Needs-you item from a routine-generated task (auto-approve safe actions for your own routines).",
+            listOf("id", "action"),
+            "id" to prop("string", "Need id from jarvis_teams"),
+            "action" to prop("string", "approve, deny, always, accept, no, or answer"),
+            "text" to prop("string", "Answer text (for action=answer)"),
+            managerId))
         // ---- everyday
         put(tool("jarvis_set_timer",
             "Set a timer that Jarvis announces out loud when it ends (cooking, laundry, breaks). Give seconds or minutes.",
@@ -280,11 +310,12 @@ object JarvisMcp {
             "open" to prop("boolean", "Also show the chat on screen (default false)")))
         put(tool("jarvis_send_to_chat",
             "Send a message to ANOTHER existing chat (it then becomes a watched task). Use it ONLY when the user told you to (\"tell the build chat to run the tests\") " +
-                "or the request clearly continues exactly what that chat is working on. NEVER for general questions or anything you can do yourself, " +
-                "and never for a chat that is running.",
+                "or the request clearly continues exactly what that chat is working on. NEVER for general questions or anything you can do yourself. " +
+                "A running chat is only interrupted with interrupt=true and the user's clear yes.",
             listOf("id", "message", "reason"),
             chatId, "message" to prop("string", "The message"),
-            "reason" to prop("string", "Why this goes to that chat", listOf("user_named_this_chat", "continues_that_chats_work")), managerId))
+            "reason" to prop("string", "Why this goes to that chat", listOf("user_named_this_chat", "continues_that_chats_work")),
+            "interrupt" to prop("boolean", "Stop the chat's current turn first (only with the user's yes)"), managerId))
         put(tool("jarvis_stop_chat", "Stop what a chat is doing right now.", emptyList(), chatId))
         put(tool("jarvis_open_chat", "Show a chat on screen (switches to the chat screen).", listOf("id"), chatId))
         put(tool("jarvis_rename_chat", "Rename a Claude Code chat.", listOf("id", "title"), chatId, "title" to prop("string", "New title")))
@@ -452,6 +483,17 @@ object JarvisMcp {
                     .fold({ text(it) }, { error(it.message ?: "failed") })
                 "jarvis_teams_answer" -> ai.antigem.data.teams.JarvisTeams.answer(args.optString("id"), args.optString("action"), args.optString("text"))
                     .fold({ text(it) }, { error(it.message ?: "failed") })
+                // [FORK-UNSHACKLE] Jarvis controls Teams
+                "jarvis_team_manage" -> {
+                    val members = args.optString("members").split(",").map { it.trim() }.filter { it.isNotEmpty() }
+                    ai.antigem.data.teams.JarvisTeams.manage(
+                        action = args.optString("action"),
+                        team = args.optString("team").ifBlank { null },
+                        members = members,
+                        text = args.optString("text").ifBlank { null },
+                        lead = args.optString("lead").ifBlank { null }
+                    ).fold({ text(it) }, { error(it.message ?: "failed") })
+                }
                 "jarvis_help" -> text((if (textChat) JarvisSkill.commandGuide() else JarvisSkill.guide()) + "\n\n## jarvis_mcp tools\n" + JarvisSkill.catalog())
                 "jarvis_task_start" -> taskStart(args, caller)
                 "jarvis_task_list" -> taskList(args, caller)
@@ -472,6 +514,52 @@ object JarvisMcp {
                     val n = args.optString("name").trim()
                     if (n.isEmpty()) return error("name is required")
                     text(if (JarvisManagers.removeTeam(caller, n)) "Team $n removed." else "No team $n.")
+                }
+                // ---- teams routine management
+                "jarvis_routine" -> {
+                    val action = args.optString("action")
+                    val c = ai.antigem.data.teams.TeamCore
+                    when (action) {
+                        "list" -> text(if (c.attached) {
+                            ai.antigem.data.teams.timers.Routines.list().map {
+                                "#${it.id} ${it.title} for ${c.member(it.memberId)?.name}: ${it.schedule} (${if (it.paused) "paused" else "active"})"
+                            }.joinToString("\n")
+                        } else "Teams not ready")
+                        "create" -> {
+                            val memberName = args.optString("member").ifBlank { return error("member required") }
+                            val member = c.members.value.firstOrNull { it.name.equals(memberName, ignoreCase = true) } ?: return error("No member $memberName")
+                            val draft = ai.antigem.data.teams.timers.Routines.Draft(
+                                memberId = member.id,
+                                title = args.optString("title").ifBlank { return error("title required") },
+                                schedule = args.optString("schedule").ifBlank { return error("schedule required") },
+                                instructions = args.optString("instructions").ifBlank { return error("instructions required") },
+                                postTo = args.optString("post_to").ifBlank { null },
+                                notify = args.optBoolean("notify")
+                            )
+                            ai.antigem.data.teams.timers.Routines.create(draft).fold({
+                                text("Created routine #${it.id}: ${it.title}")
+                            }, { error(it.message ?: "failed") })
+                        }
+                        "run_now" -> {
+                            val id = args.optString("id").ifBlank { return error("id required") }
+                            c.scope.launch {
+                                ai.antigem.data.teams.timers.Routines.runNow(id).fold({},
+                                    { Log.w("JarvisMcp", "routine run failed: ${it.message ?: "failed"}") })
+                            }
+                            text("Running routine in background.")
+                        }
+                        "pause" -> { val id = args.optString("id").ifBlank { return error("id required") }; ai.antigem.data.teams.timers.Routines.setPaused(id, true); text("Paused") }
+                        "resume" -> { val id = args.optString("id").ifBlank { return error("id required") }; ai.antigem.data.teams.timers.Routines.setPaused(id, false); text("Resumed") }
+                        "delete" -> { val id = args.optString("id").ifBlank { return error("id required") }; ai.antigem.data.teams.timers.Routines.delete(id); text("Deleted") }
+                        else -> error("Unknown action $action")
+                    }
+                }
+                "jarvis_routine_need_answer" -> {
+                    val needId = args.optString("id").ifBlank { return error("id required") }
+                    val action = args.optString("action").ifBlank { return error("action required") }
+                    val text = args.optString("text").ifBlank { null }
+                    ai.antigem.data.teams.JarvisTeams.answerRoutineNeed(needId, action, text)
+                        .fold({ text(it) }, { error(it.message ?: "failed") })
                 }
                 "jarvis_task_answer" -> {
                     val (t, err) = owned(args.optString("id"), caller)
@@ -544,7 +632,7 @@ object JarvisMcp {
                         return error("Do it yourself unless the user named that chat or the request continues its work. Pass reason if one of those is true.")
                     }
                     foreign(id, caller)?.let { return error(it) }
-                    text(JarvisController.sendToChat(id, m, caller))
+                    text(JarvisController.sendToChat(id, m, caller, interrupt = args.optBoolean("interrupt")))
                 }
                 "jarvis_stop_chat" -> {
                     val id = resolveId(args) ?: return error("No chat. Give an id.")

@@ -2,7 +2,6 @@ package ai.antigem.data.agent.codex
 
 import android.app.Application
 import android.util.Log
-import ai.antigem.data.agent.queue.QueueDelivery
 import ai.antigem.data.agent.AgentChatBackend
 import ai.antigem.data.agent.ChatSessionStore
 import ai.antigem.data.agent.claude.isBridgeUnreachable
@@ -974,14 +973,13 @@ class CodexChatBackend(
         emitNow()
     }
 
-    override fun sendMessage(content: String, delivery: QueueDelivery?) {
-        val atts = delivery?.message?.attachments ?: store.attachments.value
+    override fun sendMessage(content: String) {
+        val atts = store.attachments.value
         if (content.isBlank() && atts.isEmpty()) return
         val conv = store.currentConversation.value ?: return
         if (conv.agent != AgentKind.CODEX) return
         // commands are read without the app's hidden notes (its global context goes in front of messages)
         if (atts.isEmpty() && runCommand(conv, ai.antigem.data.remote.PromptExpansion.collapse(content).trim())) {
-            delivery?.accepted()
             return
         }
         val st = _state.value
@@ -989,18 +987,9 @@ class CodexChatBackend(
             _toasts.tryEmit("Codex is not available: ${st.label}. Check Settings → Codex.")
             return
         }
-        if (delivery == null) store.attachments.value = emptyList()
+        store.attachments.value = emptyList()
         val text = content.trim()
-        // Jev auto-route: deterministic tasks are handled natively (or Jev tools offered) without the LLM agent
         backendScope.launch(Dispatchers.Main) {
-            val route = trajectoryEngine.autoRouteJev(text)
-            if (route != null && route.autoActed) {
-                ai.antigem.ui.components.AppToastHelper.showToast(
-                    "Jev: ${jevResultText(route.result)}", ai.antigem.ui.components.ChatToastType.INFO
-                )
-                delivery?.accepted()
-                return@launch
-            }
         val title = if (conv.title == "New Chat" || conv.title.isBlank()) {
             val first = ai.antigem.data.remote.PromptExpansion.collapse(text.ifBlank { L.agent.codexChatBackend.attachment }).lines().firstOrNull { it.isNotBlank() } ?: L.agent.codexChatBackend.chat
             first.take(40) + if (first.length > 40) "..." else ""
@@ -1014,10 +1003,6 @@ class CodexChatBackend(
             if (attachedId != conv.id) switchTo(conv.id)
             val isNew = conv.id !in createdSnapshot()
             val busy = !isNew && transcript.isTurnActive
-            if (busy && delivery != null) {
-                delivery.rejected()
-                return@launch
-            }
             val notes = mutableListOf<String>()
             val inputs = mutableListOf<JsonObject>()
             for (a in atts) attachmentInput(a, workspacePath(updated).orEmpty(), inputs, notes)
@@ -1058,7 +1043,6 @@ class CodexChatBackend(
                 _notice.value = null
                 val newId = sw.getOrNull()?.threadId
                 if (newId == null) {
-                    delivery?.rejected()
                     fail(clientId, L.codex.providers.couldNotMoveTheChatToValue(modelLabel(sel)), sw.exceptionOrNull())
                     return@launch
                 }
@@ -1082,7 +1066,6 @@ class CodexChatBackend(
                 })
                 val tid = r.getOrNull().obj().o("thread").str("id")
                 if (tid == null) {
-                    delivery?.rejected()
                     fail(clientId, L.agent.codexChatBackend.couldNotStartTheCodexChat, r.exceptionOrNull())
                     return@launch
                 }
@@ -1114,7 +1097,6 @@ class CodexChatBackend(
                 put("sandboxPolicy", CodexPreferences.sandboxPolicy(mode))
                 collaborationMode()?.let { put("collaborationMode", it) }
             })
-            if (r.isSuccess) delivery?.accepted() else delivery?.rejected()
             if (r.isFailure) fail(clientId, L.agent.codexChatBackend.codexDidNotTakeTheMessage, r.exceptionOrNull())
             // the chat knows the message by its turn id once Codex has it
             else if (checkpoint != null) r.getOrNull().obj().o("turn").str("id")?.let { turnId ->

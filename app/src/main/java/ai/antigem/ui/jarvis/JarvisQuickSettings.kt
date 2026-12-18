@@ -34,6 +34,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Text
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -56,6 +57,7 @@ import androidx.compose.ui.unit.sp
 import ai.antigem.data.jarvis.JarvisController
 import ai.antigem.data.jarvis.JarvisPreferences
 import ai.antigem.i18n.L
+import ai.antigem.theme.AppColors
 import ai.antigem.ui.components.LocalTalkBackOn
 import ai.antigem.ui.components.a11yMinTouchTarget
 
@@ -141,17 +143,17 @@ fun QuickSwitchChip(q: QuickSwitch) {
 
 @Composable
 fun JarvisQuickChip(title: String, value: String, on: Boolean, onClick: () -> Unit) {
-    val c = if (on) Cyan else Color.White.copy(alpha = 0.5f)
+    val c = if (on) AppColors.primary else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.5f)
     Column(
         Modifier
             .clip(RoundedCornerShape(16.dp))
-            .background(if (on) Cyan.copy(alpha = 0.10f) else Color.White.copy(alpha = 0.04f))
+            .background(if (on) AppColors.primary.copy(alpha = 0.10f) else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.04f))
             .border(1.dp, c.copy(alpha = if (on) 0.5f else 0.2f), RoundedCornerShape(16.dp))
             .clickable(role = Role.Button) { onClick() }
             .padding(horizontal = 12.dp, vertical = 8.dp)
     ) {
-        Text(title, color = Color.White.copy(alpha = 0.55f), fontSize = 10.5.sp)
-        Text(value, color = if (on) Color.White else Color.White.copy(alpha = 0.7f), fontSize = 13.sp, fontWeight = FontWeight.Medium)
+        Text(title, color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.55f), fontSize = 10.5.sp)
+        Text(value, color = if (on) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.7f), fontSize = 13.sp, fontWeight = FontWeight.Medium)
     }
 }
 
@@ -197,23 +199,23 @@ fun JarvisQuickSettings(onClose: () -> Unit, floating: Boolean = false) {
                 .fillMaxHeight(if (floating) 1f else 0.8f)
                 .clip(RoundedCornerShape(topStart = 26.dp, topEnd = 26.dp))
                 .background(Brush.verticalGradient(listOf(Color(0xFA111A2C), Color(0xFC070B14))))
-                .border(1.dp, Brush.verticalGradient(listOf(Cyan.copy(alpha = 0.5f), Color.Transparent)), RoundedCornerShape(topStart = 26.dp, topEnd = 26.dp))
+                .border(1.dp, Brush.verticalGradient(listOf(AppColors.primary.copy(alpha = 0.5f), Color.Transparent)), RoundedCornerShape(topStart = 26.dp, topEnd = 26.dp))
                 // taps inside the sheet stay inside (not a clickable: that would make the whole sheet one TalkBack item)
                 .pointerInput(Unit) { detectTapGestures { } }
                 .navigationBarsPadding()
                 .padding(horizontal = 16.dp, vertical = 12.dp)
         ) {
-            Box(Modifier.align(Alignment.CenterHorizontally).width(40.dp).height(4.dp).clip(RoundedCornerShape(50)).background(Color.White.copy(alpha = 0.18f)))
+            Box(Modifier.align(Alignment.CenterHorizontally).width(40.dp).height(4.dp).clip(RoundedCornerShape(50)).background(MaterialTheme.colorScheme.onSurface.copy(alpha = 0.18f)))
             Spacer(Modifier.height(10.dp))
             Row(verticalAlignment = Alignment.CenterVertically) {
-                JarvisBotIcon(28.dp, Cyan)
+                JarvisBotIcon(28.dp, AppColors.primary)
                 Spacer(Modifier.width(10.dp))
                 Column(Modifier.weight(1f)) {
-                    Text(L.common.quickSettings, color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.semantics { heading() })
-                    Text(L.jarvis.quickSettings.appliesFromTheNextTimeThe, color = Color.White.copy(alpha = 0.5f), fontSize = 11.5.sp)
+                    Text(L.common.quickSettings, color = MaterialTheme.colorScheme.onSurface, fontSize = 18.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.semantics { heading() })
+                    Text(L.jarvis.quickSettings.appliesFromTheNextTimeThe, color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.5f), fontSize = 11.5.sp)
                 }
                 Box(Modifier.a11yMinTouchTarget(LocalTalkBackOn.current).size(40.dp).clip(CircleShape).clickable(role = Role.Button) { onClose() }, contentAlignment = Alignment.Center) {
-                    Icon(Icons.Filled.Close, L.common.close, tint = Color.White.copy(alpha = 0.7f))
+                    Icon(Icons.Filled.Close, L.common.close, tint = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.7f))
                 }
             }
             Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(top = 6.dp)) {
@@ -224,7 +226,7 @@ fun JarvisQuickSettings(onClose: () -> Unit, floating: Boolean = false) {
                 QsSlider(L.jarvis.quickSettings.pauseBeforeSending, silence / 1000f, 0.6f..4f, "%.1f s".format(silence / 1000f)) { P.silenceMs.set((it * 1000).toInt()) }
                 QsChoice(listOf("smart" to L.jarvis.quickSettings.smartPause, "pause" to L.jarvis.quickSettings.exactPause), if (sendMode == "pause") "pause" else "smart") { P.sendMode.set(it) }
                 QsHint(if (sendMode == "pause") L.jarvis.quickSettings.alwaysExactlyThisPause else L.jarvis.quickSettings.longerWhenYouSoundUnfinishedAnd)
-                Text(L.jarvis.quickSettings.answersToJarvisQuestions, color = Color.White.copy(alpha = 0.8f), fontSize = 13.sp, modifier = Modifier.padding(top = 8.dp, bottom = 4.dp))
+                Text(L.jarvis.quickSettings.answersToJarvisQuestions, color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.8f), fontSize = 13.sp, modifier = Modifier.padding(top = 8.dp, bottom = 4.dp))
                 QsChoice(listOf("same" to L.jarvis.quickSettings.likeEverythingElse, "auto" to L.jarvis.quickSettings.sendOnPause), answers) { P.answerSend.set(it) }
 
                 QsTitle(L.jarvis.quickSettings.afterJarvisSpeaks)
@@ -250,11 +252,11 @@ fun JarvisQuickSettings(onClose: () -> Unit, floating: Boolean = false) {
                         val on = q in pins
                         Text(
                             (if (on) "✓ " else "+ ") + q.title,
-                            color = if (on) Color.White else Color.White.copy(alpha = 0.6f), fontSize = 12.sp,
+                            color = if (on) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f), fontSize = 12.sp,
                             modifier = Modifier
                                 .clip(RoundedCornerShape(50))
-                                .background(if (on) Cyan.copy(alpha = 0.16f) else Color.White.copy(alpha = 0.04f))
-                                .border(1.dp, if (on) Cyan.copy(alpha = 0.6f) else Color.White.copy(alpha = 0.15f), RoundedCornerShape(50))
+                                .background(if (on) AppColors.primary.copy(alpha = 0.16f) else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.04f))
+                                .border(1.dp, if (on) AppColors.primary.copy(alpha = 0.6f) else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.15f), RoundedCornerShape(50))
                                 // a checkbox for TalkBack: its name without the "✓ " / "+ " mark
                                 .semantics { contentDescription = q.title }
                                 .toggleable(value = on, role = Role.Checkbox) {
@@ -279,14 +281,14 @@ fun JarvisQuickSettings(onClose: () -> Unit, floating: Boolean = false) {
 @Composable
 private fun QsTitle(text: String) {
     Text(
-        text.uppercase(), color = Cyan.copy(alpha = 0.85f), fontSize = 11.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 1.2.sp,
+        text.uppercase(), color = AppColors.primary.copy(alpha = 0.85f), fontSize = 11.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 1.2.sp,
         modifier = Modifier.padding(top = 14.dp, bottom = 6.dp).semantics { heading() }
     )
 }
 
 @Composable
 private fun QsHint(text: String) {
-    Text(text, color = Color.White.copy(alpha = 0.5f), fontSize = 11.5.sp, lineHeight = 16.sp, modifier = Modifier.padding(top = 4.dp, bottom = 2.dp))
+    Text(text, color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.5f), fontSize = 11.5.sp, lineHeight = 16.sp, modifier = Modifier.padding(top = 4.dp, bottom = 2.dp))
 }
 
 @OptIn(ExperimentalLayoutApi::class)
@@ -296,12 +298,12 @@ private fun QsChoice(options: List<Pair<String, String>>, selected: String, onSe
         options.forEach { (value, label) ->
             val on = value == selected
             Text(
-                label, color = if (on) Color.White else Color.White.copy(alpha = 0.65f), fontSize = 12.5.sp,
+                label, color = if (on) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.65f), fontSize = 12.5.sp,
                 fontWeight = if (on) FontWeight.Medium else FontWeight.Normal,
                 modifier = Modifier
                     .clip(RoundedCornerShape(50))
-                    .background(if (on) Cyan.copy(alpha = 0.18f) else Color.White.copy(alpha = 0.04f))
-                    .border(1.dp, if (on) Cyan.copy(alpha = 0.7f) else Color.White.copy(alpha = 0.14f), RoundedCornerShape(50))
+                    .background(if (on) AppColors.primary.copy(alpha = 0.18f) else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.04f))
+                    .border(1.dp, if (on) AppColors.primary.copy(alpha = 0.7f) else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.14f), RoundedCornerShape(50))
                     .selectable(selected = on, role = Role.RadioButton) { onSelect(value) }
                     .padding(horizontal = 12.dp, vertical = 7.dp)
             )
@@ -314,13 +316,13 @@ private fun QsSlider(label: String, value: Float, range: ClosedFloatingPointRang
     Column(Modifier.padding(top = 4.dp)) {
         // the slider below says both
         Row(Modifier.clearAndSetSemantics { }) {
-            Text(label, color = Color.White.copy(alpha = 0.85f), fontSize = 13.sp, modifier = Modifier.weight(1f))
-            Text(shown, color = Cyan, fontSize = 13.sp, fontWeight = FontWeight.Medium)
+            Text(label, color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.85f), fontSize = 13.sp, modifier = Modifier.weight(1f))
+            Text(shown, color = AppColors.primary, fontSize = 13.sp, fontWeight = FontWeight.Medium)
         }
         Slider(
             value = value.coerceIn(range), onValueChange = onChange, valueRange = range,
             modifier = Modifier.semantics { contentDescription = label; stateDescription = shown },
-            colors = SliderDefaults.colors(thumbColor = Cyan, activeTrackColor = Cyan, inactiveTrackColor = Color.White.copy(alpha = 0.15f))
+            colors = SliderDefaults.colors(thumbColor = AppColors.primary, activeTrackColor = AppColors.primary, inactiveTrackColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.15f))
         )
     }
 }
@@ -328,8 +330,8 @@ private fun QsSlider(label: String, value: Float, range: ClosedFloatingPointRang
 @Composable
 private fun QsLink(label: String, onClick: () -> Unit) {
     Text(
-        label, color = Cyan, fontSize = 13.sp, fontWeight = FontWeight.Medium,
-        modifier = Modifier.clip(RoundedCornerShape(50)).border(1.dp, Cyan.copy(alpha = 0.35f), RoundedCornerShape(50)).clickable(role = Role.Button) { onClick() }
+        label, color = AppColors.primary, fontSize = 13.sp, fontWeight = FontWeight.Medium,
+        modifier = Modifier.clip(RoundedCornerShape(50)).border(1.dp, AppColors.primary.copy(alpha = 0.35f), RoundedCornerShape(50)).clickable(role = Role.Button) { onClick() }
             .padding(horizontal = 14.dp, vertical = 8.dp)
     )
 }

@@ -86,6 +86,8 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlin.math.hypot
 import ai.antigem.i18n.L
+import ai.antigem.theme.AppColors
+import androidx.compose.material3.MaterialTheme
 
 /**
  * Floating Jarvis (Settings → Jarvis → Screen & look → Float over other apps, off by default): outside AntiGem the
@@ -465,15 +467,15 @@ object JarvisFloating : LifecycleOwner, SavedStateRegistryOwner, OnBackPressedDi
                     .size(60.dp)
                     .graphicsLayer { scaleX = scale; scaleY = scale }
                     .clip(CircleShape)
-                    .background(if (over) Danger.copy(alpha = 0.9f) else Color(0xE6101827))
-                    .border(1.5.dp, if (over) Color.White.copy(alpha = 0.8f) else Color.White.copy(alpha = 0.35f), CircleShape),
+                    .background(if (over) AppColors.danger.copy(alpha = 0.9f) else AppColors.card.copy(alpha = 0.9f))
+                    .border(1.5.dp, if (over) MaterialTheme.colorScheme.onSurface.copy(alpha = 0.8f) else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.35f), CircleShape),
                 contentAlignment = Alignment.Center
             ) { Icon(Icons.Filled.Close, L.jarvis.floating.hideJarvis, tint = Color.White, modifier = Modifier.size(28.dp)) }
             Spacer(Modifier.height(8.dp))
             Text(
                 L.jarvis.floating.hideUntilYouTalkToJarvis,
-                color = Color.White, fontSize = 11.5.sp,
-                modifier = Modifier.clip(RoundedCornerShape(50)).background(Color(0xCC101827)).padding(horizontal = 10.dp, vertical = 4.dp)
+                color = MaterialTheme.colorScheme.onSurface, fontSize = 11.5.sp,
+                modifier = Modifier.clip(RoundedCornerShape(50)).background(AppColors.card.copy(alpha = 0.8f)).padding(horizontal = 10.dp, vertical = 4.dp)
             )
         }
     }

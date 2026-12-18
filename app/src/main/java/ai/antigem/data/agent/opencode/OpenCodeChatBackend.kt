@@ -2,7 +2,6 @@ package ai.antigem.data.agent.opencode
 
 import android.app.Application
 import android.util.Log
-import ai.antigem.data.agent.queue.QueueDelivery
 import ai.antigem.data.agent.AgentChatBackend
 import ai.antigem.data.agent.ChatSessionStore
 import ai.antigem.data.remote.dto.AskQuestionResponseItemDto
@@ -930,19 +929,19 @@ class OpenCodeChatBackend(
         attachedId?.takeIf { it in createdSnapshot() }?.let { reload(it, latestOnly = true) }
     }
 
-    override fun sendMessage(content: String, delivery: QueueDelivery?) {
-        dispatchPrompt(content, delivery)
+    override fun sendMessage(content: String) {
+        dispatchPrompt(content)
     }
 
     /** Opening this chat on a separate screen backend requires a real session and an accepted prompt. */
     internal suspend fun sendForDisplay(content: String) {
         var accepted = false
-        dispatchPrompt(content, null) { accepted = true }?.join()
+        dispatchPrompt(content) { accepted = true }?.join()
         check(accepted) { _conversationError.value ?: L.agent.openCodeChatBackend.opencodeDidNotTakeTheMessage }
     }
 
-    private fun dispatchPrompt(content: String, delivery: QueueDelivery?, onAccepted: (() -> Unit)? = null): Job? {
-        val atts = delivery?.message?.attachments ?: store.attachments.value
+    private fun dispatchPrompt(content: String, onAccepted: (() -> Unit)? = null): Job? {
+        val atts = store.attachments.value
         if (content.isBlank() && atts.isEmpty()) return null
         val conv = store.currentConversation.value ?: return null
         if (conv.agent != AgentKind.OPENCODE) return null
@@ -950,7 +949,7 @@ class OpenCodeChatBackend(
             _toasts.tryEmit("OpenCode is not available: ${_state.value.label}. Check Settings → OpenCode.")
             return null
         }
-        if (delivery == null) store.attachments.value = emptyList()
+        store.attachments.value = emptyList()
         val text = content.trim()
         val title = if (conv.title == "New Chat" || conv.title.isBlank()) {
             val first = ai.antigem.data.remote.PromptExpansion.collapse(text.ifBlank { L.agent.openCodeChatBackend.attachment }).lines().firstOrNull { it.isNotBlank() } ?: L.agent.openCodeChatBackend.chat
@@ -963,22 +962,9 @@ class OpenCodeChatBackend(
         val msgId = newId("msg", descending = false)
         val variant = _variant.value
         return backendScope.launch(worker) {
-            // Jev auto-route: deterministic tasks are handled natively without the LLM agent, in this same
-            // coroutine so the message is never sent after a route already answered it.
-            val route = trajectoryEngine.autoRouteJev(text)
-            if (route != null && route.autoActed) {
-                _toasts.tryEmit("Jev: ${jevResultText(route.result)}")
-                delivery?.accepted()
-                onAccepted?.invoke()
-                return@launch
-            }
             if (attachedId != conv.id) attachTranscript(conv.id)
             // OpenCode was still replying in this chat: the message waits in its queue (its checkpoint is mid-turn)
             val busy = transcript.isTurnActive || conv.id in activeTurns
-            if (busy && delivery != null) {
-                delivery.rejected()
-                return@launch
-            }
             // images show as previews, other files sent by the app by name; files by path come from the text's list
             val images = atts.filter { it.isImage && !it.base64.isNullOrBlank() }
             transcript.addLocalPrompt(msgId, text, atts.filter { !it.reference && it !in images }.map { it.name }, images)
@@ -1005,7 +991,6 @@ class OpenCodeChatBackend(
                 }
                 val r = client.post("/session", body)
                 if (r.isFailure) {
-                    delivery?.rejected()
                     fail(conv.id, msgId, pendingTurn, L.agent.openCodeChatBackend.couldNotStartTheOpencodeChat, r.exceptionOrNull())
                     return@launch
                 }
@@ -1034,7 +1019,6 @@ class OpenCodeChatBackend(
                 if (syncSeq != null && modelRefJson(wantedModel, variant) != null) {
                     val switched = syncSessionModel(conv.id, wantedModel, variant, syncSeq)
                     if (switched.isFailure) {
-                        delivery?.rejected()
                     fail(conv.id, msgId, pendingTurn, "Could not switch the model", switched.exceptionOrNull())
                         return@launch
                     }
@@ -1058,7 +1042,7 @@ class OpenCodeChatBackend(
                     put("text", (listOf(args) + notes).filter { it.isNotBlank() }.joinToString("\n\n"))
                     if (files.isNotEmpty()) put("files", JsonArray(files))
                 })
-                if (r.isSuccess) { delivery?.accepted(); onAccepted?.invoke() } else delivery?.rejected()
+                if (r.isSuccess) { onAccepted?.invoke() }
                 if (r.isFailure) fail(conv.id, msgId, pendingTurn, L.agent.openCodeChatBackend.opencodeDidNotRunSlashname(slashName), r.exceptionOrNull())
                 else if (attachedId == conv.id) {
                     transcript.dropLocal(msgId)
@@ -1072,7 +1056,6 @@ class OpenCodeChatBackend(
                 if (files.isNotEmpty()) put("files", JsonArray(files))
                 if (slashName != null && slashName in skillIds) put("skills", buildJsonArray { add(buildJsonObject { put("id", slashName) }) })
             })
-            if (r.isSuccess) { delivery?.accepted(); onAccepted?.invoke() } else delivery?.rejected()
             if (r.isFailure) fail(conv.id, msgId, pendingTurn, L.agent.openCodeChatBackend.opencodeDidNotTakeTheMessage, r.exceptionOrNull())
         }
     }

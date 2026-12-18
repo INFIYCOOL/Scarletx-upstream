@@ -820,10 +820,11 @@ fun AssistantMessageFooter(
         ) {
             // a reply Jarvis added (Jarvis called in with "/jarvis …"): say who wrote it
             if (message.author == ai.antigem.data.jarvis.JarvisChatNotes.AUTHOR) {
+                // [FORK-UNSHACKLE] a small marker so a Jarvis line reads apart from the agent's own replies
                 Text(
-                    L.jarvis.inChat.jarvis,
+                    "⚡ " + L.jarvis.inChat.jarvis,
                     fontSize = 11.sp,
-                    fontWeight = FontWeight.SemiBold,
+                    fontWeight = FontWeight.Bold,
                     color = MaterialTheme.colorScheme.primary,
                     modifier = Modifier.padding(end = 6.dp)
                 )

@@ -33,7 +33,14 @@ object JarvisManagers {
     /** The normal chat id a guest key belongs to, or null. */
     fun guestChatId(key: String?): String? = key?.takeIf { isGuest(it) }?.removePrefix(GUEST_PREFIX)
 
-    data class Step(val n: Int, val text: String, val status: String = "todo", val note: String = "")
+    data class Step(
+    val n: Int,
+    val text: String,
+    val status: String = "todo",
+    val note: String = "",
+    val taskId: String? = null,
+    val startedAt: Long = 0L
+)
 
     data class Mission(
         val goal: String = "",
@@ -46,7 +53,9 @@ object JarvisManagers {
         val notes: String = "",
         val updatedAt: Long = System.currentTimeMillis(),
         /** Nudges in a row without progress (reset whenever something moves). */
-        val nudges: Int = 0
+        val nudges: Int = 0,
+        val currentStepIndex: Int = -1,
+        val lastExecutionResult: String = ""
     ) {
         val isEmpty: Boolean get() = goal.isBlank() && steps.isEmpty()
         val doneCount: Int get() = steps.count { it.status == "done" }
@@ -147,7 +156,7 @@ object JarvisManagers {
         if (prev != null && prev != key) { sessionOwner.remove(session); sharedSessions += session }
     }
 
-    private fun known(key: String) = key == VOICE || isTextManager(key)
+    private fun known(key: String) = key == VOICE || isTextManager(key) || isGuest(key) // [FORK-UNSHACKLE] guests too
 
     /**
      * Which Jarvis chat is calling a tool: the manager_id it passed (every message tells it its id), else the one its MCP
@@ -160,6 +169,7 @@ object JarvisManagers {
             val key = when {
                 a.equals(VOICE, ignoreCase = true) -> VOICE
                 isTextManager(a) -> a
+                isGuest(a) -> a // [FORK-UNSHACKLE] a guest manager may act for its chat
                 a.length >= 6 -> textKeys().firstOrNull { it.startsWith(a) }
                 else -> null
             }
@@ -396,8 +406,10 @@ object JarvisManagers {
                     put("goal", m.mission.goal); put("done_when", m.mission.doneWhen); put("status", m.mission.status)
                     put("autopilot", m.mission.autopilot); put("notes", m.mission.notes); put("updated", m.mission.updatedAt)
                     put("nudges", m.mission.nudges)
+                    put("current_step_index", m.mission.currentStepIndex)
+                    put("last_execution_result", m.mission.lastExecutionResult)
                     put("steps", JSONArray().apply {
-                        m.mission.steps.forEach { s -> put(JSONObject().put("n", s.n).put("text", s.text).put("status", s.status).put("note", s.note)) }
+                        m.mission.steps.forEach { s -> put(JSONObject().put("n", s.n).put("text", s.text).put("status", s.status).put("note", s.note).put("task_id", s.taskId ?: "").put("started_at", s.startedAt)) }
                     })
                 })
                 put("teams", JSONArray().apply {
@@ -420,7 +432,7 @@ object JarvisManagers {
             if (key.isBlank()) continue
             val mo = o.optJSONObject("mission") ?: JSONObject()
             val steps = mo.optJSONArray("steps")?.let { a ->
-                (0 until a.length()).map { j -> a.getJSONObject(j).let { s -> Step(s.optInt("n", j + 1), s.optString("text"), s.optString("status", "todo"), s.optString("note")) } }
+                (0 until a.length()).map { j -> a.getJSONObject(j).let { s -> Step(s.optInt("n", j + 1), s.optString("text"), s.optString("status", "todo"), s.optString("note"), s.optString("task_id").takeIf { it.isNotEmpty() }, s.optLong("started_at", 0L)) } }
             }.orEmpty()
             val teams = o.optJSONArray("teams")?.let { a ->
                 (0 until a.length()).mapNotNull { j ->
@@ -436,7 +448,7 @@ object JarvisManagers {
                 mission = Mission(
                     goal = mo.optString("goal"), doneWhen = mo.optString("done_when"), steps = steps,
                     status = mo.optString("status", "active"), autopilot = mo.optBoolean("autopilot"), notes = mo.optString("notes"),
-                    updatedAt = mo.optLong("updated", System.currentTimeMillis()), nudges = mo.optInt("nudges")
+                    updatedAt = mo.optLong("updated", System.currentTimeMillis()), nudges = mo.optInt("nudges"), currentStepIndex = mo.optInt("current_step_index", -1), lastExecutionResult = mo.optString("last_execution_result", "")
                 ),
                 teams = teams,
                 bootFor = o.optString("boot"),

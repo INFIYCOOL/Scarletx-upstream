@@ -106,9 +106,8 @@ class WebSyncStateCoordinator(
                 }
             }
             launch {
-                // backend-native queues plus the app message queue (Web Sync queued list)
-                combine(viewModel.queuedMessages, viewModel.messageQueue.view) { _, _ -> viewModel.websyncQueuedMessages() }
-                    .collectLatest { queued ->
+                // backend-native queues (Web Sync queued list)
+                viewModel.queuedMessages.collectLatest { queued ->
                         broadcastEvent("queued", JSONObject().put("queuedMessages", JSONArray(json.encodeToString(queued))))
                     }
             }

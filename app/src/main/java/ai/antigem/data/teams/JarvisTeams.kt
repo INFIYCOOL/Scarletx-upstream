@@ -65,4 +65,55 @@ object JarvisTeams {
         TeamNeeds.answer(item, action.trim().lowercase(), text?.takeIf { it.isNotBlank() })
         "Done."
     }
+
+    /** Answer a Needs-you item from a routine-generated task (Jarvis acts on behalf of the member). Only routine needs. */
+    fun answerRoutineNeed(needId: String, action: String, text: String?): Result<String> = runCatching {
+        check(c.attached) { "Teams is not ready yet" }
+        val item = TeamNeeds.items.value.firstOrNull { it.id == needId } ?: error("No such need (it may be answered already).")
+        val task = item.taskId?.let { c.db.task(it) } ?: error("No task for need.")
+        if (task.routineId == null) error("Not a routine-generated need.")
+        TeamNeeds.answer(item, action.trim().lowercase(), text?.takeIf { it.isNotBlank() })
+        "Done."
+    }
+
+    /**
+// [FORK-UNSHACKLE] Jarvis controls Teams: one entry point over TeamCore's existing operations (docs/teams).
+     * [action]: create, delete, assign, steer, message, stop, resume, add_members, remove_members, set_lead.
+     * [team]: a team name. [members], [text], [lead]: as the action needs. Returns a short result line.
+     */
+    fun manage(action: String, team: String?, members: List<String>?, text: String?, lead: String?): Result<String> = runCatching {
+        check(c.attached) { "Teams is not ready yet" }
+        val a = action.trim().lowercase()
+        fun teamOrFail(): Team = c.teams.value.firstOrNull { it.name.equals(team?.trim(), true) }
+            ?: error("No team \"${team.orEmpty()}\". Teams: ${c.teams.value.joinToString { it.name }}.")
+        fun ids(): List<String> = members.orEmpty().map { n -> c.member(n)?.id ?: error("No member \"$n\"") }
+        fun teamChat(t: Team) = c.chats().firstOrNull { it.kind == ChatKind.TEAM && it.teamId == t.id }
+        when (a) {
+            "create" -> {
+                val name = team?.trim().orEmpty()
+                require(name.isNotEmpty()) { "Team name is required" }
+                val t = c.createTeam(name, text.orEmpty(), lead?.let { c.member(it)?.id }, ids()).getOrThrow()
+                "Team ${t.name} created with ${t.members.size} member(s)${t.lead?.let { l -> ", lead ${c.member(l)?.name}" } ?: ""}."
+            }
+            "delete" -> { val t = teamOrFail(); c.deleteTeam(t.id); "Team ${t.name} deleted." }
+            "assign" -> {
+                val t = teamOrFail()
+                require(!text.isNullOrBlank()) { "text is required" }
+                send(t.name, text, asTask = true, title = null).getOrThrow()
+            }
+            "steer", "message" -> {
+                val t = teamOrFail()
+                require(!text.isNullOrBlank()) { "text is required" }
+                val ch = teamChat(t) ?: error("${t.name} has no team chat")
+                ChatEngine.postUser(ch.id, text.trim())
+                "Posted in ${ch.title}."
+            }
+            "stop" -> { val t = teamOrFail(); c.setTeamPaused(t.id, true); "Team ${t.name} paused." }
+            "resume" -> { val t = teamOrFail(); c.setTeamPaused(t.id, false); "Team ${t.name} resumed." }
+            "add_members" -> { val t = teamOrFail(); val add = ids(); c.updateTeam(t.copy(members = (t.members + add).distinct())).getOrThrow(); "Added to ${t.name}." }
+            "remove_members" -> { val t = teamOrFail(); val rm = ids().toSet(); c.updateTeam(t.copy(members = t.members.filter { it !in rm }, lead = t.lead?.takeIf { it !in rm })).getOrThrow(); "Removed from ${t.name}." }
+            "set_lead" -> { val t = teamOrFail(); val l = c.member(lead)?.id ?: error("No member \"${lead.orEmpty()}\""); c.updateTeam(t.copy(lead = l, members = (t.members + l).distinct())).getOrThrow(); "Lead of ${t.name} is ${c.member(l)?.name}." }
+            else -> error("Unknown action \"$action\". Use create, delete, assign, steer, message, stop, resume, add_members, remove_members or set_lead.")
+        }
+    }
 }

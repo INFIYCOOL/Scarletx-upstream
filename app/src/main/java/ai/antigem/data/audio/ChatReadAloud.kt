@@ -151,6 +151,7 @@ object ChatReadAloud {
     /** Pauses playback while remembering the exact sentence and word offset. */
     fun pause() {
         val engineToStop: TextToSpeech?
+        val isApiVoice: Boolean
         synchronized(lock) {
             val cur = _state.value
             if (!cur.isActive || cur.isPaused) return
@@ -158,6 +159,7 @@ object ChatReadAloud {
             prepareJob = null
             activeToken++
             engineToStop = tts
+            isApiVoice = JarvisVoice.effectiveEngine() == "google_cloud" || JarvisVoice.effectiveEngine() == "openai"
             if (segments.isEmpty()) {
                 // Still preparing text on the background thread: nothing to resume yet, so reset cleanly to idle.
                 _state.value = ReadAloudState(speed = cur.speed)
@@ -167,19 +169,25 @@ object ChatReadAloud {
             }
         }
         abandonAudioFocus()
-        runOnMain { runCatching { engineToStop?.stop() } }
+        if (isApiVoice) {
+            JarvisVoice.pausePlayback()
+        } else {
+            runOnMain { runCatching { engineToStop?.stop() } }
+        }
     }
 
     /** Resumes paused playback from the saved position at the current speed. */
     fun resume(context: Context) {
         ensurePrefs(context)
         val token: Long
+        val isApiVoice: Boolean
         synchronized(lock) {
             val cur = _state.value
             if (!cur.isPaused || segments.isEmpty()) return
             activeToken++
             token = activeToken
             retriedDeadEngine = false
+            isApiVoice = JarvisVoice.effectiveEngine() == "google_cloud" || JarvisVoice.effectiveEngine() == "openai"
             val ready = engineState == EngineState.READY && tts != null
             _state.value = cur.copy(
                 isPlaying = ready,
@@ -188,9 +196,13 @@ object ChatReadAloud {
                 preview = segments.getOrNull(currentSegmentIndex)?.text ?: cur.preview
             )
         }
-        JarvisVoice.stop()
-        requestAudioFocus()
-        runOnMain { startSpeakingOnMain(token) }
+        if (isApiVoice) {
+            JarvisVoice.resumePlayback()
+        } else {
+            JarvisVoice.stop()
+            requestAudioFocus()
+            runOnMain { startSpeakingOnMain(token) }
+        }
     }
 
     /** Stops playback completely and resets UI state back to idle (keeps the chosen speed). */
@@ -274,6 +286,7 @@ object ChatReadAloud {
         val tokenToRestart: Long?
         synchronized(lock) {
             prefs?.edit()?.putFloat(KEY_SPEED, clamped)?.apply()
+            JarvisPreferences.ttsRate.set(clamped)
             val cur = _state.value
             if (cur.speed == clamped) return
             if (cur.isPlaying && segments.isNotEmpty()) {
@@ -287,7 +300,13 @@ object ChatReadAloud {
             }
         }
         if (tokenToRestart != null) {
-            runOnMain { startSpeakingOnMain(tokenToRestart) }
+            val engine = JarvisVoice.effectiveEngine()
+            if (engine == "google_cloud" || engine == "openai") {
+                // API voice: adjust native MediaPlayer playback speed instantly, no re-request needed.
+                JarvisVoice.setPlaybackSpeed(clamped)
+            } else {
+                runOnMain { startSpeakingOnMain(tokenToRestart) }
+            }
         }
     }
 
@@ -360,6 +379,40 @@ object ChatReadAloud {
                 return@launch
             }
             if (!proceed) return@launch
+            val engine = JarvisVoice.effectiveEngine()
+            if (engine == "google_cloud" || engine == "openai") {
+                // Custom API voice (HeyGen, OpenAI TTS, etc.): route through JarvisVoice instead of Android's device TTS.
+                synchronized(lock) {
+                    if (token != activeToken) return@launch
+                    segments = listOf(SpeechSegment(cleaned))
+                    currentSegmentIndex = 0
+                    currentCharOffset = 0
+                    nextToEnqueue = 1
+                    _state.value = _state.value.copy(
+                        isPlaying = true,
+                        isPaused = false,
+                        isLoading = false,
+                        preview = cleaned,
+                        segmentIndex = 0,
+                        segmentCount = 1
+                    )
+                    _progress.value = ReadAloudProgress(segmentIndex = 0, wordStart = 0, wordEnd = 0)
+                }
+                val ok = runCatching { JarvisVoice.playOnline(engine, cleaned) }.getOrDefault(false)
+                synchronized(lock) {
+                    if (token == activeToken) finishPlaybackLocked()
+                }
+                if (!ok) {
+                    synchronized(lock) {
+                        if (token == activeToken) {
+                            _state.value = ReadAloudState(speed = _state.value.speed)
+                            _progress.value = ReadAloudProgress()
+                        }
+                    }
+                    showToast(app, L.components.readAloud.ttsUnavailable)
+                }
+                return@launch
+            }
             JarvisVoice.stop()
             requestAudioFocus()
             runOnMain { startSpeakingOnMain(token) }

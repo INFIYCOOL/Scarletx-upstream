@@ -40,7 +40,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.FormatQuote
 import androidx.compose.material.icons.automirrored.outlined.InsertDriveFile
 import androidx.compose.material.icons.filled.ArrowUpward
-import androidx.compose.material.icons.automirrored.filled.PlaylistAdd
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
@@ -233,8 +232,6 @@ fun ChatInputBar(
      */
     voiceNotesEnabled: Boolean = true,
     focusRequester: FocusRequester = remember { FocusRequester() },
-    /** Messages sent while the agent was working, waiting to be delivered (card above the box). */
-    messageQueue: ai.antigem.data.agent.queue.MessageQueueManager? = null,
     queuedMessages: List<ai.antigem.domain.model.QueuedMessage> = emptyList(),
     onSendQueuedNow: (String) -> Unit = {},
     onDeleteQueued: (String) -> Unit = {},
@@ -645,9 +642,6 @@ fun ChatInputBar(
     // derived, so the bar redraws only when the box turns empty / non-empty, not on every key press
     val hasText by remember(textFieldState) { derivedStateOf { textFieldState.text.isNotBlank() } }
     val canSend = hasText || attachments.isNotEmpty()
-    val appQueue = messageQueue?.view?.collectAsState()?.value
-    val queueEnabled = messageQueue?.settings?.collectAsState()?.value?.enabled == true
-    val addingToQueue = queueEnabled && (isStreaming || isBackgroundActive || appQueue != null)
     // attachments still being prepared or copied must be ready first (they go with the message)
     val attachmentsBusy = isUploadingAttachment || attachmentProgress.isNotEmpty()
     val familyColor = if (selectedModel.family == ModelFamily.CLAUDE) ClaudeTerracotta else GeminiBlue
@@ -678,9 +672,6 @@ fun ChatInputBar(
                 .then(if (expanded) Modifier.fillMaxHeight() else Modifier)
                 .padding(horizontal = 14.dp, vertical = 6.dp)
         ) {
-            if (messageQueue != null && appQueue != null) {
-                AppQueueCard(messageQueue, appQueue, queueEnabled)
-            }
             QueuedMessagesCard(
                 messages = queuedMessages,
                 onSendNow = onSendQueuedNow,
@@ -1441,7 +1432,7 @@ fun ChatInputBar(
                         }
 
                         // Keep Stop accessible while composing a follow-up.
-                        if (isStreaming && (!canSend || addingToQueue)) {
+                        if (isStreaming && !canSend) {
                             Surface(
                                 onClick = onStopStreaming,
                                 shape = CircleShape,
@@ -1493,8 +1484,8 @@ fun ChatInputBar(
                             ) {
                                 Box(contentAlignment = Alignment.Center) {
                                     Icon(
-                                        imageVector = if (addingToQueue) Icons.AutoMirrored.Filled.PlaylistAdd else Icons.Default.ArrowUpward,
-                                        contentDescription = if (addingToQueue) L.queue.add else L.common.send,
+                                        imageVector = Icons.Default.ArrowUpward,
+                                        contentDescription = L.common.send,
                                         tint = if (sendBlocked) ai.antigem.theme.AppColors.textSecondary else if (isBackgroundActive) ai.antigem.theme.AppColors.onBackground else Color.White,
                                         modifier = Modifier.size(19.dp)
                                     )

@@ -4,6 +4,8 @@ import android.util.Log
 import ai.antigem.data.remote.PromptExpansion
 import ai.antigem.domain.model.ToolCall
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
@@ -22,6 +24,7 @@ import ai.antigem.i18n.L
  */
 object JarvisEvents {
     private const val TAG = "JarvisEvents"
+    private val executorScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
     data class Event(
         /** task_done, task_failed, task_stalled, task_approval, task_question, nudge, autopilot_paused */
@@ -79,7 +82,15 @@ object JarvisEvents {
             q.removeAll { it.taskId.isNotBlank() && it.taskId == e.taskId && it.kind == e.kind && it.key == e.key }
             q += e
         }
-        if (e.kind == "task_done" || e.kind == "task_failed") JarvisManagers.resetNudges(key)
+        if (e.kind == "task_done" || e.kind == "task_failed") {
+            JarvisManagers.resetNudges(key)
+            val taskId = e.taskId
+            if (taskId.isNotBlank()) {
+                executorScope.launch {
+                    MissionExecutor.onTaskResult(key, taskId, e.kind == "task_done")
+                }
+            }
+        }
     }
 
     fun pending(owner: String): Int = queues[owner]?.size ?: 0
@@ -341,7 +352,7 @@ object JarvisEvents {
         }
 
         // ---- autopilot
-        if (m.mission.isActive && m.mission.autopilot && !busy && queued.isEmpty() && !active && inFlight[owner] == null) {
+        if (m.mission.isActive && m.mission.autopilot && !busy && queued.isEmpty() && !active && inFlight[owner] == null && !JarvisDriver.isInFlight(owner) && m.mission.currentStepIndex == -1) {
             val idleFor = now - (idleSince[owner] ?: now)
             val sinceNudge = now - (lastNudgeAt[owner] ?: 0L)
             val sinceSent = now - (sentAt[owner] ?: 0L)
@@ -349,15 +360,22 @@ object JarvisEvents {
                 // looked at now: the next look is a minute away, whether it nudges or not
                 lastNudgeAt[owner] = now
                 if (waitingForUser(owner)) return
-                val max = JarvisPreferences.autopilotMaxNudges.value.coerceIn(1, 20)
-                if (m.mission.nudges >= max) {
-                    JarvisManagers.update(owner) { it.copy(mission = it.mission.copy(autopilot = false, nudges = 0)) }
-                    post(owner, Event("autopilot_paused", body = "Autopilot nudged you $max times in a row without any progress, so it paused."))
-                } else {
-                    JarvisManagers.update(owner) { it.copy(mission = it.mission.copy(nudges = it.mission.nudges + 1)) }
-                    val left = m.mission.steps.filter { it.status != "done" }.joinToString("; ") { "${it.n}. ${it.text}" }.take(400)
-                    post(owner, Event("nudge", body = "The mission \"${m.mission.goal.take(120)}\" is not done and no team is working." +
-                        (if (left.isNotBlank()) " Open steps: $left" else "") + " (nudge ${m.mission.nudges + 1} of $max)"))
+                executorScope.launch {
+                    if (MissionExecutor.tryExecuteNextStep(owner)) {
+                        JarvisManagers.resetNudges(owner)
+                    } else {
+                        val m2 = JarvisManagers.of(owner)
+                        val max = JarvisPreferences.autopilotMaxNudges.value.coerceIn(1, 20)
+                        if (m2.mission.nudges >= max) {
+                            JarvisManagers.update(owner) { it.copy(mission = it.mission.copy(autopilot = false, nudges = 0)) }
+                            post(owner, Event("autopilot_paused", body = "Autopilot nudged you $max times in a row without any progress, so it paused."))
+                        } else {
+                            JarvisManagers.update(owner) { it.copy(mission = it.mission.copy(nudges = it.mission.nudges + 1)) }
+                            val left = m2.mission.steps.filter { it.status != "done" }.joinToString("; ") { "${it.n}. ${it.text}" }.take(400)
+                            post(owner, Event("nudge", body = "The mission \"${m2.mission.goal.take(120)}\" is not done and no team is working." +
+                                (if (left.isNotBlank()) " Open steps: $left" else "") + " (nudge ${m2.mission.nudges + 1} of $max)"))
+                        }
+                    }
                 }
             }
         }

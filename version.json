@@ -1,5 +1,5 @@
 {
-  "version_code": 2200000,
+"version_code": 2200000,
   "version_name": "2.2.0",
   "min_supported_version_code": 2,
   "changelog": [
@@ -12,7 +12,9 @@
     "Cloud Desktop (Kirino): open an InstaBox or Colab machine's desktop inside the app with the bundled noVNC viewer, quick keys, trackpad, resolution presets and a Colab runtime picker",
     "Aura skills: the Gravitas engineering-reliability skill and the last30days research skill ship inside the app. Settings -> Editions installs them into every agent's own skills folder, all agents at once",
     "New Settings -> Editions page: which repository each part of the app came from, what was merged, and what could not be merged and why",
-    "AntiGem Fork keeps its Web Sync, JEV router, Android automation, Jarvis, message queue and Teams work",
+    "AntiGem Fork keeps its Web Sync, JEV router, Android automation, Jarvis and Teams work",
+    "Jarvis runs its turns inside the chat in order, with autopilot outcomes that match what actually happened (AntiGem Fork merge-test)",
+    "The app-wide message queue is gone, as upstream removed it: a message sent while an agent is working goes straight to that agent, and Stop still interrupts it",
     "The two v1.2.1 snapshots (Ms-web-cyber, Moclapz) were byte-identical and are carried by the base; nothing of theirs was lost",
     "Aura's live-voice engine, phone-control kernel and chat UI are not part of this build: they replace the chat pipeline instead of extending it",
     "This is the chroot build: it drives the rooted Ubuntu chroot and its Linux bridge"

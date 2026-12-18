@@ -87,23 +87,17 @@ import kotlin.math.pow
 import kotlin.math.roundToInt
 import kotlin.math.sin
 import ai.antigem.i18n.L
+import ai.antigem.theme.AppColors
 import ai.antigem.ui.components.LocalTalkBackOn
 import ai.antigem.ui.components.a11yMinTouchTarget
 
-internal val Cyan = Color(0xFF22D3EE)
-internal val Blue = Color(0xFF3B82F6)
-internal val Violet = Color(0xFF8B5CF6)
-internal val Pink = Color(0xFFEC4899)
-internal val Green = Color(0xFF22C55E)
-internal val Amber = Color(0xFFF59E0B)
-internal val Danger = Color(0xFFEF4444)
-internal val GlassTop = Color(0xF2162033)
-internal val GlassBottom = Color(0xF20A0F1C)
+/** Theme-driven alias of the old hardcoded Cyan, kept for files outside ui/jarvis that import it. */
+internal val Cyan: Color get() = AppColors.primary
 
 internal fun accentOf(p: Phase) = when (p) {
-    Phase.THINKING -> Violet
-    Phase.SPEAKING -> Green
-    else -> Cyan
+    Phase.THINKING -> AppColors.accentAlt
+    Phase.SPEAKING -> AppColors.success
+    else -> AppColors.primary
 }
 
 private fun defaultLabel(p: Phase, quiet: Boolean) = when (p) {
@@ -350,7 +344,7 @@ internal fun ActivityCard(
         Modifier
             .widthIn(min = 220.dp, max = 340.dp)
             .clip(shape)
-            .background(Brush.verticalGradient(listOf(GlassTop, GlassBottom)))
+            .background(Brush.verticalGradient(listOf(AppColors.card.copy(alpha = 0.9f), AppColors.card.copy(alpha = 0.95f))))
             .border(1.dp, Brush.linearGradient(listOf(accent.copy(alpha = 0.7f), Color.White.copy(alpha = 0.05f), accent.copy(alpha = 0.25f))), shape)
             .padding(horizontal = 16.dp, vertical = 12.dp)
     ) {
@@ -412,7 +406,7 @@ private fun SendMeter(progress: Float, holding: Boolean, auto: Boolean) {
                         .fillMaxHeight()
                         .alpha(shown)
                         .clip(RoundedCornerShape(50))
-                        .background(Brush.horizontalGradient(listOf(Cyan, Blue)))
+                        .background(Brush.horizontalGradient(listOf(AppColors.primary, AppColors.secondary)))
                 )
             }
             Spacer(Modifier.height(4.dp))
@@ -430,7 +424,7 @@ internal fun StatusPill(phase: Phase, steps: List<JarvisController.Step>) {
         Modifier
             .widthIn(max = 300.dp)
             .clip(RoundedCornerShape(50))
-            .background(Brush.horizontalGradient(listOf(GlassTop, GlassBottom)))
+            .background(Brush.horizontalGradient(listOf(AppColors.card.copy(alpha = 0.9f), AppColors.card.copy(alpha = 0.95f))))
             .border(1.dp, accent.copy(alpha = 0.45f), RoundedCornerShape(50))
             .clickable(role = Role.Button, onClickLabel = L.jarvis.overlay.openPanel) { JarvisController.panelOpen.value = true }
             .padding(start = 12.dp, end = if (phase == Phase.THINKING) 6.dp else 14.dp, top = 6.dp, bottom = 6.dp),
@@ -444,21 +438,21 @@ internal fun StatusPill(phase: Phase, steps: List<JarvisController.Step>) {
         if (phase == Phase.THINKING) {
             Spacer(Modifier.width(6.dp))
             Box(
-                Modifier.a11yMinTouchTarget(LocalTalkBackOn.current).size(24.dp).clip(CircleShape).background(Danger.copy(alpha = 0.16f)).clickable(role = Role.Button) { JarvisController.stopEverything() },
+                Modifier.a11yMinTouchTarget(LocalTalkBackOn.current).size(24.dp).clip(CircleShape).background(AppColors.danger.copy(alpha = 0.16f)).clickable(role = Role.Button) { JarvisController.stopEverything() },
                 contentAlignment = Alignment.Center
-            ) { Icon(Icons.Filled.Stop, L.common.stop, tint = Danger, modifier = Modifier.size(14.dp)) }
+            ) { Icon(Icons.Filled.Stop, L.common.stop, tint = AppColors.danger, modifier = Modifier.size(14.dp)) }
         }
     }
 }
 
 @Composable
 internal fun NoticeChip(n: JarvisController.Notice, onAction: (String) -> Unit, modifier: Modifier = Modifier) {
-    val color = if (n.action == "setup") Amber else Danger
+    val color = if (n.action == "setup") AppColors.warning else AppColors.danger
     Row(
         modifier
             .widthIn(max = 320.dp)
             .clip(RoundedCornerShape(16.dp))
-            .background(Color(0xF0101827))
+            .background(AppColors.card.copy(alpha = 0.9f))
             .border(1.dp, color.copy(alpha = 0.6f), RoundedCornerShape(16.dp))
             // a notice comes by itself: TalkBack reads it out (on this node: the text below is merged into it)
             .semantics { liveRegion = LiveRegionMode.Polite }
@@ -500,13 +494,13 @@ internal fun TaskChip(t: JarvisTasks.Task) {
 }
 
 internal fun taskColor(s: JarvisTasks.State): Color = when (s) {
-    JarvisTasks.State.STARTING -> Cyan
-    JarvisTasks.State.RUNNING -> Violet
-    JarvisTasks.State.NEEDS_APPROVAL, JarvisTasks.State.NEEDS_ANSWER -> Amber
-    JarvisTasks.State.STALLED -> Color(0xFFF97316)
-    JarvisTasks.State.DONE -> Green
-    JarvisTasks.State.FAILED -> Danger
-    JarvisTasks.State.STOPPED -> Color(0xFF9CA3AF)
+    JarvisTasks.State.STARTING -> AppColors.primary
+    JarvisTasks.State.RUNNING -> AppColors.secondary
+    JarvisTasks.State.NEEDS_APPROVAL, JarvisTasks.State.NEEDS_ANSWER -> AppColors.warning
+    JarvisTasks.State.STALLED -> AppColors.warning
+    JarvisTasks.State.DONE -> AppColors.success
+    JarvisTasks.State.FAILED -> AppColors.danger
+    JarvisTasks.State.STOPPED -> AppColors.textSecondary
 }
 
 /** What TalkBack says for a task's state (shown only as a colour on the chips). */
@@ -527,16 +521,16 @@ private fun ActionButtons(phase: Phase, holding: Boolean, auto: Boolean, quiet: 
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
         when (phase) {
             Phase.LISTENING -> {
-                PillButton(L.common.cancel, Icons.Filled.Close, Danger, big) { JarvisController.cancelCapture() }
-                if (!holding && auto) PillButton(L.jarvis.overlay.wait, Icons.Filled.PauseCircle, Amber, big) { JarvisController.holdListening() }
-                PillButton(L.common.send, Icons.Filled.Send, Cyan, big, filled = true) { JarvisController.finishListening() }
+                PillButton(L.common.cancel, Icons.Filled.Close, AppColors.danger, big) { JarvisController.cancelCapture() }
+                if (!holding && auto) PillButton(L.jarvis.overlay.wait, Icons.Filled.PauseCircle, AppColors.warning, big) { JarvisController.holdListening() }
+                PillButton(L.common.send, Icons.Filled.Send, AppColors.primary, big, filled = true) { JarvisController.finishListening() }
             }
             Phase.SPEAKING -> {
-                if (quiet) PillButton("OK", Icons.Filled.Check, Green, big) { JarvisController.silence() }
-                else PillButton(L.common.stop, Icons.Filled.Stop, Danger, big) { JarvisController.silence() }
-                PillButton(L.jarvis.overlay.reply, Icons.Filled.Mic, Cyan, big, filled = true) { onTap() }
+                if (quiet) PillButton("OK", Icons.Filled.Check, AppColors.success, big) { JarvisController.silence() }
+                else PillButton(L.common.stop, Icons.Filled.Stop, AppColors.danger, big) { JarvisController.silence() }
+                PillButton(L.jarvis.overlay.reply, Icons.Filled.Mic, AppColors.primary, big, filled = true) { onTap() }
             }
-            Phase.THINKING -> PillButton(L.common.stop, Icons.Filled.Stop, Danger, big) { JarvisController.stopEverything() }
+            Phase.THINKING -> PillButton(L.common.stop, Icons.Filled.Stop, AppColors.danger, big) { JarvisController.stopEverything() }
             else -> {}
         }
         if (phase == Phase.LISTENING || phase == Phase.SPEAKING) {
@@ -635,7 +629,7 @@ private fun FullScreenJarvis(
     Box(
         Modifier
             .fillMaxSize()
-            .background(Brush.verticalGradient(listOf(Color(0xF0070B14), Color(0xF2101828))))
+            .background(Brush.verticalGradient(listOf(AppColors.surface, AppColors.card.copy(alpha = 0.9f))))
             // swallow touches so nothing behind the overlay is hit by accident (not a clickable: that would make the whole
             // screen one TalkBack item)
             .pointerInput(Unit) { detectTapGestures { } },
@@ -672,7 +666,7 @@ fun SiriWaves(phase: Phase, level: Float, modifier: Modifier = Modifier) {
         Canvas(modifier) {
             val y = size.height / 2f
             drawLine(
-                Brush.horizontalGradient(listOf(Color.Transparent, Cyan.copy(alpha = 0.5f), Color.Transparent), 0f, size.width),
+                Brush.horizontalGradient(listOf(Color.Transparent, AppColors.primary.copy(alpha = 0.5f), Color.Transparent), 0f, size.width),
                 Offset(0f, y), Offset(size.width, y), strokeWidth = 2.dp.toPx(), cap = StrokeCap.Round
             )
         }
@@ -692,9 +686,9 @@ fun SiriWaves(phase: Phase, level: Float, modifier: Modifier = Modifier) {
         tween(160), label = "amp"
     )
     val colors = when (phase) {
-        Phase.THINKING -> listOf(Violet, Pink, Blue)
-        Phase.SPEAKING -> listOf(Green, Cyan, Blue)
-        else -> listOf(Cyan, Blue, Violet)
+        Phase.THINKING -> listOf(AppColors.accentAlt, AppColors.info, AppColors.secondary)
+        Phase.SPEAKING -> listOf(AppColors.success, AppColors.primary, AppColors.secondary)
+        else -> listOf(AppColors.primary, AppColors.secondary, AppColors.accentAlt)
     }
     Canvas(modifier) {
         val w = size.width
@@ -735,21 +729,21 @@ fun IdleOrb(size: Dp, activeTasks: Int, attention: Boolean) {
         val c = Offset(this.size.width / 2, this.size.height / 2)
         val r = this.size.minDimension / 2
         drawCircle(Color.Black.copy(alpha = 0.28f), radius = r, center = c.copy(y = c.y + r * 0.08f))
-        drawCircle(Brush.radialGradient(listOf(Color(0xF0182640), Color(0xF00A0F1C)), c, r), radius = r * 0.96f, center = c)
-        drawCircle(Cyan.copy(alpha = 0.5f), radius = r * 0.92f, center = c, style = Stroke(width = r * 0.06f))
-        if (avatar != null) drawAvatar(avatar, c, r * 0.86f * fill) else drawJarvisBot(c, r * 1.32f, Cyan)
+        drawCircle(Brush.radialGradient(listOf(AppColors.surface.copy(alpha = 0.7f), AppColors.card.copy(alpha = 0.6f)), c, r), radius = r * 0.96f, center = c)
+        drawCircle(AppColors.primary.copy(alpha = 0.5f), radius = r * 0.92f, center = c, style = Stroke(width = r * 0.06f))
+        if (avatar != null) drawAvatar(avatar, c, r * 0.86f * fill) else drawJarvisBot(c, r * 1.32f, AppColors.primary)
         if (activeTasks > 0) {
             val sweep = (360f / activeTasks.coerceAtMost(4)) - 14f
             for (i in 0 until activeTasks.coerceAtMost(4)) {
                 drawArc(
-                    Violet, startAngle = -90f + i * (sweep + 14f) + 7f, sweepAngle = sweep, useCenter = false,
+                    AppColors.accentAlt, startAngle = -90f + i * (sweep + 14f) + 7f, sweepAngle = sweep, useCenter = false,
                     topLeft = Offset(c.x - r * 0.92f, c.y - r * 0.92f), size = Size(r * 1.84f, r * 1.84f), style = Stroke(width = r * 0.1f, cap = StrokeCap.Round)
                 )
             }
         }
         if (attention) {
-            drawCircle(Color(0xFF0A0F1C), radius = r * 0.27f, center = Offset(c.x + r * 0.7f, c.y - r * 0.7f))
-            drawCircle(Amber, radius = r * 0.2f, center = Offset(c.x + r * 0.7f, c.y - r * 0.7f))
+            drawCircle(AppColors.card, radius = r * 0.27f, center = Offset(c.x + r * 0.7f, c.y - r * 0.7f))
+            drawCircle(AppColors.warning, radius = r * 0.2f, center = Offset(c.x + r * 0.7f, c.y - r * 0.7f))
         }
     }
 }
@@ -760,7 +754,7 @@ internal fun TaskBadge(orb: Dp, count: Int, attention: Boolean) {
     // the orb says it ("!" / a number would be read as symbols)
     Box(Modifier.size(orb).clearAndSetSemantics { }, contentAlignment = Alignment.TopEnd) {
         Box(
-            Modifier.size(16.dp).clip(CircleShape).background(if (attention) Amber else Violet).border(1.5.dp, Color(0xFF0A0F1C), CircleShape),
+            Modifier.size(16.dp).clip(CircleShape).background(if (attention) AppColors.warning else AppColors.accentAlt).border(1.5.dp, AppColors.border, CircleShape),
             contentAlignment = Alignment.Center
         ) { Text(if (attention) "!" else count.coerceAtMost(9).toString(), color = Color.White, fontSize = 9.sp, fontWeight = FontWeight.Bold) }
     }
@@ -797,7 +791,7 @@ fun JarvisOrb(phase: Phase, level: Float, size: Dp) {
             Phase.LISTENING, Phase.SPEAKING -> 1f + smooth * 0.35f
             else -> breathe
         }
-        drawCircle(Color(0xE60A0F1C), radius = r, center = c)
+        drawCircle(AppColors.card.copy(alpha = 0.9f), radius = r, center = c)
         for (i in 1..3) {
             drawCircle(color.copy(alpha = (0.2f - i * 0.05f).coerceAtLeast(0.03f)), radius = (r * (0.62f + i * 0.12f) * grow).coerceAtMost(r), center = c)
         }
