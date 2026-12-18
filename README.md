@@ -35,11 +35,14 @@ not be merged, so the provenance of each feature is visible in the app.
 
 ## Every fork, checked
 
-All 277 public forks of `antigem/antigem` were compared against upstream (`main`): 60 carry commits of
-their own. The ones that add something this build did not have, and what came of them:
+The fork tree was walked to the third level: 286 repositories — 280 forks of `antigem/antigem`, 5 forks of
+those forks, and none of theirs. 60 first-level forks carry commits of their own; 2 second-level forks do.
+The ones that add something this build did not have, and what came of them:
 
 | Fork | Ahead | Taken |
 |---|---|---|
+| `kriz84/antigem` | 138 | the IDE editor, project tree and Git go through the selected chroot guest over authenticated HTTP/2 on guest stdio, one Linux package manager per target, a private sudo terminal per guest request, guest refresh lifecycle, guest test scripts |
+| `pranay-shah-live/antigem-fork` (`merge-test`) | 27 | Jarvis runs its turns inside the chat in order, autopilot reports what actually happened, `MissionExecutor`/`JarvisEvents`/MCP fixed, the app-wide message queue removed, JEV auto-route toast removed |
 | `vortexai588-ops/antigem` | 6 | browser: an agent's page keeps rendering behind the chat, the browser follows the agent into the tab it opens, camera/microphone prompt callback fixed |
 | `atxtahmid/antigem` | 28 | sign-in: a headless OAuth URL opens in the system browser |
 | `giorgibwork/antigem` | 51 | not yet: animation polish across reasoning steps, step pills and the effort sheet |
@@ -52,6 +55,13 @@ their own. The ones that add something this build did not have, and what came of
 
 The rest of the 60 are CI workflows, version bumps and rebrands that carry no feature.
 
+Second level, both carrying commits and neither portable:
+
+| Fork | Ahead | Why not |
+|---|---|---|
+| `kutasekkoziolkah/Aura-NextGen-2` | 4 | adds Octomind as a fifth chat agent, built on Aura's `com.example.gemini` package layout — porting it means porting Aura's chat pipeline |
+| `goraidebasish110-droid/antigem` | 8 | automatic Google sign-in, 32-bit ARM and multi-arch bridge: a pre-rename fork (`com.example.gemini`), and its bridge changes are for that layout |
+
 ## What was not merged, and why
 
 * **Aura's live-voice engine, phone-control kernel and chat UI.** They are built on Aura's own chat
@@ -60,6 +70,9 @@ The rest of the 60 are CI workflows, version bumps and rebrands that carry no fe
 * **Kirino's InstaBox file manager and dsh-bridge daemon.** They need Kirino's own Go bridge and its
   reworked Files screen, which replaces this app's file browser.
 * **The v1.2.1 snapshots.** Nothing unique beyond the backup options the base already has.
+* **Official `v3.0.0-alpha.2`.** Compared and left out: it is a settings/UI rework (phase 8) on the 3.0 line —
+  297 files that conflict in 52 with this 2.x fork tree (`MainActivity`, the manifest, every agent backend, the
+  build files). Merging it would replace the UI rather than extend it; it needs the fork rebased onto 3.0 first.
 
 ## Build
 
