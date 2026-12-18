@@ -299,16 +299,35 @@ private fun ChatFeedItem.messageIdOrNull(): String? = when (this) {
     else -> null
 }
 
-/** A jump to the newest message that stays within reach while the reader is away from the end. */
+/** A jump to the top or newest message that stays within reach while the reader is away from the end. */
 @Composable
 private fun BoxScope.ChatJumpButton(
     listState: LazyListState,
     isAtBottom: () -> Boolean,
     rowCount: Int,
-    onJump: () -> Unit
+    onJumpToTop: () -> Unit,
+    onJumpToBottom: () -> Unit
 ) {
     val config by ai.antigem.data.preferences.JumpButtonSetting.config.collectAsState()
     val visible = !isAtBottom() && rowCount > 2
+    var scrollingUp by remember(listState) { mutableStateOf(false) }
+    LaunchedEffect(listState) {
+        var prevIndex = listState.firstVisibleItemIndex
+        var prevOffset = listState.firstVisibleItemScrollOffset
+        snapshotFlow { listState.firstVisibleItemIndex to listState.firstVisibleItemScrollOffset }
+            .collect { (index, offset) ->
+                if (listState.isScrollInProgress) {
+                    if (index < prevIndex || (index == prevIndex && offset < prevOffset)) {
+                        scrollingUp = true
+                    } else if (index > prevIndex || (index == prevIndex && offset > prevOffset)) {
+                        scrollingUp = false
+                    }
+                }
+                prevIndex = index
+                prevOffset = offset
+            }
+    }
+    val showUp = scrollingUp && listState.canScrollBackward
     val enterOffset = with(LocalDensity.current) { 8.dp.roundToPx() }
     val bottomGap = config.bottomOffsetDp.dp
     val sideGap = config.sideOffsetDp.dp
@@ -351,7 +370,7 @@ private fun BoxScope.ChatJumpButton(
                 .size(38.dp)
                 .graphicsLayer { alpha = buttonAlpha }
                 .clip(CircleShape)
-                .clickable(role = Role.Button) { onJump() },
+                .clickable(role = Role.Button) { if (showUp) onJumpToTop() else onJumpToBottom() },
             shape = CircleShape,
             color = MaterialTheme.colorScheme.surfaceColorAtElevation(6.dp).copy(alpha = config.defaultOpacity),
             border = BorderStroke(1.dp, MaterialTheme.colorScheme.onSurface.copy(alpha = 0.12f))
@@ -361,8 +380,8 @@ private fun BoxScope.ChatJumpButton(
                 modifier = Modifier.fillMaxSize()
             ) {
                 Icon(
-                    imageVector = Icons.Default.ArrowDownward,
-                    contentDescription = L.chat.screen.jumpToBottom,
+                    imageVector = if (showUp) Icons.Default.ArrowUpward else Icons.Default.ArrowDownward,
+                    contentDescription = if (showUp) L.chat.screen.jumpToTop else L.chat.screen.jumpToBottom,
                     tint = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.85f),
                     modifier = Modifier.size(20.dp)
                 )
@@ -2954,7 +2973,10 @@ fun ChatScreen(
                         listState = listState,
                         isAtBottom = { isAtBottom },
                         rowCount = feedItems.size,
-                        onJump = {
+                        onJumpToTop = {
+                            scope.launch { listState.scrollToItem(0) }
+                        },
+                        onJumpToBottom = {
                             scope.launch { listState.scrollToItem(feedItems.size) }
                         }
                     )
