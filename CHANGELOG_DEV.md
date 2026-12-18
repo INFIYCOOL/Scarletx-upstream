@@ -60,6 +60,7 @@ Edit `scripts/changelog_dev.json` and run `python3 scripts/changelog_dev.py` to 
 - Add a read-only guest setup fixture and regression tests for guest identity, stale selections, consent, storage and archive handling.
 - Pin the verified English and German guest tools and Codex shortcut translations for Gitea builds.
 - Keep per-guest dialog state in a separate Compose function for Android DEX compatibility and keep the private setup terminal awake during installation.
+- Separate the /copy explanation from the IDE clipboard hint in both languages and identify new guests with no managed build tools.
 
 ## 2.0.9-beta.7
 

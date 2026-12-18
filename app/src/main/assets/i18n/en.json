@@ -12515,7 +12515,7 @@
     "quick.codexChatTheme": "Choose a syntax highlighting theme.",
     "quick.codexChatCompact": "Summarize earlier messages to free up context.",
     "quick.codexChatRecap": "Get a short summary of this chat.",
-    "quick.codexChatCopy": "Copy this command into a running Codex chat or use the lightning button in its terminal.",
+    "quick.codexChatCopy": "Copy the last response.",
     "quick.codexChatExport": "Export this conversation.",
     "quick.codexChatRename": "Name this chat so you can find it later.",
     "quick.codexChatResume": "Continue a saved chat.",
@@ -12539,7 +12539,9 @@
     "droidspaces.toolBase": "Prepare Ubuntu and refresh APT",
     "droidspaces.toolExtras": "Optional tools. Flutter requires Java and the SDK command-line tools. Release support requires Flutter.",
     "droidspaces.toolSwitch": "The local system has its own tools. Opening its settings keeps the current workspace and terminal sessions.",
-    "droidspaces.toolLocal": "Local tools"
+    "droidspaces.toolLocal": "Local tools",
+    "quick.codexChatCopyHint": "Copy this command into a running Codex chat or use the lightning button in its terminal.",
+    "droidspaces.toolEmpty": "No managed build tools found in this guest yet."
   },
   "notes": {
     "settings.language.aiOff": "Segmented button: the agent picks its reply language",

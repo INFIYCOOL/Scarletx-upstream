@@ -498,7 +498,7 @@ private fun ColumnScope.CommandReview(
             }
         }
         // Only a deliberate tap can change future Bash tabs. Never submit the preview to the live shell.
-        if (item.chatOnly) Note(if (terminal) t.codexChatHint else t.codexChatCopy)
+        if (item.chatOnly) Note(if (terminal) t.codexChatHint else t.codexChatCopyHint)
         else if (guest && terminal) Note(L.droidspaces.preview)
         else if (terminal && item.alias.isNotEmpty()) {
             if (QuickAliases.canRun(item)) {

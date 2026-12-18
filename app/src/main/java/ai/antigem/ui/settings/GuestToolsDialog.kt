@@ -127,9 +127,10 @@ private fun GuestToolsContent(tools: GuestTools, readOnly: ToolInventory?, onClo
                 }
                 ToolNote("${env.meta["os"]} · ${tools.target.sdk}")
                 val optional = listOf(Component.LAUNCHER, Component.ADB, Component.NODE, Component.FLUTTER, Component.FLUTTER_RELEASE)
-                val installed = optional.filter { env.meta[it.step] == "present" }
-                DetailLine(L.common.installed, (env.ready.sorted() + installed.map { it.guestLabel() })
-                    .joinToString(" · ").ifEmpty { a.none })
+                val installed = (listOf(Component.BASE) + optional).filter { env.meta[it.step] == "present" }
+                val names = env.ready.sorted() + installed.map { it.guestLabel() }
+                if (names.isEmpty()) ToolNote(t.toolEmpty)
+                else DetailLine(L.common.installed, names.joinToString(" · "))
                 if (env.availableJdks.isEmpty()) ToolNote(t.toolPrepare)
                 OutlinedButton(onClick = { review = GuestToolOrder(tools, current, extra = Component.BASE) },
                     modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) { Text(t.toolBase) }
