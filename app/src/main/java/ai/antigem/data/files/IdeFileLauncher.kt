@@ -59,9 +59,10 @@ object IdeFileLauncher {
      * says, when already known; otherwise the bridge's look at the first bytes, then the extension, decide.
      * Nothing bigger than the limits is ever downloaded, and a non-text file is not downloaded before the user agrees.
      */
-    suspend fun open(path: String, name: String, size: Long, force: Boolean = false, textual: Boolean? = null): Outcome {
+    suspend fun open(path: String, name: String, size: Long, force: Boolean = false, textual: Boolean? = null,
+                     workspace: ai.antigem.data.daemon.IdeWorkspace = IdeDaemonManager): Outcome {
         val kind = FileKinds.of(name)
-        val stat = FileExplorerApi.stat(path).getOrNull()?.takeIf { !it.isDir }
+        val stat = workspace.files.stat(path).getOrNull()?.takeIf { !it.isDir }
         val isText = when (stat?.category) {
             "text" -> true
             "image", "binary" -> false
@@ -70,22 +71,22 @@ object IdeFileLauncher {
         sizeProblem(name, stat?.size ?: size, isText)?.let { return it }
         if (isViewerImage(name)) {
             // the image viewer loads the picture by itself: nothing to download here
-            IdeDaemonManager.openOrSelectTab(path, name, "")
-            stat?.let { IdeDaemonManager.setDiskStamp(path, it.size, it.modTime) }
+            workspace.openOrSelectTab(path, name, "")
+            stat?.let { workspace.setDiskStamp(path, it.size, it.modTime) }
             return Outcome.Opened
         }
         // the bridge already looked at the first bytes: ask before downloading anything that is not text
         if (stat != null && !isText && !force && stat.category.isNotBlank()) return Outcome.NeedsConfirm(stat.sniffedMime.ifBlank { stat.mime })
         val limit = if (isText) MAX_TEXT_BYTES else MAX_BINARY_BYTES
-        return when (val r = IdeApiClient.readFileLimited(path, limit)) {
+        return when (val r = workspace.api.readFileLimited(path, limit)) {
             is FileReadOutcome.TooLarge ->
                 if (r.size > 0) sizeProblem(name, r.size, isText) ?: tooLarge(name, r.size, limit, L.files.ideFileLauncher.filesLikeThis)
                 else Outcome.Failed(L.files.ideFileLauncher.nameIsTooLargeToOpen(name, FileKinds.formatSize(limit)), tooLarge = true)
             is FileReadOutcome.Failed -> Outcome.Failed(L.files.ideFileLauncher.cannotOpenNameTheIdeBridge(name))
             is FileReadOutcome.Ok -> {
                 if (r.result.category != "text" && !force) return Outcome.NeedsConfirm(r.result.mimeType)
-                IdeDaemonManager.openOrSelectTab(path, name, r.result.content)
-                stat?.let { IdeDaemonManager.setDiskStamp(path, it.size, it.modTime) }
+                workspace.openOrSelectTab(path, name, r.result.content)
+                stat?.let { workspace.setDiskStamp(path, it.size, it.modTime) }
                 Outcome.Opened
             }
         }

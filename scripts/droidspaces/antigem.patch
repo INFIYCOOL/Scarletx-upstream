@@ -1,0 +1,1174 @@
+diff --git a/src/android/firmware.c b/src/android/firmware.c
+index 4cf1c1a..bdbe2a3 100644
+--- a/src/android/firmware.c
++++ b/src/android/firmware.c
+@@ -26,8 +26,8 @@
+ /*
+  * Token-aware removal: walk the comma-separated list and rebuild it without
+  * the matching entry.  Matches on exact token boundaries (not substrings) to
+- * avoid accidentally removing "/mnt/Droidspaces/Void" when removing
+- * "/mnt/Droidspaces/Void2".
++ * avoid accidentally removing "/mnt/antigem-droidspaces/Void" when removing
++ * "/mnt/antigem-droidspaces/Void2".
+  * Returns the length of the rebuilt string (0 = only entry, do not write).
+  */
+ static int fw_remove_token(const char *buf, const char *token, char *out,
+diff --git a/src/boot/init.c b/src/boot/init.c
+index eb713a7..000c4cd 100644
+--- a/src/boot/init.c
++++ b/src/boot/init.c
+@@ -394,7 +394,7 @@ int internal_boot(struct ds_config *cfg) {
+    * fresh boot, restart, AND internal reboot.
+    *
+    * On shutdown/reboot OpenWrt remounts its root read-only, leaving our mount
+-   * point under /mnt/Droidspaces/<name> read-only too.  External and internal
++   * point under /mnt/antigem-droidspaces/<name> read-only too.  External and internal
+    * reboots never unmount the rootfs.img (to keep restarts fast), so the next
+    * boot reuses that still-read-only mount and pivot_root fails to create
+    * .old_root ("Read-only file system") - the container never boots.
+diff --git a/src/cgroup/discover.c b/src/cgroup/discover.c
+index 2bfe918..7beca44 100644
+--- a/src/cgroup/discover.c
++++ b/src/cgroup/discover.c
+@@ -22,7 +22,9 @@ void v1_own_mount_dir(char *buf, size_t size) {
+ int is_container_mount(const char *mp) {
+   char own[PATH_MAX];
+   v1_own_mount_dir(own, sizeof(own));
+-  return strstr(mp, "/Droidspaces/") && strncmp(mp, own, strlen(own)) != 0;
++  return (strstr(mp, "/Droidspaces/") || strstr(mp, DS_WORKSPACE_ANDROID "/") ||
++          strstr(mp, DS_WORKSPACE_LINUX "/") || strstr(mp, DS_IMG_MOUNT_ROOT_UNIVERSAL "/")) &&
++         strncmp(mp, own, strlen(own)) != 0;
+ }
+
+ /* Scan mountinfo for a host cgroup mount: the cgroup2 one when ctrl is NULL
+@@ -194,12 +196,12 @@ int ds_cgroup_ctrl_dir(const char *ctrl, const char *container_name, char *dir,
+                        size_t size) {
+   char safe_name[256], mnt[PATH_MAX];
+   sanitize_container_name(container_name, safe_name, sizeof(safe_name));
+-  snprintf(dir, size, "/sys/fs/cgroup/droidspaces/%s", safe_name);
++  snprintf(dir, size, "/sys/fs/cgroup/antigem-ds/%s", safe_name);
+   if (ctrl_supported_v2(dir, ctrl))
+     return 2;
+   if (!find_host_cgroup_mount(ctrl, mnt, sizeof(mnt)))
+     return 0;
+-  snprintf(dir, size, "%s/droidspaces/%s", mnt, safe_name);
++  snprintf(dir, size, "%s/antigem-ds/%s", mnt, safe_name);
+   return 1;
+ }
+
+diff --git a/src/cgroup/lifecycle.c b/src/cgroup/lifecycle.c
+index c42fbbc..c0b6446 100644
+--- a/src/cgroup/lifecycle.c
++++ b/src/cgroup/lifecycle.c
+@@ -34,7 +34,7 @@ void ds_cgroup_setup(struct ds_config *cfg) {
+   if (access("/sys/fs/cgroup/cgroup.procs", F_OK) == 0) {
+     /* A controller only appears in a child cgroup once the parent's
+      * subtree_control enables it, so walk the two levels above ours:
+-     * /sys/fs/cgroup -> /sys/fs/cgroup/droidspaces */
++     * /sys/fs/cgroup -> /sys/fs/cgroup/antigem-ds */
+     char enable[64] = "", buf[256], on[64], dir[PATH_MAX], safe_name[256];
+     if (read_file("/sys/fs/cgroup/cgroup.controllers", buf, sizeof(buf)) > 0)
+       snprintf(
+@@ -44,7 +44,7 @@ void ds_cgroup_setup(struct ds_config *cfg) {
+           cfg->cpuset_cpus[0] && ctrl_in_list(buf, "cpuset") ? "+cpuset " : "",
+           cfg->pids_limit && ctrl_in_list(buf, "pids") ? "+pids" : "");
+
+-    mkdir("/sys/fs/cgroup/droidspaces", 0755);
++    mkdir("/sys/fs/cgroup/antigem-ds", 0755);
+     if (enable[0] &&
+         write_file("/sys/fs/cgroup/cgroup.subtree_control", enable) < 0)
+       ds_warn("[CGROUP] subtree_control (root): %s", strerror(errno));
+@@ -53,18 +53,18 @@ void ds_cgroup_setup(struct ds_config *cfg) {
+      * or not: its systemd or Docker sets limits of its own with it. That is
+      * what our parent lists, so this takes nothing from v1. One at a time, so
+      * that one the kernel refuses does not cost the others. */
+-    if (read_file("/sys/fs/cgroup/droidspaces/cgroup.controllers", buf,
++    if (read_file("/sys/fs/cgroup/antigem-ds/cgroup.controllers", buf,
+                   sizeof(buf)) > 0)
+       for (char *sv = NULL, *c = strtok_r(buf, " \n", &sv); c;
+            c = strtok_r(NULL, " \n", &sv)) {
+         snprintf(on, sizeof(on), "+%s", c);
+-        if (write_file("/sys/fs/cgroup/droidspaces/cgroup.subtree_control",
++        if (write_file("/sys/fs/cgroup/antigem-ds/cgroup.subtree_control",
+                        on) < 0)
+           ds_log("[CGROUP] subtree_control %s: %s", on, strerror(errno));
+       }
+
+     sanitize_container_name(cfg->container_name, safe_name, sizeof(safe_name));
+-    snprintf(dir, sizeof(dir), "/sys/fs/cgroup/droidspaces/%s", safe_name);
++    snprintf(dir, sizeof(dir), "/sys/fs/cgroup/antigem-ds/%s", safe_name);
+     mkdir_fresh(dir);
+
+     /* Delegation to an unprivileged container, as LXC's cgfsng_chown does it:
+@@ -93,7 +93,7 @@ void ds_cgroup_setup(struct ds_config *cfg) {
+ static int v2_join(const char *container_name, const char *leaf, pid_t pid) {
+   char safe_name[256], path[PATH_MAX], pid_s[32];
+   sanitize_container_name(container_name, safe_name, sizeof(safe_name));
+-  snprintf(path, sizeof(path), "/sys/fs/cgroup/droidspaces/%s", safe_name);
++  snprintf(path, sizeof(path), "/sys/fs/cgroup/antigem-ds/%s", safe_name);
+   if (access(path, F_OK) != 0)
+     return 0;
+
+@@ -146,8 +146,8 @@ void ds_cgroup_join(const char *container_name, pid_t pid) {
+ void ds_cgroup_join_monitors(void) {
+   if (access("/sys/fs/cgroup/cgroup.procs", F_OK) != 0)
+     return;
+-  mkdir("/sys/fs/cgroup/droidspaces.monitor", 0755);
+-  if (write_file("/sys/fs/cgroup/droidspaces.monitor/cgroup.procs", "0") < 0)
++  mkdir("/sys/fs/cgroup/antigem-ds.monitor", 0755);
++  if (write_file("/sys/fs/cgroup/antigem-ds.monitor/cgroup.procs", "0") < 0)
+     ds_warn("[CGROUP] droidspaces.monitor: %s", strerror(errno));
+ }
+
+@@ -251,7 +251,7 @@ void rmdir_cgroup_tree(const char *path) {
+
+ /* ds_cgroup_cleanup_container
+  *
+- * Removes the entire /sys/fs/cgroup/droidspaces/<container_name>/ subtree
++ * Removes the entire /sys/fs/cgroup/antigem-ds/<container_name>/ subtree
+  * that was created at container start for cgroup namespace isolation.
+  *
+  * The kernel requires a bottom-up rmdir walk - a cgroup directory can only
+@@ -270,7 +270,7 @@ void ds_cgroup_cleanup_container(const char *container_name) {
+   char dir[PATH_MAX];
+   char safe_name[256];
+   sanitize_container_name(container_name, safe_name, sizeof(safe_name));
+-  snprintf(dir, sizeof(dir), "/sys/fs/cgroup/droidspaces/%s", safe_name);
++  snprintf(dir, sizeof(dir), "/sys/fs/cgroup/antigem-ds/%s", safe_name);
+   if (access(dir, F_OK) == 0)
+     rmdir_cgroup_tree(dir);
+ }
+diff --git a/src/cgroup/stats.c b/src/cgroup/stats.c
+index aebfc4d..be749fe 100644
+--- a/src/cgroup/stats.c
++++ b/src/cgroup/stats.c
+@@ -58,7 +58,7 @@ int ds_cgroup_count_tasks(const char *container_name, int *running,
+                           int *total) {
+   char safe_name[256], dir[PATH_MAX];
+   sanitize_container_name(container_name, safe_name, sizeof(safe_name));
+-  snprintf(dir, sizeof(dir), "/sys/fs/cgroup/droidspaces/%s", safe_name);
++  snprintf(dir, sizeof(dir), "/sys/fs/cgroup/antigem-ds/%s", safe_name);
+   if (access(dir, F_OK) != 0)
+     return -1;
+   *running = *total = 0;
+@@ -75,7 +75,7 @@ int ds_cgroup_cpu_times(const char *container_name, long long *user_us,
+   char dir[PATH_MAX], path[PATH_MAX + 64], buf[512], safe_name[256];
+
+   sanitize_container_name(container_name, safe_name, sizeof(safe_name));
+-  snprintf(path, sizeof(path), "/sys/fs/cgroup/droidspaces/%s/cpu.stat",
++  snprintf(path, sizeof(path), "/sys/fs/cgroup/antigem-ds/%s/cpu.stat",
+            safe_name);
+   if (read_file(path, buf, sizeof(buf)) > 0) {
+     char *u = strstr(buf, "user_usec "), *s = strstr(buf, "system_usec ");
+@@ -150,7 +150,7 @@ int ds_cgroup_get_usage(const char *container_name, long long *mem,
+      * container is always in our cgroup2 dir when there is one. */
+     char safe_name[256];
+     sanitize_container_name(container_name, safe_name, sizeof(safe_name));
+-    snprintf(path, sizeof(path), "/sys/fs/cgroup/droidspaces/%s/cpu.stat",
++    snprintf(path, sizeof(path), "/sys/fs/cgroup/antigem-ds/%s/cpu.stat",
+              safe_name);
+     if (read_file(path, buf, sizeof(buf)) > 0) {
+       char *p = strstr(buf, "usage_usec ");
+diff --git a/src/cgroup/v1.c b/src/cgroup/v1.c
+index f889ece..f179800 100644
+--- a/src/cgroup/v1.c
++++ b/src/cgroup/v1.c
+@@ -20,17 +20,17 @@ void v1_seed_cpuset(const char *mnt) {
+   static const char *const files[] = {"cpuset.cpus", "cpuset.mems", "cpus",
+                                       "mems", NULL};
+   char path[PATH_MAX + 64], buf[256];
+-  snprintf(path, sizeof(path), "%s/droidspaces", mnt);
++  snprintf(path, sizeof(path), "%s/antigem-ds", mnt);
+   mkdir(path, 0755);
+   for (int i = 0; files[i]; i++) {
+     snprintf(path, sizeof(path), "%s/%s", mnt, files[i]);
+     if (read_file(path, buf, sizeof(buf)) <= 0)
+       continue;
+-    snprintf(path, sizeof(path), "%s/droidspaces/%s", mnt, files[i]);
++    snprintf(path, sizeof(path), "%s/antigem-ds/%s", mnt, files[i]);
+     if (write_file(path, buf) < 0) {
+     }
+   }
+-  snprintf(path, sizeof(path), "%s/droidspaces/cgroup.clone_children", mnt);
++  snprintf(path, sizeof(path), "%s/antigem-ds/cgroup.clone_children", mnt);
+   if (write_file(path, "1") < 0) {
+   }
+ }
+@@ -76,7 +76,7 @@ int v1_each(const char *container_name, int op, pid_t pid) {
+     /* Not fatal: schedtune on 4.14 has a hard cap on group count */
+     if (op == V1_CREATE)
+       v1_seed_cpuset(mnt);
+-    snprintf(dir, sizeof(dir), "%s/droidspaces/%s", mnt, safe_name);
++    snprintf(dir, sizeof(dir), "%s/antigem-ds/%s", mnt, safe_name);
+     if (op == V1_CREATE) {
+       mkdir_fresh(dir);
+       /* Kernels before 5.x account memory flat by default, and then a limit
+diff --git a/src/cli/usage.c b/src/cli/usage.c
+index 38149d8..1c4dcd5 100644
+--- a/src/cli/usage.c
++++ b/src/cli/usage.c
+@@ -59,7 +59,7 @@ void print_usage(void) {
+       "Options (Networking):" C_RESET "\n"
+       "      --net=MODE            Modes: nat (default), gateway, macvlan, "
+       "host, none\n"
+-      "      --nat-ip=IP           Assign a fixed IP in 172.28.*.* range (nat "
++      "      --nat-ip=IP           Assign a fixed IP in 172.29.*.* range (nat "
+       "mode)\n"
+       "      --upstream IFACE      Pin NAT WAN to interface(s); disables "
+       "auto-detect\n"
+@@ -75,7 +75,7 @@ void print_usage(void) {
+       "      --gateway-net=NAME    Gateway LAN name/bridge suffix (default: "
+       "lan)\n"
+       "      --gateway-bridge=BR   Host bridge for gateway LAN (default: "
+-      "ds-<gateway-net>)\n"
++      "ag-<gateway-net>)\n"
+       "      --macvlan-parent=IF   Host NIC for --net=macvlan, e.g. eth0\n"
+       "      --macvlan-mode=MODE   bridge (default), private, vepa, passthru\n"
+       "  -I, --disable-ipv6        Disable IPv6 inside the container\n"
+diff --git a/src/container/command.c b/src/container/command.c
+index 1a80a55..ed8dc8e 100644
+--- a/src/container/command.c
++++ b/src/container/command.c
+@@ -253,7 +253,7 @@ static int holds_socket(pid_t pid, unsigned long ino) {
+  * gives the pid that called listen, recorded then and never updated, so on
+  * its own it proves nothing: a container sharing the host network namespace
+  * can bind the name, let that process exit and keep the socket in a child
+- * until a host root process gets the pid. So the pid must be a [ds-monitor]
++ * until a host root process gets the pid. So the pid must be a [agds-monitor]
+  * in our pid namespace and must hold that very socket now. */
+ static pid_t server_is_monitor(int fd, const char *sock, unsigned long ino) {
+   struct ucred cred;
+diff --git a/src/container/recovery.c b/src/container/recovery.c
+index 5eed938..b92c3d2 100644
+--- a/src/container/recovery.c
++++ b/src/container/recovery.c
+@@ -85,7 +85,7 @@ int scan_containers(void) {
+
+   /* An init whose monitor died is not managed any more. The host's process
+    * tree says so, no guest file: its parent is an intermediate whose own
+-   * parent is not a [ds-monitor], or is our PID 1. Nothing about it is
++   * parent is not a [agds-monitor], or is our PID 1. Nothing about it is
+    * rebuilt from inside it, it is only reported. */
+   int unmanaged = 0;
+   for (size_t i = 0; i < count; i++) {
+@@ -119,7 +119,7 @@ int scan_containers(void) {
+     closedir(d);
+   }
+
+-  /* 3. Scan for orphaned loop mounts in /mnt/Droidspaces */
++  /* 3. Scan for orphaned loop mounts in /mnt/antigem-droidspaces */
+   int orphaned_found = 0;
+   DIR *md = opendir(DS_IMG_MOUNT_ROOT_UNIVERSAL);
+   if (md) {
+diff --git a/src/container/registry.c b/src/container/registry.c
+index 9e105c2..f1e51e6 100644
+--- a/src/container/registry.c
++++ b/src/container/registry.c
+@@ -379,7 +379,7 @@ int read_and_validate_pid(const char *pidfile, pid_t *pid_out) {
+   return 0;
+ }
+
+-/* 1 if p is a Droidspaces monitor: named [ds-monitor], root, and in our pid
++/* 1 if p is a Droidspaces monitor: named [agds-monitor], root, and in our pid
+  * namespace. A guest can name its processes anything, but none of them is in
+  * ours. The intermediate between a monitor and its init inherits the name. */
+ int is_ds_monitor(pid_t p) {
+@@ -388,7 +388,7 @@ int is_ds_monitor(pid_t p) {
+     return 0;
+   snprintf(path, sizeof(path), "/proc/%d/comm", (int)p);
+   return read_file(path, comm, sizeof(comm)) >= 0 &&
+-         strcmp(comm, "[ds-monitor]") == 0;
++         strcmp(comm, "[agds-monitor]") == 0;
+ }
+
+ int is_valid_container_pid(pid_t pid) {
+diff --git a/src/daemon/client.c b/src/daemon/client.c
+index 02f857e..ae399c5 100644
+--- a/src/daemon/client.c
++++ b/src/daemon/client.c
+@@ -96,6 +96,11 @@ int ds_client_run(int argc, char **argv, const char *cmd, int want_stdin) {
+     fprintf(stderr, "[-] Connection to daemon failed: %s\n", strerror(err));
+     return 1;
+   }
++  /* Never send commands to an untrusted listener on the abstract socket. */
++  if (!ds_peer_authorized(s, NULL)) {
++    close(s);
++    return 1;
++  }
+   sock = s;
+
+   /* The daemon may reject us and close before we finish writing the request.
+diff --git a/src/daemon/internal.h b/src/daemon/internal.h
+index 95544a5..2d32885 100644
+--- a/src/daemon/internal.h
++++ b/src/daemon/internal.h
+@@ -8,7 +8,7 @@
+ #ifndef DS_DAEMON_INTERNAL_H
+ #define DS_DAEMON_INTERNAL_H
+
+-#define DS_SOCK_NAME "droidspaces"
++#define DS_SOCK_NAME "antigem_droidspaces"
+ #define DS_BACKLOG SOMAXCONN
+ #define DS_MAX_ARGC 64
+ #define DS_MAX_ARG 8192
+diff --git a/src/daemon/server.c b/src/daemon/server.c
+index e6037c6..4609913 100644
+--- a/src/daemon/server.c
++++ b/src/daemon/server.c
+@@ -270,105 +270,6 @@ static void reexec_daemon(char **argv) {
+   catch_sigusr2();
+ }
+
+-/*
+- * ds_selinux_transition - re-exec into the droidspacesd SELinux domain.
+- *
+- * When launched from Magisk/KernelSU/APatch post-fs-data, the process runs
+- * under the root manager's domain (e.g. u:r:magisk:s0) rather than our own.
+- * This function writes our target context to /proc/self/attr/exec and re-execs
+- * the same binary with the same argv, causing the kernel to transition into
+- * u:r:droidspacesd:s0 at the exec boundary - exactly what runcon/setexeccon
+- * does internally, with zero libselinux dependency.
+- *
+- * On the second entry (after re-exec) the current context already matches,
+- * so the strcmp short-circuits and we continue normally. The function is also
+- * a no-op on non-Android platforms and when SELinux is not mounted/enforcing.
+- */
+-#define DS_SELINUX_CTX "u:r:droidspacesd:s0"
+-
+-static void ds_selinux_transition(char **argv) {
+-  if (!is_android())
+-    return;
+-
+-  /* Read our current SELinux context */
+-  char cur[256] = {0};
+-  int fd = open("/proc/self/attr/current", O_RDONLY);
+-  if (fd < 0)
+-    return; /* SELinux not mounted */
+-  ssize_t n = read(fd, cur, sizeof(cur) - 1);
+-  close(fd);
+-  if (n <= 0)
+-    return;
+-  cur[n] = '\0';
+-  /* Trim trailing newline that the kernel appends */
+-  char *nl = strchr(cur, '\n');
+-  if (nl)
+-    *nl = '\0';
+-
+-  /* Already in the right domain - clear any stale exec context and return */
+-  if (strcmp(cur, DS_SELINUX_CTX) == 0) {
+-    fd = open("/proc/self/attr/exec", O_WRONLY);
+-    if (fd >= 0) {
+-      if (write(fd, "\0", 1) < 0) {
+-        /* ignore */
+-      }
+-      close(fd);
+-    }
+-    return;
+-  }
+-
+-  /* Set the exec context - the transition fires on the next execv() */
+-  fd = open("/proc/self/attr/exec", O_WRONLY);
+-  if (fd < 0)
+-    return; /* No permission or SELinux disabled - continue in current domain */
+-
+-  n = write(fd, DS_SELINUX_CTX, strlen(DS_SELINUX_CTX));
+-  close(fd);
+-  if (n < 0)
+-    return;
+-
+-  /* Re-exec ourselves into the new domain */
+-  char self[PATH_MAX];
+-  n = readlink("/proc/self/exe", self, sizeof(self) - 1);
+-  if (n <= 0)
+-    return;
+-  self[n] = '\0';
+-
+-  execv(self, argv);
+-  /*
+-   * execv() failed - most likely the binary lives on a noexec mount
+-   * (e.g. /data on some vendor kernels). Fall back to setcon() which
+-   * switches the current process context in-place without a re-exec.
+-   * This is less clean than the exec-based transition (open fds are not
+-   * re-validated by the kernel) but is safe here because we haven't
+-   * opened any sensitive descriptors yet - we are still at the very top
+-   * of ds_daemon_run(), before daemonize() or any socket work.
+-   *
+-   * If setcon() also fails (e.g. the policy doesn't allow dyntransition),
+-   * we clear the stale exec context and continue in the current domain.
+-   * Since droidspacesd is typepermissive, this is still functional.
+-   */
+-  {
+-    int sfd = open("/proc/self/attr/current", O_WRONLY);
+-    if (sfd >= 0) {
+-      if (write(sfd, DS_SELINUX_CTX, strlen(DS_SELINUX_CTX)) < 0) {
+-        /* ignore */
+-      }
+-      close(sfd);
+-    }
+-  }
+-  /* Clear the stale exec context regardless of whether setcon worked */
+-  fd = open("/proc/self/attr/exec", O_WRONLY);
+-  if (fd >= 0) {
+-    if (write(fd, "\0", 1) < 0) {
+-      /* ignore */
+-    }
+-    close(fd);
+-  }
+-}
+-
+-#undef DS_SELINUX_CTX
+-
+ int ds_daemon_run(int foreground, char **argv) {
+   ensure_workspace();
+
+@@ -382,10 +283,8 @@ int ds_daemon_run(int foreground, char **argv) {
+     usleep(50000);
+   }
+
+-  /* Transition into our SELinux domain before daemonizing, so the daemon
+-   * and all its children run under u:r:droidspacesd:s0 regardless of how
+-   * we were launched (init, Magisk, KernelSU, APatch, shell, etc.) */
+-  ds_selinux_transition(argv);
++  /* AntiGem keeps the caller's domain. No permissive policy. */
++  (void)argv;
+
+   daemonize(foreground);
+
+@@ -504,7 +403,7 @@ int ds_daemon_run(int foreground, char **argv) {
+      * abstract socket has no filesystem permissions).  Same model as Docker's
+      * unix group.
+      */
+-    if (!ds_peer_authorized(conn, "droidspaces")) {
++    if (!ds_peer_authorized(conn, NULL)) {
+       const char *msg = "permission denied: only root or 'droidspaces' group "
+                         "members from the host PID ns may connect.\n";
+       ds_send_frame(conn, MSG_ERR, msg, (uint32_t)strlen(msg));
+@@ -544,7 +443,8 @@ int ds_daemon_probe(void) {
+   int s = socket(AF_UNIX, SOCK_STREAM | SOCK_CLOEXEC, 0);
+   if (s < 0)
+     return 0;
+-  int alive = (connect(s, (struct sockaddr *)&addr, alen) == 0);
++  int alive = connect(s, (struct sockaddr *)&addr, alen) == 0 &&
++              ds_peer_authorized(s, NULL);
+   close(s);
+   return alive;
+ }
+diff --git a/src/include/cgroup/cgroup.h b/src/include/cgroup/cgroup.h
+index 5326073..3c37f31 100644
+--- a/src/include/cgroup/cgroup.h
++++ b/src/include/cgroup/cgroup.h
+@@ -19,7 +19,7 @@ int ds_cgroup_ctrl_dir(const char *ctrl, const char *container_name, char *dir,
+ /* lifecycle.c */
+ int ds_cgroup_attach(const char *container_name);
+
+-/* Remove the entire /sys/fs/cgroup/droidspaces/<name>/ subtree on stop. */
++/* Remove the entire /sys/fs/cgroup/antigem-ds/<name>/ subtree on stop. */
+ void ds_cgroup_cleanup_container(const char *container_name);
+ void ds_cgroup_setup(struct ds_config *cfg);
+ void ds_cgroup_join(const char *container_name, pid_t pid);
+diff --git a/src/include/droidspaces.h b/src/include/droidspaces.h
+index 6557c81..024f691 100644
+--- a/src/include/droidspaces.h
++++ b/src/include/droidspaces.h
+@@ -93,11 +93,11 @@
+ #define DS_STOP_ALL_TIMEOUT (DS_STOP_TIMEOUT + 20)
+
+ /* Workspace paths */
+-#define DS_WORKSPACE_ANDROID "/data/local/Droidspaces"
+-#define DS_WORKSPACE_LINUX "/var/lib/Droidspaces"
++#define DS_WORKSPACE_ANDROID "/data/local/antigem/droidspaces"
++#define DS_WORKSPACE_LINUX "/var/lib/antigem-droidspaces"
+ #define DS_CONTAINERS_DIR "Containers"
+ #define DS_PIDS_SUBDIR "Pids"
+-#define DS_IMG_MOUNT_ROOT_UNIVERSAL "/mnt/Droidspaces"
++#define DS_IMG_MOUNT_ROOT_UNIVERSAL "/mnt/antigem-droidspaces"
+ #define DS_BIND_INITIAL_CAP 4
+ #define DS_DEFAULT_INIT "/sbin/init"
+ #define DS_VOLATILE_SUBDIR "Volatile"
+diff --git a/src/include/net/net.h b/src/include/net/net.h
+index 29686c4..5eb21a0 100644
+--- a/src/include/net/net.h
++++ b/src/include/net/net.h
+@@ -20,30 +20,30 @@ typedef struct ds_nl_ctx ds_nl_ctx_t;
+
+ /* Handshake payload: Monitor → init via net_done_pipe */
+ struct ds_net_handshake {
+-  char peer_name[16]; /* e.g. "ds-p12345"        */
+-  char ip_str[32];    /* e.g. "172.28.4.47/16"  */
++  char peer_name[16]; /* e.g. "ag-p12345"        */
++  char ip_str[32];    /* e.g. "172.29.4.47/16"  */
+ };
+
+ /* NAT networking constants */
+
+-#define DS_DEFAULT_SUBNET "172.28.0.0/16"
+-#define DS_NAT_BRIDGE "ds-br0"
+-#define DS_NAT_GW_IP "172.28.0.1"
++#define DS_DEFAULT_SUBNET "172.29.0.0/16"
++#define DS_NAT_BRIDGE "ag-br0"
++#define DS_NAT_GW_IP "172.29.0.1"
+ #define DS_NAT_PREFIX 16
+
+ /* NAT66. One ULA /48 for everything we masquerade. RFC 4193 wants the global
+- * ID random; ours is fixed (64:73:70 is "dsp") for the same reason the IPv4
+- * side is a fixed 172.28.0.0/16: the monitor, the cleanup path and the docs
++ * ID random; ours is fixed (61:67:6d is "agm") for the same reason the IPv4
++ * side is a fixed 172.29.0.0/16: the monitor, the cleanup path and the docs
+  * all need to name it without reading state.
+- *   Each container gets its own fd64:7370:0:XXYY::/64, where XX.YY are the
+- *   last two octets of its 172.28.XX.YY address (XX >= 1).
+- *   Bridge mode:  ds-br0 holds fd64:7370::1 in the reserved 0000 subnet and
+- *                 routes fd64:7370::/48.
++ *   Each container gets its own fd61:676d:0:XXYY::/64, where XX.YY are the
++ *   last two octets of its 172.29.XX.YY address (XX >= 1).
++ *   Bridge mode:  ag-br0 holds fd61:676d::1 in the reserved 0000 subnet and
++ *                 routes fd61:676d::/48.
+  *   Bridgeless:   each container's /64 is routed at its host veth.
+  * Containers always route through fe80::1, which sits on the bridge or on the
+  * bridgeless host veth. */
+-#define DS_NAT6_SUBNET "fd64:7370::/48"
+-#define DS_NAT6_PREFIX "fd64:7370::"
++#define DS_NAT6_SUBNET "fd61:676d::/48"
++#define DS_NAT6_PREFIX "fd61:676d::"
+ #define DS_NAT6_PREFIX_LEN 48
+ #define DS_NAT6_GW_LL "fe80::1"
+
+@@ -65,10 +65,10 @@ struct ds_net_handshake {
+  * dangerously close to 0 and triggered route re-evaluation races on
+  * certain OEM kernels.
+  *
+- * DS_RULE_PRIO_TO_SUBNET  - "to 172.28.0.0/16 lookup main"
++ * DS_RULE_PRIO_TO_SUBNET  - "to 172.29.0.0/16 lookup main"
+  *   Guarantees reply traffic to the container always resolves correctly.
+  *
+- * DS_RULE_PRIO_TETHER - "from 172.28.0.0/16 lookup local_network(97)"
++ * DS_RULE_PRIO_TETHER - "from 172.29.0.0/16 lookup local_network(97)"
+  *   Returns container replies to hotspot/USB-tether clients out the tether
+  *   interface.  Reply packets of DNAT'd port-forward connections still carry
+  *   the container source address at routing time (conntrack un-DNATs in
+@@ -80,12 +80,12 @@ struct ds_net_handshake {
+  *   matches tether-bound traffic and falls through to FROM_SUBNET otherwise.
+  *   Must sit between TO_SUBNET and FROM_SUBNET.
+  *
+- * DS_RULE_PRIO_FROM_SUBNET - "from 172.28.0.0/16 lookup <gw_table>"
++ * DS_RULE_PRIO_FROM_SUBNET - "from 172.29.0.0/16 lookup <gw_table>"
+  *   Routes container-originated traffic through the active uplink table.
+  */
+-#define DS_RULE_PRIO_TO_SUBNET 6090
+-#define DS_RULE_PRIO_TETHER 6095
+-#define DS_RULE_PRIO_FROM_SUBNET 6100
++#define DS_RULE_PRIO_TO_SUBNET 6070
++#define DS_RULE_PRIO_TETHER 6075
++#define DS_RULE_PRIO_FROM_SUBNET 6080
+
+ /* netd's fixed local_network routing table
+  * (RouteController::ROUTE_TABLE_LOCAL_NETWORK, constant since Android 5.x). */
+@@ -266,7 +266,7 @@ void ds_net_mark_local_forward_active(void);
+
+ /* static_ip.c */
+ /* Validate a user-supplied static NAT IP string.
+- * Must be a valid IPv4 address inside DS_DEFAULT_SUBNET (172.28.0.0/16),
++ * Must be a valid IPv4 address inside DS_DEFAULT_SUBNET (172.29.0.0/16),
+  * with octet3 in 1-254 and octet4 in 1-254 (excludes gateway row .0.x).
+  * Returns 0 on success, -1 on failure (reason written to errbuf). */
+ int ds_net_validate_static_ip(const char *ip_str, char *errbuf, size_t errsize);
+diff --git a/src/monitor/monitor.c b/src/monitor/monitor.c
+index 31addd5..86aeae9 100644
+--- a/src/monitor/monitor.c
++++ b/src/monitor/monitor.c
+@@ -81,7 +81,7 @@ void ds_monitor_run(struct ds_config *cfg, int sync_pipe_write) {
+    * domain -- still functional since droidspacesd is typepermissive. */
+   ds_selinux_enter_domain();
+
+-  prctl(PR_SET_NAME, "[ds-monitor]", 0, 0, 0);
++  prctl(PR_SET_NAME, "[agds-monitor]", 0, 0, 0);
+
+   /* The monitor takes new UTS and IPC namespaces now. The PID namespace is
+    * NOT unshared here because unshare(CLONE_NEWPID) can only be called once
+diff --git a/src/net/cleanup.c b/src/net/cleanup.c
+index fcef5ea..01a9f82 100644
+--- a/src/net/cleanup.c
++++ b/src/net/cleanup.c
+@@ -91,7 +91,7 @@ void ds_net_cleanup(struct ds_config *cfg, pid_t container_pid) {
+   if (!ctx)
+     return;
+
+-  /* Bridge or bridgeless is a property of the kernel, and ds-br0 is never
++  /* Bridge or bridgeless is a property of the kernel, and ag-br0 is never
+    * deleted once it exists, so ask the kernel instead of trusting a flag that
+    * only start and restart ever probe for. A plain stop never set it, and
+    * left the per-veth rules of a bridgeless container behind. */
+@@ -113,7 +113,7 @@ void ds_net_cleanup(struct ds_config *cfg, pid_t container_pid) {
+    * Shared resources (DHCP server, MASQUERADE, FORWARD, Android
+    * policy rules) must only be torn down when we are the last container.
+    * Stopping them while others are running kills their networking. */
+-  int surviving = ds_nl_count_ifaces_with_prefix(ctx, "ds-v");
++  int surviving = ds_nl_count_ifaces_with_prefix(ctx, "ag-v");
+   if (surviving > 0) {
+     ds_log("[NET] cleanup: %d other container(s) still running - "
+            "keeping shared iptables and routing rules",
+@@ -139,9 +139,9 @@ void ds_net_cleanup(struct ds_config *cfg, pid_t container_pid) {
+      * an upgrade from an older build that used hardcoded 90/100/200/201 still
+      * cleans up completely.  del_rule4 is idempotent (ENOENT → 0). */
+     int prios[] = {
+-        DS_RULE_PRIO_TO_SUBNET,   /* 6090 - current */
+-        DS_RULE_PRIO_TETHER,      /* 6095 - current */
+-        DS_RULE_PRIO_FROM_SUBNET, /* 6100 - current */
++        DS_RULE_PRIO_TO_SUBNET,   /* 6070 - current */
++        DS_RULE_PRIO_TETHER,      /* 6075 - current */
++        DS_RULE_PRIO_FROM_SUBNET, /* 6080 - current */
+         90,
+         100,
+         200,
+diff --git a/src/net/dhcp/proto.c b/src/net/dhcp/proto.c
+index 92fc8f8..7357a31 100644
+--- a/src/net/dhcp/proto.c
++++ b/src/net/dhcp/proto.c
+@@ -174,7 +174,7 @@ int send_reply(int sock, int ifindex, const struct dhcp_pkt *pkt, int pkt_len,
+   ip->frag_off = 0;
+   ip->ttl = 64;
+   ip->protocol = IPPROTO_UDP;
+-  ip->saddr = ctx->gw_ip_be; /* Spoof 172.28.0.1 */
++  ip->saddr = ctx->gw_ip_be; /* Spoof 172.29.0.1 */
+   ip->daddr = htonl(INADDR_BROADCAST);
+   ip->check = checksum(ip, sizeof(*ip));
+
+diff --git a/src/net/gateway/wire.c b/src/net/gateway/wire.c
+index cefc71f..fc25c8b 100644
+--- a/src/net/gateway/wire.c
++++ b/src/net/gateway/wire.c
+@@ -188,7 +188,7 @@ static int gateway_ensure_lan_uplink_locked(struct ds_config *cfg,
+   char key[384];
+   uint8_t mac[6];
+   gateway_hash_key(cfg, key, sizeof(key));
+-  ds_derive_mac(key, "ds-gwmac:", mac);
++  ds_derive_mac(key, "ag-gwmac:", mac);
+
+   ds_log("[NET] Gateway: creating gateway veth %s -> %s inside the gateway",
+          gw_host, gw_if);
+@@ -295,7 +295,7 @@ int gateway_wire_client(struct ds_config *cfg, pid_t client_pid,
+    * derived from the container name, so the gateway's DHCP leases see one
+    * host across reboots. */
+   uint8_t mac[6];
+-  ds_derive_mac(cfg->container_name, "ds-mac:", mac);
++  ds_derive_mac(cfg->container_name, "ag-mac:", mac);
+   ds_log("[NET] Gateway: creating app veth %s <-> eth0 in '%s'", app_host,
+          cfg->container_name);
+   int created = ds_nl_create_veth_in(ctx, app_host, "eth0", netns_fd, mac);
+diff --git a/src/net/guest.c b/src/net/guest.c
+index 1fe30e6..51f2af9 100644
+--- a/src/net/guest.c
++++ b/src/net/guest.c
+@@ -65,7 +65,7 @@ int setup_veth_child_side_named(struct ds_config *cfg, const char *peer_name,
+    * churn) instead of a new random MAC each boot. Set while down, pre-up. */
+   if (cfg && cfg->container_name[0]) {
+     uint8_t mac[6];
+-    ds_derive_mac(cfg->container_name, "ds-mac:", mac);
++    ds_derive_mac(cfg->container_name, "ag-mac:", mac);
+     if (ds_nl_set_mac(ctx, "eth0", mac) < 0)
+       ds_warn("[NET] Child: failed to set deterministic MAC on eth0");
+     else
+diff --git a/src/net/ipt/portfwd.c b/src/net/ipt/portfwd.c
+index a8b7456..ffdd6c7 100644
+--- a/src/net/ipt/portfwd.c
++++ b/src/net/ipt/portfwd.c
+@@ -639,7 +639,7 @@ int ds_ipt_remove_portforwards(struct ds_config *cfg) {
+    * process crashed before the file could be written.
+    * We intentionally avoid this path in the normal case: parsing iptables-save
+    * output through a shell is slower and depends on the host having sh(1). */
+-  /* Defense-in-depth: container_ip is already validated to 172.28.x.x at every
++  /* Defense-in-depth: container_ip is already validated to 172.29.x.x at every
+    * ingest point, but Pass 3 is the only path that interpolates it into a shell
+    * command.  Re-validate it as a plain IPv4 literal and skip the sweep
+    * otherwise, so no shell metacharacter can ever reach sh -c. */
+diff --git a/src/net/ipt/rules.c b/src/net/ipt/rules.c
+index bb915dd..1020d97 100644
+--- a/src/net/ipt/rules.c
++++ b/src/net/ipt/rules.c
+@@ -183,10 +183,10 @@ int ds_ipt6_available(void) {
+    * nothing jumps to and take it away again. No packet ever sees it. */
+   const char *const none[] = {NULL};
+   const char *const masq[] = {"-j", "MASQUERADE", NULL};
+-  bin_rule(f, "-N", "nat", "ds-cap-masq", none);
+-  int ok = bin_rule(f, "-A", "nat", "ds-cap-masq", masq) == 0;
+-  bin_rule(f, "-F", "nat", "ds-cap-masq", none);
+-  bin_rule(f, "-X", "nat", "ds-cap-masq", none);
++  bin_rule(f, "-N", "nat", "ag-cap-masq", none);
++  int ok = bin_rule(f, "-A", "nat", "ag-cap-masq", masq) == 0;
++  bin_rule(f, "-F", "nat", "ag-cap-masq", none);
++  bin_rule(f, "-X", "nat", "ag-cap-masq", none);
+   return ok;
+ }
+
+@@ -355,7 +355,7 @@ static int ensure_iface_accept(const struct xt_family *f, int fd,
+  *   -t filter -I FORWARD -i <iface> -j ACCEPT
+  *   -t filter -I FORWARD -o <iface> -j ACCEPT
+  *
+- * Called with DS_NAT_BRIDGE ("ds-br0"), or with the veth in bridgeless mode.
++ * Called with DS_NAT_BRIDGE ("ag-br0"), or with the veth in bridgeless mode.
+  * Routed traffic enters and leaves through the bridge device, so that is the
+  * name FORWARD sees; bridge netfilter is off and never shows it the ports. */
+
+diff --git a/src/net/macvlan.c b/src/net/macvlan.c
+index de7473f..aa4069c 100644
+--- a/src/net/macvlan.c
++++ b/src/net/macvlan.c
+@@ -46,8 +46,8 @@ static int macvlan_create(struct ds_config *cfg, const char *netns,
+
+   uint8_t mac[6];
+   char tmp[IFNAMSIZ];
+-  ds_derive_mac(cfg->container_name, "ds-mac:", mac);
+-  snprintf(tmp, sizeof(tmp), "ds-m%d", (int)init_pid);
++  ds_derive_mac(cfg->container_name, "ag-mac:", mac);
++  snprintf(tmp, sizeof(tmp), "ag-m%d", (int)init_pid);
+
+   int fd = open_container_netns(netns);
+   ds_nl_ctx_t *ctx = fd >= 0 ? ds_nl_open() : NULL;
+diff --git a/src/net/naming.c b/src/net/naming.c
+index 30363ea..8c77ddd 100644
+--- a/src/net/naming.c
++++ b/src/net/naming.c
+@@ -22,11 +22,11 @@
+ /* Internal helpers */
+
+ /* Host-side veth prefix for an application container.  NAT containers use
+- * "ds-v"; gateway clients use "ds-c" so the NAT-mode "last container" refcount
+- * (which scans for "ds-v") never miscounts a gateway client as a live NAT
++ * "ag-v"; gateway clients use "ag-c" so the NAT-mode "last container" refcount
++ * (which scans for "ag-v") never miscounts a gateway client as a live NAT
+  * container and so keeps shared NAT iptables/route rules alive forever. */
+ const char *app_veth_host_prefix(const struct ds_config *cfg) {
+-  return (cfg && cfg->net_mode == DS_NET_GATEWAY) ? "ds-c" : "ds-v";
++  return (cfg && cfg->net_mode == DS_NET_GATEWAY) ? "ag-c" : "ag-v";
+ }
+
+ /* Derive the host-side veth name (mode-aware). A NAT veth is named after the
+@@ -44,10 +44,10 @@ void veth_host_name(const struct ds_config *cfg, pid_t pid, char *buf,
+ }
+
+ /* Derive the peer (container-side) veth name from a container init PID.
+- * Gateway clients use "ds-q" to match the distinct host-side prefix. */
++ * Gateway clients use "ag-q" to match the distinct host-side prefix. */
+ void veth_peer_name(const struct ds_config *cfg, pid_t pid, char *buf,
+                     size_t sz) {
+-  const char *p = (cfg && cfg->net_mode == DS_NET_GATEWAY) ? "ds-q" : "ds-p";
++  const char *p = (cfg && cfg->net_mode == DS_NET_GATEWAY) ? "ag-q" : "ag-p";
+   snprintf(buf, sz, "%s%d", p, (int)pid);
+ }
+
+@@ -55,20 +55,20 @@ void veth_peer_name(const struct ds_config *cfg, pid_t pid, char *buf,
+ static void veth_peer_ip(pid_t pid, char *buf, size_t sz) {
+   /* Multiplicative hash to spread sequential PIDs across the /16 subnet.
+    *
+-   * The /16 space gives us 256 third-octets (172.28.x.y) each with 254
++   * The /16 space gives us 256 third-octets (172.29.x.y) each with 254
+    * usable host addresses, for 65534 total.
+    *
+    * octet3: 0–255, but we skip 0 (network row) → range 1–254 (254 rows)
+    * octet4: 0–255, but we skip 0 (net) and 255 (bcast) → range 1–254
+    *
+-   * We also reserve 172.28.0.x entirely for gateway/infrastructure:
+-   * octet3 starts at 1 so the first container gets 172.28.1.x, keeping
+-   * 172.28.0.1 (DS_NAT_GW_IP) unambiguously the gateway in every row. */
++   * We also reserve 172.29.0.x entirely for gateway/infrastructure:
++   * octet3 starts at 1 so the first container gets 172.29.1.x, keeping
++   * 172.29.0.1 (DS_NAT_GW_IP) unambiguously the gateway in every row. */
+   uint32_t hash = (uint32_t)pid;
+   hash = ((hash >> 16) ^ hash) * 0x45d9f3b;
+   int octet3 = (int)(((hash >> 8) % 254) + 1);
+   int octet4 = (int)((hash % 254) + 1);
+-  snprintf(buf, sz, "172.28.%d.%d/%d", octet3, octet4, DS_NAT_PREFIX);
++  snprintf(buf, sz, "172.29.%d.%d/%d", octet3, octet4, DS_NAT_PREFIX);
+ }
+
+ uint32_t ds_net_hash_string(const char *s) {
+@@ -83,11 +83,11 @@ uint32_t ds_net_hash_string(const char *s) {
+ /* Derive a stable, locally-administered unicast MAC from a key string, salted
+  * with a domain prefix so the two callers never collide on the same key.
+  *
+- *   "ds-mac:"   <container name>  - the container's own eth0.  A gateway (e.g.
++ *   "ag-mac:"   <container name>  - the container's own eth0.  A gateway (e.g.
+  *                                   OpenWrt) then sees one persistent host
+  *                                   across restarts - one DHCP lease / LuCI
+  *                                   entry - instead of a fresh random MAC.
+- *   "ds-gwmac:" <segment key>     - a gateway LAN-side veth (becomes e.g. eth1
++ *   "ag-gwmac:" <segment key>     - a gateway LAN-side veth (becomes e.g. eth1
+  *                                   inside OpenWrt).  Keeps the same MAC across
+  *                                   every (re)plug so netifd sees one
+  *                                   persistent device, not a new one each time.
+@@ -112,7 +112,7 @@ void ds_derive_mac(const char *key, const char *salt_prefix, uint8_t mac[6]) {
+  * exempt from that election, so pin one derived from the bridge name. */
+ void pin_bridge_mac(ds_nl_ctx_t *ctx, const char *bridge) {
+   uint8_t mac[6];
+-  ds_derive_mac(bridge, "ds-brmac:", mac);
++  ds_derive_mac(bridge, "ag-brmac:", mac);
+   int err = ds_nl_set_mac(ctx, bridge, mac);
+   if (err < 0)
+     ds_warn("[NET] Failed to pin MAC on bridge %s: %d", bridge, err);
+@@ -130,7 +130,7 @@ void gateway_hash_key(struct ds_config *cfg, char *buf, size_t sz) {
+ void gateway_veth_host_name(struct ds_config *cfg, char *host, size_t hsz) {
+   char key[384];
+   gateway_hash_key(cfg, key, sizeof(key));
+-  snprintf(host, hsz, "ds-g%08x", ds_net_hash_string(key));
++  snprintf(host, hsz, "ag-g%08x", ds_net_hash_string(key));
+ }
+
+ int gateway_ifname_component_ok(const char *s) {
+@@ -159,7 +159,7 @@ void gateway_bridge_name(struct ds_config *cfg, char *buf, size_t sz) {
+   }
+   if (j == 0)
+     safe_strncpy(clean, "lan", sizeof(clean));
+-  snprintf(buf, sz, "ds-%s", clean);
++  snprintf(buf, sz, "ag-%s", clean);
+ }
+
+ const char *gateway_lan_ifname(struct ds_config *cfg) {
+diff --git a/src/net/nat/filter.c b/src/net/nat/filter.c
+index 98f267f..6806d99 100644
+--- a/src/net/nat/filter.c
++++ b/src/net/nat/filter.c
+@@ -146,7 +146,7 @@ static void keep_host_slaac(void) {
+   struct dirent *e;
+   while ((e = readdir(d))) {
+     if (e->d_name[0] == '.' || !strcmp(e->d_name, "all") ||
+-        !strcmp(e->d_name, "lo") || !strncmp(e->d_name, "ds-", 3))
++        !strcmp(e->d_name, "lo") || !strncmp(e->d_name, "ag-", 3))
+       continue;
+     char path[PATH_MAX];
+     snprintf(path, sizeof(path), "/proc/sys/net/ipv6/conf/%s/accept_ra",
+@@ -206,8 +206,8 @@ int setup_nat6_host(ds_nl_ctx_t *ctx, struct ds_config *cfg,
+   *prefix = net6;
+
+   /* Give every container its own /64 from the last two octets of static_nat_ip
+-   * (172.28.XX.YY, where XX is 1..254). The IPv4 allocator guarantees
+-   * uniqueness and reserves subnet 0000 for ds-br0's fd64:7370::1, so a guest
++   * (172.29.XX.YY, where XX is 1..254). The IPv4 allocator guarantees
++   * uniqueness and reserves subnet 0000 for ag-br0's fd61:676d::1, so a guest
+    * cannot steer IPv6 port forwarding at the host or a sibling container. */
+   struct in_addr v4;
+   if (inet_pton(AF_INET, cfg->static_nat_ip, &v4) != 1)
+@@ -222,7 +222,7 @@ int setup_nat6_host(ds_nl_ctx_t *ctx, struct ds_config *cfg,
+   }
+
+   /* Route the container prefix in main in both modes: /64 per veth in
+-   * bridgeless mode, or the whole /48 on ds-br0 in bridge mode. On Android the
++   * bridgeless mode, or the whole /48 on ag-br0 in bridge mode. On Android the
+    * kernel may file connected routes in a private per-interface table instead
+    * of main, which would drop replies as "network unreachable". */
+   if (err == 0)
+diff --git a/src/net/nat/veth.c b/src/net/nat/veth.c
+index c4f0091..10deb6e 100644
+--- a/src/net/nat/veth.c
++++ b/src/net/nat/veth.c
+@@ -41,7 +41,7 @@ int g_host_dns_managed = 0; /* resolv.conf holds our default list */
+  * container init (via net_ready_pipe).
+  *
+  * Steps:
+- *   1. Create or reuse bridge ds-br0 with IP 172.28.0.1/16
++ *   1. Create or reuse bridge ag-br0 with IP 172.29.0.1/16
+  *   2. iptables: MASQUERADE + FORWARD ACCEPT + INPUT ACCEPT + MSS clamp
+  *   3. Create veth pair (ds-vXXXXX / ds-pXXXXX)
+  *   4. Prepare the host veth: TX checksum off, RPS on
+diff --git a/src/net/nl/linkdump.c b/src/net/nl/linkdump.c
+index aef0e60..5022161 100644
+--- a/src/net/nl/linkdump.c
++++ b/src/net/nl/linkdump.c
+@@ -125,7 +125,7 @@ count_done:
+ /* Count links enslaved to `bridge` whose name starts with `prefix`.
+  *
+  * Used by gateway-mode cleanup to refcount clients on a specific delegated
+- * bridge (the global ds-v* count cannot tell ds-br0 from ds-lan clients).
++ * bridge (the global ds-v* count cannot tell ag-br0 from ds-lan clients).
+  * Returns 0 if the bridge does not exist. */
+ int ds_nl_count_bridge_members_with_prefix(ds_nl_ctx_t *ctx, const char *bridge,
+                                            const char *prefix) {
+diff --git a/src/net/nl/nft.c b/src/net/nl/nft.c
+index 15a5a60..5c33b9f 100644
+--- a/src/net/nl/nft.c
++++ b/src/net/nl/nft.c
+@@ -109,7 +109,7 @@ static void put_rule(struct nlmsghdr *n, int max, const struct nft_find *f) {
+   put_be32(n, max, NFTA_META_DREG, NFT_REG_1);
+   expr_end(n, elem, data);
+
+-  /* The name with its NUL: an exact match, not iptables' "ds-br+" prefix */
++  /* The name with its NUL: an exact match, not iptables' "ag-br+" prefix */
+   data = expr_begin(n, max, "cmp", &elem);
+   put_be32(n, max, NFTA_CMP_SREG, NFT_REG_1);
+   put_be32(n, max, NFTA_CMP_OP, NFT_CMP_EQ);
+diff --git a/src/net/nl/probe.c b/src/net/nl/probe.c
+index 467218a..5f0346a 100644
+--- a/src/net/nl/probe.c
++++ b/src/net/nl/probe.c
+@@ -72,7 +72,7 @@ int ds_nl_probe_nat_capability(char *reason, size_t rsz) {
+
+   /* Step 2: CONFIG_BRIDGE */
+   int has_bridge = 1;
+-  const char *probe_br = "ds-cap-br0";
++  const char *probe_br = "ag-cap-br0";
+   ret = ds_nl_create_bridge(ctx, probe_br);
+   int own_bridge = (ret == 0);
+   if (ret < 0 && ret != -EEXIST) {
+@@ -89,7 +89,7 @@ int ds_nl_probe_nat_capability(char *reason, size_t rsz) {
+   }
+
+   /* Step 3: CONFIG_VETH */
+-  ret = ds_nl_create_veth(ctx, "ds-cap-h0", "ds-cap-p0");
++  ret = ds_nl_create_veth(ctx, "ag-cap-h0", "ag-cap-p0");
+   int own_veth = (ret == 0);
+   int has_veth = (ret == 0 || ret == -EEXIST);
+   int veth_err = ret;
+@@ -98,7 +98,7 @@ int ds_nl_probe_nat_capability(char *reason, size_t rsz) {
+   if (own_bridge)
+     ds_nl_del_link(ctx, probe_br);
+   if (own_veth)
+-    ds_nl_del_link(ctx, "ds-cap-h0");
++    ds_nl_del_link(ctx, "ag-cap-h0");
+
+   ds_nl_close(ctx);
+
+@@ -148,14 +148,14 @@ int ds_nl_probe_macvlan(void) {
+   if (!ctx)
+     return 0;
+   static const uint8_t mac[6] = {0x02, 0, 0, 0, 0, 0x01};
+-  int own = ds_nl_create_veth(ctx, "ds-cap-mh0", "ds-cap-mp0") == 0;
+-  int ret = ds_nl_create_macvlan(ctx, "ds-cap-mv0",
+-                                 ds_nl_get_ifindex(ctx, "ds-cap-mh0"), -1,
++  int own = ds_nl_create_veth(ctx, "ag-cap-mh0", "ag-cap-mp0") == 0;
++  int ret = ds_nl_create_macvlan(ctx, "ag-cap-mv0",
++                                 ds_nl_get_ifindex(ctx, "ag-cap-mh0"), -1,
+                                  MACVLAN_MODE_BRIDGE, mac);
+   if (ret == 0)
+-    ds_nl_del_link(ctx, "ds-cap-mv0");
++    ds_nl_del_link(ctx, "ag-cap-mv0");
+   if (own)
+-    ds_nl_del_link(ctx, "ds-cap-mh0"); /* takes the peer with it */
++    ds_nl_del_link(ctx, "ag-cap-mh0"); /* takes the peer with it */
+   ds_nl_close(ctx);
+
+   int ok = (ret == 0 || ret == -EEXIST);
+diff --git a/src/net/route/monitor.c b/src/net/route/monitor.c
+index 7b255c5..f8691dd 100644
+--- a/src/net/route/monitor.c
++++ b/src/net/route/monitor.c
+@@ -204,7 +204,7 @@ static void *route_monitor_loop(void *arg) {
+         struct ifinfomsg *ifi = NLMSG_DATA(h);
+         char evname[IFNAMSIZ] = {0};
+         if_indextoname((unsigned int)ifi->ifi_index, evname);
+-        if (evname[0] && strncmp(evname, "ds-", 3) != 0 &&
++        if (evname[0] && strncmp(evname, "ag-", 3) != 0 &&
+             strcmp(evname, "lo") != 0)
+           should_reprobe = 1;
+       } else if (h->nlmsg_type == RTM_NEWADDR || h->nlmsg_type == RTM_DELADDR) {
+@@ -212,7 +212,7 @@ static void *route_monitor_loop(void *arg) {
+         if (ifa->ifa_family == AF_INET) {
+           char evname[IFNAMSIZ] = {0};
+           if_indextoname((unsigned int)ifa->ifa_index, evname);
+-          if (evname[0] && strncmp(evname, "ds-", 3) != 0 &&
++          if (evname[0] && strncmp(evname, "ag-", 3) != 0 &&
+               strcmp(evname, "lo") != 0)
+             should_reprobe = 1;
+         }
+@@ -239,7 +239,7 @@ static void *route_monitor_loop(void *arg) {
+           if (oif > 0)
+             if_indextoname((unsigned int)oif, evname);
+           if (!evname[0] ||
+-              (strncmp(evname, "ds-", 3) != 0 && strcmp(evname, "lo") != 0))
++              (strncmp(evname, "ag-", 3) != 0 && strcmp(evname, "lo") != 0))
+             should_reprobe = 1;
+         }
+       }
+diff --git a/src/net/route/policy.c b/src/net/route/policy.c
+index 15c1a63..1b223cb 100644
+--- a/src/net/route/policy.c
++++ b/src/net/route/policy.c
+@@ -40,17 +40,17 @@ pthread_mutex_t g_gw_mutex = PTHREAD_MUTEX_INITIALIZER;
+  * re-running this is a silent no-op once the rules are in place - which is why
+  * it stays quiet and lets the caller report failures.
+  *
+- * DS_RULE_PRIO_TO_SUBNET (6090): inbound traffic to our subnet always resolves
++ * DS_RULE_PRIO_TO_SUBNET (6070): inbound traffic to our subnet always resolves
+  * via the main table.  Installed even with no uplink - without it the host
+  * cannot reach the container at all.
+  *
+- * DS_RULE_PRIO_TETHER (6095): replies from our subnet to hotspot/USB-tether
++ * DS_RULE_PRIO_TETHER (6075): replies from our subnet to hotspot/USB-tether
+  * clients must consult netd's local_network table (which holds every
+  * downstream interface's connected route and no default route) before the
+  * uplink table grabs them.  Also uplink-independent, so tether clients can
+  * reach forwarded ports even with no WAN.
+  *
+- * DS_RULE_PRIO_FROM_SUBNET (6100): traffic from our subnet → the uplink's
++ * DS_RULE_PRIO_FROM_SUBNET (6080): traffic from our subnet → the uplink's
+  * internet table, so it only goes in once an uplink has been selected.
+  *
+  * All three sit above Android's VPN rule range (10000–22000), so they are
+@@ -176,7 +176,7 @@ void do_uplink_reprobe(void) {
+    * trigger that.  It flushes the iptables built-in chains and the FIB rule
+    * table wholesale, taking our rules with them, which silently strands every
+    * running container: the policy rules are gone so nothing consults the main
+-   * table for 172.28.0.0/16 (the host cannot reach the container at all), and
++   * table for 172.29.0.0/16 (the host cannot reach the container at all), and
+    * MASQUERADE / FORWARD ACCEPT are gone so the container cannot reach the
+    * WAN.  The container keeps running and the host's own connectivity comes
+    * back, which is why this looks like a Droidspaces failure.
+diff --git a/src/net/route/uplink.c b/src/net/route/uplink.c
+index 0cce616..ce79f61 100644
+--- a/src/net/route/uplink.c
++++ b/src/net/route/uplink.c
+@@ -64,7 +64,7 @@ static const char *const k_uplink_patterns[] = {
+ };
+
+ static const char *const k_uplink_excludes[] = {
+-    "ds-*",   "lo",   "dummy*", "swlan*", "ap*",  "usb*",
++    "ds-*", "ag-*",   "lo",   "dummy*", "swlan*", "ap*",  "usb*",
+     "rndis*", "ncm*", "p2p*",   "tun*",   "ppp*", "bt-pan",
+ };
+
+diff --git a/src/net/static_ip.c b/src/net/static_ip.c
+index 87b7e82..5f67907 100644
+--- a/src/net/static_ip.c
++++ b/src/net/static_ip.c
+@@ -32,7 +32,7 @@ int ds_net_validate_static_ip(const char *ip_str, char *errbuf,
+   if (strchr(ip_str, '/')) {
+     snprintf(errbuf, errsize,
+              "pass plain IP without prefix length "
+-             "(e.g. 172.28.5.10, not 172.28.5.10/16)");
++             "(e.g. 172.29.5.10, not 172.29.5.10/16)");
+     return -1;
+   }
+
+@@ -48,19 +48,19 @@ int ds_net_validate_static_ip(const char *ip_str, char *errbuf,
+     return -1;
+   }
+
+-  /* Must be inside 172.28.0.0/16 */
+-  if (o1 != 172 || o2 != 28) {
++  /* Must be inside 172.29.0.0/16 */
++  if (o1 != 172 || o2 != 29) {
+     snprintf(errbuf, errsize,
+              "must be inside the NAT subnet " DS_DEFAULT_SUBNET " (got %s)",
+              ip_str);
+     return -1;
+   }
+
+-  /* Octet3: reserve row 0 entirely for gateway/infrastructure (172.28.0.x) */
++  /* Octet3: reserve row 0 entirely for gateway/infrastructure (172.29.0.x) */
+   if (o3 < 1 || o3 > 254) {
+     snprintf(errbuf, errsize,
+              "third octet %d out of range - must be 1-254 "
+-             "(172.28.0.x is reserved for the gateway)",
++             "(172.29.0.x is reserved for the gateway)",
+              o3);
+     return -1;
+   }
+@@ -138,7 +138,7 @@ static void ds_net_auto_assign_ip(struct ds_config *cfg) {
+   /* Walk up to a full /16 to find an unoccupied slot */
+   for (int attempts = 0; attempts < 254 * 254; attempts++) {
+     char candidate[32];
+-    snprintf(candidate, sizeof(candidate), "172.28.%d.%d", o3, o4);
++    snprintf(candidate, sizeof(candidate), "172.29.%d.%d", o3, o4);
+
+     if (ds_net_check_ip_collision(candidate, cfg->container_name) == 0) {
+       safe_strncpy(cfg->static_nat_ip, candidate, sizeof(cfg->static_nat_ip));
+@@ -154,7 +154,7 @@ static void ds_net_auto_assign_ip(struct ds_config *cfg) {
+
+   /* Subnet is completely exhausted - reuse hash address as last resort */
+   char fallback[32];
+-  snprintf(fallback, sizeof(fallback), "172.28.%d.%d", o3, o4);
++  snprintf(fallback, sizeof(fallback), "172.29.%d.%d", o3, o4);
+   safe_strncpy(cfg->static_nat_ip, fallback, sizeof(cfg->static_nat_ip));
+   ds_warn("[NET] NAT subnet appears fully allocated - reusing %s as fallback",
+           cfg->static_nat_ip);
+diff --git a/src/rootfs/image.c b/src/rootfs/image.c
+index 9007397..ac0be71 100644
+--- a/src/rootfs/image.c
++++ b/src/rootfs/image.c
+@@ -26,7 +26,7 @@ int ds_img_mount_point(const char *name, char *buf, size_t size) {
+   return (r > 0 && (size_t)r < size) ? 0 : -1;
+ }
+
+-/* Find available mount point in /mnt/Droidspaces/ using container name.
++/* Find available mount point in /mnt/antigem-droidspaces/ using container name.
+  * If a mount point already exists for this name but is not associated
+  * with an active container (stale), it will be cleaned up. */
+ static int find_available_mountpoint(const char *name, char *mount_path,
+diff --git a/src/security/selinux.c b/src/security/selinux.c
+index 643d1f8..1ddcd4a 100644
+--- a/src/security/selinux.c
++++ b/src/security/selinux.c
+@@ -24,19 +24,8 @@ int get_selinux_context(const char *path, char *buf, size_t size) {
+   return 0;
+ }
+
+-/* Transition self into u:r:droidspacesd:s0.
+- * Best-effort: if the write fails (policy not loaded, permissive host),
+- * the caller inherits whatever domain the root process already holds.
+- * No MLS suffix -- droidspacesd is declared permissive in sepolicy.rule. */
+-void ds_selinux_enter_domain(void) {
+-  const char *ctx = "u:r:droidspacesd:s0";
+-  int fd = open("/proc/self/attr/current", O_WRONLY | O_CLOEXEC);
+-  if (fd < 0)
+-    return;
+-  if (write(fd, ctx, strlen(ctx) + 1) < 0) { /* ignore -- best effort */
+-  }
+-  close(fd);
+-}
++/* AntiGem does not install a separate SELinux domain. */
++void ds_selinux_enter_domain(void) {}
+
+ int ds_get_selinux_status(void) {
+   char buf[16];
+@@ -45,50 +34,10 @@ int ds_get_selinux_status(void) {
+   return atoi(buf);
+ }
+
+-/* Put back only what we changed: the marker exists while SELinux is permissive
+- * because we switched it, and holds the boot_id of the boot that happened in.
+- * A host the user left permissive has no marker, and one from an earlier boot
+- * does not match, so neither gets switched to enforcing behind their back. */
++/* Never change global host enforcement, even for imported configs. */
+ void ds_set_selinux_permissive(int enable) {
+-  int status = ds_get_selinux_status();
+-  if (status == -1) {
+-    if (enable)
+-      ds_warn("SELinux not supported or interface missing. Skipping permissive "
+-              "mode.");
+-    return;
+-  }
+-
+-  char marker[PATH_MAX], boot_id[64] = "", seen[64] = "";
+-  snprintf(marker, sizeof(marker), "%s/selinux.enforcing", get_pids_dir());
+-  read_file("/proc/sys/kernel/random/boot_id", boot_id, sizeof(boot_id));
+-
+-  if (enable) {
+-    if (status == 1) {
+-      ds_log("Setting SELinux to permissive...");
+-      if (write_file("/sys/fs/selinux/enforce", "0") < 0) {
+-        /* Try setenforce command as fallback */
+-        char *args[] = {"setenforce", "0", NULL};
+-        run_command_quiet(args);
+-      }
+-      if (ds_get_selinux_status() == 0 && write_file(marker, boot_id) < 0)
+-        ds_warn("Could not record the SELinux switch in %s: it stays "
+-                "permissive after the container stops",
+-                marker);
+-    }
+-  } else {
+-    if (access(marker, F_OK) != 0)
+-      return;
+-    read_file(marker, seen, sizeof(seen));
+-    unlink(marker);
+-    /* An unreadable boot_id reads "" both times and still matches */
+-    if (status == 0 && strcmp(seen, boot_id) == 0) {
+-      ds_log("Setting SELinux back to enforcing...");
+-      if (write_file("/sys/fs/selinux/enforce", "1") < 0) {
+-        char *args[] = {"setenforce", "1", NULL};
+-        run_command_quiet(args);
+-      }
+-    }
+-  }
++  if (enable)
++    ds_warn("AntiGem does not change SELinux enforcement");
+ }
+
+ int set_selinux_context(const char *path, const char *context) {

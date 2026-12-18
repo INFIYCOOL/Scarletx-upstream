@@ -41,6 +41,10 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import ai.antigem.data.ide.RunCommand
+import ai.antigem.data.ide.EditorLocation
+import ai.antigem.data.ide.RunProfiles
+import ai.antigem.data.ide.ProfileError
 import ai.antigem.data.daemon.DaemonStatus
 import ai.antigem.data.daemon.FileNode
 import ai.antigem.data.daemon.GitApiClient
@@ -61,7 +65,9 @@ import ai.antigem.ui.chat.ChatViewModel
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 
 import android.widget.Toast
@@ -92,6 +98,11 @@ import ai.antigem.ui.components.HideFromTalkBackWhile
 import ai.antigem.ui.components.a11yMinTouchTarget
 import ai.antigem.ui.components.rememberTalkBackOn
 
+import ai.antigem.data.local.droidspaces.GuestIde
+import ai.antigem.data.local.droidspaces.Droidspaces
+import ai.antigem.data.local.droidspaces.DroidspacesTab
+import ai.antigem.data.ide.QuickCommandStore
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun IdeScreen(
@@ -103,16 +114,45 @@ fun IdeScreen(
     onNavigateToBrowser: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
+    val current by GuestIde.active.collectAsState()
+    val session = current
+    key(session) {
+        CompositionLocalProvider(LocalIdeWorkspace provides (session?.workspace ?: IdeDaemonManager)) {
+            if (session == null) {
+                IdeContent(viewModel, isVisible, onNavigateToChat, onExecuteRunCommand, onNavigateToTerminal, onNavigateToBrowser, modifier)
+            } else {
+                Column(modifier.fillMaxSize().statusBarsPadding()) {
+                    GuestIdeBar(session)
+                    IdeContent(null, isVisible, onNavigateToChat, {}, onNavigateToTerminal, {}, Modifier.weight(1f).fillMaxWidth())
+                }
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun IdeContent(
+    viewModel: ChatViewModel? = null,
+    isVisible: Boolean = true,
+    onNavigateToChat: () -> Unit,
+    onExecuteRunCommand: (command: String) -> Unit = {},
+    onNavigateToTerminal: () -> Unit = {},
+    onNavigateToBrowser: () -> Unit = {},
+    modifier: Modifier = Modifier
+) {
+    val workspace = LocalIdeWorkspace.current
+    val guest = workspace.guest
     val context = LocalContext.current
     val coroutineScope = rememberCoroutineScope()
 
     val conversations by (viewModel?.conversations ?: MutableStateFlow(emptyList())).collectAsState()
-    val allProjects by IdeDaemonManager.projects.collectAsState()
-    val activeProject by IdeDaemonManager.activeProject.collectAsState()
-    val openTabs by IdeDaemonManager.openTabs.collectAsState()
-    val activeTabPath by IdeDaemonManager.activeTabPath.collectAsState()
+    val allProjects by workspace.projects.collectAsState()
+    val activeProject by workspace.activeProject.collectAsState()
+    val openTabs by workspace.openTabs.collectAsState()
+    val activeTabPath by workspace.activeTabPath.collectAsState()
 
-    val fileTree = remember { IdeFileTreeState() }
+    val fileTree = remember { IdeFileTreeState(workspace.api) }
     var openingPath by remember { mutableStateOf<String?>(null) }
     val openJob = remember { arrayOfNulls<kotlinx.coroutines.Job>(1) }
     var isWordWrap by remember { mutableStateOf(false) }
@@ -138,58 +178,101 @@ fun IdeScreen(
     val talkBackOn = rememberTalkBackOn()
 
     var showRunMenu by remember { mutableStateOf(false) }
-    var showAddProfileDialog by remember { mutableStateOf(false) }
-    var selectedProfileName by remember { mutableStateOf<String?>(null) }
-    var runConfigurations by remember { mutableStateOf<List<RunConfiguration>>(emptyList()) }
+    val profileTarget = workspace.target
+    val projectRoot = activeProject?.path?.takeIf { it.trimEnd('/').isNotBlank() }
+    val symbols = rememberEditorSymbols(projectRoot, profileTarget, openTabs, activeTabPath, isVisible)
+    var showAddProfileDialog by remember(activeProject?.path, profileTarget) { mutableStateOf(false) }
+    var selectedProfileName by remember(activeProject?.path, profileTarget) { mutableStateOf<String?>(null) }
+    var profiles by remember(activeProject?.path, profileTarget) { mutableStateOf<RunProfiles?>(null) }
+    var refreshProfiles by remember { mutableIntStateOf(0) }
+    var savingProfile by remember { mutableStateOf(false) }
+    val runConfigurations = profiles?.commands.orEmpty()
     // The IDE's run goes through RunManager (so the Run panel shows it too); closing the runner here still stops it
     var ideRunId by remember { mutableStateOf<String?>(null) }
+    var ideRunProject by remember { mutableStateOf<String?>(null) }
+    var runHidden by remember { mutableStateOf(false) }
+    var showProjectFind by remember(isVisible, projectRoot, profileTarget) { mutableStateOf(false) }
+    var showProblems by remember(ideRunId, activeProject?.path, profileTarget) { mutableStateOf(false) }
+    var pendingLocation by remember(activeProject?.path, profileTarget) { mutableStateOf<EditorLocation?>(null) }
     val allRuns by ai.antigem.data.run.RunManager.runs.collectAsState()
-    val runnerSession: LocalPtySession? = allRuns.find { it.id == ideRunId }?.session
+    val runnerEntry = allRuns.find { it.id == ideRunId }
+    val runnerSession: LocalPtySession? = if (runHidden) null else runnerEntry?.session
+    val problemRoot = ideRunProject?.takeIf {
+        it.isNotBlank() && it == activeProject?.path && runnerEntry?.target == profileTarget
+    }
     fun closeIdeRun() {
         ideRunId?.let { ai.antigem.data.run.RunManager.remove(it) }
         ideRunId = null
+        ideRunProject = null
+        runHidden = false
     }
     var runnerHeightFraction by remember { mutableFloatStateOf(0.5f) }
     var isRunnerMaximized by remember { mutableStateOf(true) }
-    var lastExecutedProfile by remember { mutableStateOf<RunConfiguration?>(null) }
+    var lastExecutedProfile by remember(activeProject?.path, profileTarget) { mutableStateOf<RunConfiguration?>(null) }
 
-    fun refreshRunConfigurations() {
-        val projPath = activeProject?.path
-        if (!projPath.isNullOrBlank()) {
-            runConfigurations = RunConfigManager.loadConfigurations(projPath)
-        } else {
-            runConfigurations = emptyList()
+    LaunchedEffect(activeProject?.path, profileTarget, openTabs.size, refreshProfiles, isVisible) {
+        val path = activeProject?.path
+        if (guest == null && !path.isNullOrBlank() && isVisible) {
+            profiles = RunConfigManager.loadProject(path)
         }
-    }
-
-    LaunchedEffect(activeProject?.path, openTabs.size) {
-        refreshRunConfigurations()
     }
 
     // Ready-made commands for the project's kind (Flutter, React Native, Gradle, npm…), as in the Run panel's Suggested
     var suggestedRuns by remember { mutableStateOf<List<Pair<String, ai.antigem.data.run.RunTemplate>>>(emptyList()) }
-    LaunchedEffect(activeProject?.path) {
+    LaunchedEffect(activeProject?.path, profileTarget) {
         val path = activeProject?.path
-        suggestedRuns = if (path.isNullOrBlank()) emptyList() else
+        suggestedRuns = emptyList()
+        suggestedRuns = if (guest != null || path.isNullOrBlank()) emptyList() else
             ai.antigem.data.run.RunTemplates.detect(context, path).flatMap { g -> g.templates.map { g.kind to it } }
     }
 
+    val reviewBuild = ai.antigem.ui.run.rememberBuildReview()
     fun executeRun(profile: RunConfiguration) {
-        lastExecutedProfile = profile
-        val projectPath = activeProject?.path ?: ""
-        val rawCmd = profile.command ?: ""
-        val resolvedCmd = if (rawCmd.isNotBlank()) {
-            RunConfigManager.resolveVariables(rawCmd, activeTabPath, projectPath)
-        } else {
-            val fallback = activeTabPath?.let { RunConfigManager.getDefaultRunnerForFile(it, projectPath) }
-            RunConfigManager.resolveVariables(fallback?.command ?: "bash", activeTabPath, projectPath)
+        if (guest != null) return
+        if (ai.antigem.data.preferences.AuthPreferences.currentRemoteMode &&
+            !ai.antigem.data.preferences.AuthPreferences.remoteShell) {
+            Toast.makeText(context, L.run.screen.thisPcDoesntLetThePhone, Toast.LENGTH_LONG).show()
+            return
         }
-        val resolvedCwd = RunConfigManager.resolveWorkingDir(profile.cwd, activeTabPath, projectPath)
+        val projectPath = activeProject?.path.orEmpty()
+        val resolved = RunCommand.resolve(profile, projectPath, activeTabPath)
+        if (resolved == null || profileTarget != workspace.target) {
+            Toast.makeText(context, L.run.screen.checkRunProfile, Toast.LENGTH_LONG).show()
+            return
+        }
+        reviewBuild(resolved) {
+            lastExecutedProfile = profile
+            closeIdeRun()
+            ideRunProject = projectPath
+            ideRunId = ai.antigem.data.run.RunManager.start(context, profile.name, resolved, origin = "ide").id
+        }
+    }
 
-        closeIdeRun()
-        ideRunId = ai.antigem.data.run.RunManager.start(
-            context, profile.name, resolvedCmd, resolvedCwd.orEmpty(), origin = "ide"
-        ).id
+    var showQuick by remember(isVisible, activeProject?.path, activeTabPath, profileTarget) { mutableStateOf(false) }
+    if (guest == null && showQuick && isVisible) {
+        val path = activeProject?.path.orEmpty()
+        val file = activeTabPath
+        val allowed = !ai.antigem.data.preferences.AuthPreferences.currentRemoteMode ||
+            ai.antigem.data.preferences.AuthPreferences.remoteShell
+        fun sameTarget() = path == workspace.activeProject.value?.path.orEmpty() &&
+            file == workspace.activeTabPath.value && profileTarget == workspace.target &&
+            (!ai.antigem.data.preferences.AuthPreferences.currentRemoteMode || ai.antigem.data.preferences.AuthPreferences.remoteShell)
+        fun runQuick(name: String, command: RunCommand): Boolean {
+            if (!sameTarget()) return false
+            reviewBuild(command) {
+                if (sameTarget()) {
+                    // Previous processes remain accessible in Run.
+                    lastExecutedProfile = null
+                    ideRunProject = path
+                    runHidden = false
+                    ideRunId = ai.antigem.data.run.RunManager.start(context, name, command, origin = "ide").id
+                }
+            }
+            return true
+        }
+        ai.antigem.ui.run.QuickCommandsDialog(profileTarget, path, file, onRun = if (allowed) ::runQuick else null) {
+            showQuick = false
+        }
     }
 
     val findFocusRequester = remember { FocusRequester() }
@@ -250,39 +333,41 @@ fun IdeScreen(
     /** [force]: read the shown folders again even when the bridge says they did not change (the Refresh button). */
     fun refreshProjectsAndTree(force: Boolean = false) {
         // the path bar's "~": read once per bridge, again when it reconnects
-        coroutineScope.launch { BridgeHome.load(force) }
+        if (guest == null) coroutineScope.launch { BridgeHome.load(force) }
         coroutineScope.launch {
-            val projs = IdeDaemonManager.loadProjects(conversations)
-            val current = IdeDaemonManager.activeProject.value
+            val projs = workspace.loadProjects(conversations)
+            val current = workspace.activeProject.value
             if (current != null) {
                 fileTree.refreshVisible(force)
             } else if (projs.isNotEmpty()) {
                 // the tree follows the active project (LaunchedEffect below)
-                IdeDaemonManager.setActiveProject(projs.first())
+                workspace.setActiveProject(projs.first())
             }
         }
     }
 
     // Auto-refresh file tree and projects whenever user switches to IDE screen
-    LaunchedEffect(isVisible) {
-        if (isVisible) {
-            refreshProjectsAndTree()
+    val bridgeStatus by workspace.status.collectAsState()
+    val available = guest == null || bridgeStatus == ai.antigem.data.daemon.DaemonStatus.RUNNING
+    LaunchedEffect(isVisible, available) {
+        if (isVisible && available) {
+            refreshProjectsAndTree(force = guest != null)
         }
     }
 
     // React immediately whenever daemon reconnects in the background
-    LaunchedEffect(Unit) {
-        IdeDaemonManager.serverReconnectedEvent.collect {
+    if (guest == null) LaunchedEffect(Unit) {
+        workspace.serverReconnectedEvent.collect {
             refreshProjectsAndTree(force = true)
         }
     }
 
     // While the IDE is shown, the open file is checked every 3 s with a stat (size and change time, no download) and
     // read again only when one of them moved. Switching tabs does not restart the loop.
-    LaunchedEffect(isVisible) {
-        if (isVisible) {
+    LaunchedEffect(isVisible, available) {
+        if (isVisible && available) {
             while (true) {
-                checkActiveTabOnDisk()?.let { autoUpdateNotification = it }
+                checkActiveTabOnDisk(workspace)?.let { autoUpdateNotification = it }
                 delay(3000)
             }
         }
@@ -325,7 +410,7 @@ fun IdeScreen(
     var showMarkdownPreview by remember(activeTabPath) { mutableStateOf(false) }
     val isMarkdownPreview = isMarkdownFile && showMarkdownPreview
     // an HTML tab opens as source too; the same eye button shows it as a web page
-    val isHtmlFile = activeTab != null && !activeTab.isDiff && activeExt in HTML_PREVIEW_EXTS
+    val isHtmlFile = guest == null && activeTab != null && !activeTab.isDiff && activeExt in HTML_PREVIEW_EXTS
     var showHtmlPreview by remember(activeTabPath) { mutableStateOf(false) }
     val isHtmlPreview = isHtmlFile && showHtmlPreview
     var binaryWarningDialog by remember { mutableStateOf<BinaryWarningTab?>(null) }
@@ -336,8 +421,102 @@ fun IdeScreen(
     // The tree's shown folders are checked every 3 s only while the sidebar is open (an unchanged folder costs the
     // bridge one stat), and right away when it opens.
     val sidebarOpen = drawerState.targetValue == DrawerValue.Open
-    LaunchedEffect(isVisible, sidebarOpen) {
-        if (isVisible && sidebarOpen) {
+    val workspaceVisible by rememberUpdatedState(isVisible)
+    var sidebarTab by remember(projectRoot, profileTarget) { mutableStateOf(SidebarTab.EXPLORER) }
+    var environment by remember(projectRoot, profileTarget, isVisible) { mutableStateOf(false) }
+    var shellId by remember(projectRoot, profileTarget) { mutableStateOf<String?>(null) }
+    var startingShell by remember(projectRoot, profileTarget) { mutableStateOf(false) }
+    val sessions by LocalTerminalManager.sessions.collectAsState()
+    val shell = sessions.firstOrNull { it.id == shellId }?.takeIf { isVisible && runnerSession == null }
+    val canOpenShell = guest != null || !AuthPreferences.currentRemoteMode || AuthPreferences.remoteShell
+    val hasProjectRun = runnerEntry?.target == profileTarget && ideRunProject == activeProject?.path.orEmpty()
+    val actions = buildList {
+        if (projectRoot == null) add(WorkspaceAction.PROJECTS)
+        add(WorkspaceAction.FILES)
+        if (projectRoot != null) {
+            add(WorkspaceAction.GIT)
+            add(WorkspaceAction.FIND)
+        }
+        if (canOpenShell) add(WorkspaceAction.TERMINAL)
+        if (guest == null) {
+            add(WorkspaceAction.COMMANDS)
+            add(WorkspaceAction.RUN)
+        }
+        if (hasProjectRun) add(WorkspaceAction.OUTPUT)
+        if (problemRoot != null) add(WorkspaceAction.PROBLEMS)
+        if (projectRoot != null) add(WorkspaceAction.SYMBOLS)
+        add(WorkspaceAction.ENVIRONMENT)
+        if (projectRoot != null) add(WorkspaceAction.PROJECTS)
+    }
+    fun openTerminal(path: String?) {
+        if (guest != null) {
+            if (startingShell) return
+            startingShell = true
+            coroutineScope.launch {
+                try {
+                    Droidspaces().verify(guest.container, guest.user)
+                    val book = QuickCommandStore(context.noBackupFilesDir).load()
+                    if (GuestIde.active.value?.workspace !== workspace || !workspaceVisible) return@launch
+                    val tab = DroidspacesTab(guest.container, guest.user, book, path?.takeIf { it.isNotBlank() })
+                    LocalTerminalManager.openDroidspaces(context, tab)
+                    onNavigateToTerminal()
+                } catch (cancel: kotlinx.coroutines.CancellationException) { throw cancel }
+                catch (_: Exception) { Toast.makeText(context, L.ide.workspace.shellFailed, Toast.LENGTH_SHORT).show() }
+                finally { startingShell = false }
+            }
+            return
+        }
+        if (AuthPreferences.currentRemoteMode && !AuthPreferences.remoteShell) {
+            Toast.makeText(context, L.quick.noShell, Toast.LENGTH_SHORT).show()
+            return
+        }
+        if (!path.isNullOrBlank()) LocalTerminalManager.createNewSession(context = context, workingDir = path)
+        onNavigateToTerminal()
+    }
+    fun toggleShell() {
+        if (guest != null) { openTerminal(projectRoot); return }
+        if (shell != null) { shellId = null; return }
+        if (startingShell || !canOpenShell) return
+        if (projectRoot == null || AuthPreferences.currentRemoteMode) { openTerminal(projectRoot); return }
+        startingShell = true
+        coroutineScope.launch {
+            try {
+                val useSsh = AuthPreferences.pcOverride == null && AuthPreferences(context).useSshTerminal.first()
+                if (projectRoot != workspace.activeProject.value?.path || profileTarget != workspace.target || !workspaceVisible) return@launch
+                if (useSsh) {
+                    openTerminal(projectRoot)
+                } else {
+                    val session = LocalTerminalManager.projectSession(context, projectRoot, profileTarget)
+                    if (session != null) shellId = session.id
+                    else Toast.makeText(context, L.ide.workspace.shellFailed, Toast.LENGTH_SHORT).show()
+                }
+            } catch (e: kotlinx.coroutines.CancellationException) { throw e }
+            catch (_: Exception) { Toast.makeText(context, L.ide.workspace.shellFailed, Toast.LENGTH_SHORT).show() }
+            finally { startingShell = false }
+        }
+    }
+    fun workspaceAction(action: WorkspaceAction) {
+        when (action) {
+            WorkspaceAction.FILES, WorkspaceAction.GIT -> {
+                sidebarTab = if (action == WorkspaceAction.GIT) SidebarTab.SOURCE_CONTROL else SidebarTab.EXPLORER
+                coroutineScope.launch { drawerState.open() }
+            }
+            WorkspaceAction.FIND -> showProjectFind = true
+            WorkspaceAction.TERMINAL -> toggleShell()
+            WorkspaceAction.COMMANDS -> showQuick = true
+            WorkspaceAction.RUN -> ai.antigem.data.run.RunPanel.show(folder = activeProject?.path)
+            WorkspaceAction.OUTPUT -> runHidden = false
+            WorkspaceAction.PROBLEMS -> showProblems = true
+            WorkspaceAction.SYMBOLS -> symbols.visible = true
+            WorkspaceAction.ENVIRONMENT -> environment = true
+            WorkspaceAction.PROJECTS -> showFileManager = true
+        }
+    }
+    androidx.activity.compose.BackHandler(enabled = shell != null && !sidebarOpen) { shellId = null }
+    if (environment && isVisible) ai.antigem.ui.settings.BuildEnvironmentDialog(pinnedGuest = guest) { environment = false }
+
+    LaunchedEffect(isVisible, sidebarOpen, available) {
+        if (isVisible && sidebarOpen && available) {
             while (true) {
                 fileTree.refreshVisible()
                 delay(3000)
@@ -359,7 +538,7 @@ fun IdeScreen(
                 openingPath = path
             }
             try {
-                when (val r = IdeFileLauncher.open(path, name, size, force)) {
+                when (val r = IdeFileLauncher.open(path, name, size, force, workspace = workspace)) {
                     is IdeFileLauncher.Outcome.Opened -> drawerState.close()
                     is IdeFileLauncher.Outcome.NeedsConfirm -> binaryWarningDialog = BinaryWarningTab(path, name, size, r.mimeType)
                     is IdeFileLauncher.Outcome.Failed ->
@@ -374,7 +553,48 @@ fun IdeScreen(
         }
     }
 
+    // Cancel a pending bridge read when the user dismisses the originating dialog.
+    fun jumpToLocation(scope: CoroutineScope, location: EditorLocation, openOnly: Boolean) {
+        val root = activeProject?.path ?: return
+        openJob[0]?.cancel()
+        openingPath = null
+        openJob[0] = scope.launch {
+            val error = selectEditorLocation(location, root, profileTarget, openOnly, workspace)
+            if (error != null) {
+                Toast.makeText(context, error, Toast.LENGTH_LONG).show()
+                return@launch
+            }
+            showProblems = false
+            showProjectFind = false
+            symbols.visible = false
+            runHidden = runnerEntry != null
+            showHtmlPreview = false
+            showMarkdownPreview = false
+            showFindBar = false
+            pendingLocation = location
+        }
+    }
+    if (showProblems && isVisible && runnerEntry != null && problemRoot != null) {
+        val navigation = rememberCoroutineScope()
+        BuildProblemsDialog(runnerEntry, problemRoot, dismiss = { showProblems = false }) {
+            jumpToLocation(navigation, it, openOnly = false)
+        }
+    }
+    if (showProjectFind && isVisible && projectRoot != null) {
+        val navigation = rememberCoroutineScope()
+        ProjectFindDialog(projectRoot, profileTarget, openTabs, dismiss = { showProjectFind = false }) { location, openOnly ->
+            jumpToLocation(navigation, location, openOnly)
+        }
+    }
+    if (symbols.visible && isVisible && projectRoot != null) {
+        val navigation = rememberCoroutineScope()
+        ProjectSymbolsDialog(symbols, projectRoot, profileTarget) { location, openOnly ->
+            jumpToLocation(navigation, location, openOnly)
+        }
+    }
+
     ModalNavigationDrawer(
+        modifier = modifier,
         drawerState = drawerState,
         // no swipe-to-open over the run panel or the HTML preview (the page gets its own swipes); the menu button still opens it
         gesturesEnabled = isVisible && (drawerState.isOpen || (runnerSession == null && !isHtmlPreview)),
@@ -387,12 +607,14 @@ fun IdeScreen(
             ) {
                 ProjectSidebar(
                     projects = allProjects,
+                    selectedTab = sidebarTab,
+                    onSelectTab = { sidebarTab = it },
                     activeProject = activeProject,
                     fileTree = fileTree,
                     activeFilePath = activeTabPath,
                     openingPath = openingPath,
                     onSelectProject = { proj ->
-                        IdeDaemonManager.setActiveProject(proj)
+                        workspace.setActiveProject(proj)
                         viewModel?.onProjectChanged(proj.path)
                     },
                     onOpenFileManager = {
@@ -401,7 +623,7 @@ fun IdeScreen(
                     },
                     onRemoveProject = { proj ->
                         coroutineScope.launch {
-                            IdeApiClient.removeSavedProject(proj.path)
+                            workspace.api.removeSavedProject(proj.path)
                             refreshProjectsAndTree()
                         }
                     },
@@ -413,15 +635,15 @@ fun IdeScreen(
                     onOpenFileDiff = { filePath, isStaged ->
                         coroutineScope.launch {
                             val projPath = activeProject?.path ?: return@launch
-                            val diffRes = GitApiClient.getDiff(projPath, filePath, isStaged)
+                            val diffRes = workspace.git.getDiff(projPath, filePath, isStaged)
                             val diffContent = diffRes?.diff ?: ""
-                            IdeDaemonManager.openDiffTab(filePath, diffContent, isStaged)
+                            workspace.openDiffTab(filePath, diffContent, isStaged)
                             drawerState.close()
                         }
                     },
                     onCreateFile = { fullPath, name, isDir ->
                         coroutineScope.launch {
-                            val ok = IdeApiClient.createFileOrDir(fullPath, isDir)
+                            val ok = workspace.api.createFileOrDir(fullPath, isDir)
                             if (ok) {
                                 fileTree.reload(parentPathOf(fullPath))
                                 Toast.makeText(context, "Created ${if (isDir) "folder" else "file"} '$name'", Toast.LENGTH_SHORT).show()
@@ -432,10 +654,10 @@ fun IdeScreen(
                     },
                     onRenameFile = { oldPath, newPath ->
                         coroutineScope.launch {
-                            val ok = IdeApiClient.renameFileOrDir(oldPath, newPath)
+                            val ok = workspace.api.renameFileOrDir(oldPath, newPath)
                             if (ok) {
                                 val newName = File(newPath).name
-                                IdeDaemonManager.renameTab(oldPath, newPath, newName)
+                                workspace.renameTab(oldPath, newPath, newName)
                                 fileTree.forget(oldPath)
                                 fileTree.reload(parentPathOf(oldPath), parentPathOf(newPath))
                                 Toast.makeText(context, L.ide.screen.renamedToNewname(newName), Toast.LENGTH_SHORT).show()
@@ -446,9 +668,9 @@ fun IdeScreen(
                     },
                     onDeleteFile = { path ->
                         coroutineScope.launch {
-                            val ok = IdeApiClient.deleteFileOrDir(path)
+                            val ok = workspace.api.deleteFileOrDir(path)
                             if (ok) {
-                                IdeDaemonManager.closeTab(path)
+                                workspace.closeTab(path)
                                 fileTree.forget(path)
                                 fileTree.reload(parentPathOf(path))
                                 Toast.makeText(context, L.ide.screen.deleted, Toast.LENGTH_SHORT).show()
@@ -459,12 +681,7 @@ fun IdeScreen(
                     },
                     onOpenTerminal = { targetPath ->
                         coroutineScope.launch { drawerState.close() }
-                        val resolvedPath = targetPath.ifBlank { activeProject?.path }
-                        LocalTerminalManager.createNewSession(
-                            context = context,
-                            workingDir = resolvedPath
-                        )
-                        onNavigateToTerminal()
+                        openTerminal(targetPath.ifBlank { activeProject?.path })
                     },
                     onRefreshTree = { refreshProjectsAndTree(force = true) }
                 )
@@ -582,6 +799,37 @@ fun IdeScreen(
                                         modifier = Modifier.semantics { role = Role.Checkbox; toggleableState = ToggleableState(isWordWrap) }
                                     )
 
+                                    if (projectRoot != null && !activeTab.isDiff && !activeTab.isExternal) {
+                                        DropdownMenuItem(
+                                            text = { Text(L.ide.workspace.find, fontSize = 13.sp) },
+                                            leadingIcon = { Icon(Icons.Default.ManageSearch, null, Modifier.size(18.dp)) },
+                                            onClick = {
+                                                showMoreOptionsMenu = false
+                                                showProjectFind = true
+                                            }
+                                        )
+                                        DropdownMenuItem(
+                                            text = { Text(L.ide.diagnostics.symbols, fontSize = 13.sp) },
+                                            leadingIcon = { Icon(Icons.Default.Code, null, Modifier.size(18.dp)) },
+                                            onClick = {
+                                                showMoreOptionsMenu = false
+                                                symbols.visible = true
+                                            }
+                                        )
+                                        DropdownMenuItem(
+                                            text = { Text(L.ide.diagnostics.suggestions, fontSize = 13.sp) },
+                                            trailingIcon = {
+                                                Checkbox(checked = symbols.enabled, onCheckedChange = null,
+                                                    modifier = Modifier.size(20.dp).mergedIntoRow())
+                                            },
+                                            onClick = { symbols.toggle(context) },
+                                            modifier = Modifier.semantics {
+                                                role = Role.Checkbox
+                                                toggleableState = ToggleableState(symbols.enabled)
+                                            }
+                                        )
+                                    }
+
                                     // Find / Search in File
                                     DropdownMenuItem(
                                         text = { Text(L.ide.screen.findInFile, fontSize = 13.sp) },
@@ -683,7 +931,7 @@ fun IdeScreen(
                                         // Normal project/workspace file -> direct save to its server path
                                         coroutineScope.launch {
                                             val currentContent = currentEditorView?.getText() ?: activeTab.content
-                                            val result = IdeApiClient.saveFileDetailed(
+                                            val result = workspace.api.saveFileDetailed(
                                                 path = activeTab.path,
                                                 content = currentContent,
                                                 expectedHash = activeTab.originalHash,
@@ -691,7 +939,7 @@ fun IdeScreen(
                                             )
                                             when (result) {
                                                 is FileSaveResult.Success -> {
-                                                    IdeDaemonManager.markTabSaved(activeTab.path, result.hash)
+                                                    workspace.markTabSaved(activeTab.path, result.hash)
                                                     Toast.makeText(context, L.ide.screen.saved, Toast.LENGTH_SHORT).show()
                                                 }
                                                 is FileSaveResult.Conflict -> {
@@ -720,7 +968,7 @@ fun IdeScreen(
                         }
 
                         // Run Action Split Button & Dropdown Menu
-                        Box {
+                        if (guest == null) Box {
                             val isCustomMode = selectedProfileName != null
                             val customProfile = if (isCustomMode) runConfigurations.find { it.name == selectedProfileName } else null
 
@@ -781,7 +1029,7 @@ fun IdeScreen(
 
                                 IconButton(
                                     onClick = {
-                                        refreshRunConfigurations()
+                                        refreshProfiles++
                                         showRunMenu = true
                                     },
                                     modifier = Modifier
@@ -808,6 +1056,18 @@ fun IdeScreen(
                                 val activePath = activeTabPath
                                 val activeFile = activePath?.let { File(it) }
                                 val isAutoMode = selectedProfileName == null
+
+                                if (runnerEntry != null && runHidden) {
+                                    DropdownMenuItem(
+                                        text = { Text(L.ide.diagnostics.showRun) },
+                                        leadingIcon = { Icon(Icons.Default.Terminal, null) },
+                                        onClick = {
+                                            showRunMenu = false
+                                            runHidden = false
+                                        }
+                                    )
+                                    HorizontalDivider()
+                                }
 
                                 // Mode 1: Auto (Active Tab File)
                                 DropdownMenuItem(
@@ -872,6 +1132,13 @@ fun IdeScreen(
                                     modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp)
                                 )
 
+                                profiles?.error?.let { error ->
+                                    Text(
+                                        if (error == ProfileError.INVALID) L.run.screen.invalidProfiles else L.run.screen.unavailableProfiles,
+                                        fontSize = 12.sp, color = MaterialTheme.colorScheme.error,
+                                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp)
+                                    )
+                                }
                                 if (runConfigurations.isNotEmpty()) {
                                     runConfigurations.forEach { profile ->
                                         val isSelected = selectedProfileName == profile.name
@@ -969,7 +1236,7 @@ fun IdeScreen(
                                             onClick = {
                                                 showRunMenu = false
                                                 // a sub-folder of the project (React Native's android/) is relative to the project
-                                                executeRun(template.toConfig().copy(cwd = template.cwd?.let { "\${workspaceFolder}/$it" } ?: "\${workspaceFolder}"))
+                                                executeRun(template.toConfig())
                                             }
                                         )
                                     }
@@ -977,6 +1244,11 @@ fun IdeScreen(
 
                                 HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp))
 
+                                DropdownMenuItem(
+                                    text = { Text(L.quick.title, fontSize = 13.sp) },
+                                    leadingIcon = { Icon(Icons.Default.Terminal, null, Modifier.size(18.dp)) },
+                                    onClick = { showRunMenu = false; showQuick = true }
+                                )
                                 DropdownMenuItem(
                                     text = { Text(L.ide.screen.openRunScreen, fontSize = 13.sp) },
                                     leadingIcon = {
@@ -1015,9 +1287,17 @@ fun IdeScreen(
                                         if (projectPath.isBlank()) {
                                             Toast.makeText(context, L.ide.screen.openAProjectFolderFirst, Toast.LENGTH_SHORT).show()
                                         } else {
-                                            val file = RunConfigManager.getOrCreateLaunchJson(projectPath, activeTabPath)
-                                            val content = try { file.readText() } catch (_: Exception) { "{}" }
-                                            IdeDaemonManager.openOrSelectTab(file.absolutePath, "run.json", content)
+                                            coroutineScope.launch {
+                                                val file = RunConfigManager.openProfileFile(projectPath, activeTabPath)
+                                                if (projectPath != activeProject?.path || profileTarget != workspace.target) return@launch
+                                                if (file == null) {
+                                                    Toast.makeText(context, L.run.screen.unavailableProfiles, Toast.LENGTH_LONG).show()
+                                                } else {
+                                                    workspace.openOrSelectTab(file.first, file.first.substringAfterLast('/'),
+                                                        file.second, ai.antigem.data.daemon.computeSha256(file.second))
+                                                    refreshProfiles++
+                                                }
+                                            }
                                         }
                                     }
                                 )
@@ -1084,7 +1364,7 @@ fun IdeScreen(
                                 modifier = Modifier
                                     .height(if (talkBackOn) 48.dp else 38.dp)
                                     .background(if (isSelected) ai.antigem.theme.AppColors.editorBg else ai.antigem.theme.AppColors.editorLine)
-                                    .clickable { IdeDaemonManager.setActiveTabPath(tab.path) }
+                                    .clickable { workspace.setActiveTabPath(tab.path) }
                                     .padding(horizontal = 12.dp),
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
@@ -1121,7 +1401,7 @@ fun IdeScreen(
                                             if (tab.isModified) {
                                                 tabToClose = tab
                                             } else {
-                                                IdeDaemonManager.closeTab(tab.path)
+                                                workspace.closeTab(tab.path)
                                             }
                                         }
                                 ) {
@@ -1461,20 +1741,20 @@ fun IdeScreen(
                                     }
                                     val commitHash = activeTab.commitHash
                                     if (commitHash != null) {
-                                        val content = GitApiClient.getCommitFileContent(projPath, commitHash, relPath) ?: ""
+                                        val content = workspace.git.getCommitFileContent(projPath, commitHash, relPath) ?: ""
                                         val tabPath = "commit:$commitHash:$fullFilePath"
                                         val tabName = "${File(fullFilePath).name} (${commitHash.take(7)})"
-                                        IdeDaemonManager.openOrSelectTab(
+                                        workspace.openOrSelectTab(
                                             path = tabPath,
                                             name = tabName,
                                             content = content,
                                             isReadOnly = true
                                         )
                                     } else {
-                                        val content = GitApiClient.getCommitFileContent(projPath, "HEAD", relPath) ?: (IdeApiClient.readFile(fullFilePath) ?: "")
+                                        val content = workspace.git.getCommitFileContent(projPath, "HEAD", relPath) ?: (workspace.api.readFile(fullFilePath) ?: "")
                                         val tabPath = "revision:HEAD:$fullFilePath"
                                         val tabName = "${File(fullFilePath).name} (HEAD)"
-                                        IdeDaemonManager.openOrSelectTab(
+                                        workspace.openOrSelectTab(
                                             path = tabPath,
                                             name = tabName,
                                             content = content,
@@ -1484,7 +1764,7 @@ fun IdeScreen(
                                 }
                             },
                             onClose = {
-                                IdeDaemonManager.closeTab(activeTab.path)
+                                workspace.closeTab(activeTab.path)
                             },
                             modifier = Modifier
                                 .fillMaxSize()
@@ -1539,7 +1819,7 @@ fun IdeScreen(
                                         setFile(activeTab.name, activeTab.content)
                                         onContentChangeListener = { newText ->
                                             if (!activeTab.isReadOnly) {
-                                                IdeDaemonManager.updateTabContent(activeTab.path, newText)
+                                                workspace.updateTabContent(activeTab.path, newText)
                                             }
                                         }
                                         onUndoRedoStateListener = { u, r ->
@@ -1566,11 +1846,24 @@ fun IdeScreen(
                                     view.isWordWrapEnabled = isWordWrap
                                     view.isReadOnly = activeTab.isReadOnly
                                     view.setFile(activeTab.name, activeTab.content)
+                                    val suggest = symbols.enabled && isVisible && !activeTab.isReadOnly &&
+                                        !activeTab.isExternal && !activeTab.isDiff && projectRoot != null &&
+                                        activeTab.path.startsWith(projectRoot.trimEnd('/') + "/")
+                                    view.setSuggestions(activeTab.path, if (suggest) symbols.index else null)
+                                    pendingLocation?.takeIf { it.path == activeTab.path }?.let { location ->
+                                        view.post {
+                                            if (pendingLocation === location && currentEditorView === view &&
+                                                workspace.activeTabPath.value == location.path && workspace.target == profileTarget) {
+                                                view.goToLine(location.line, location.column)
+                                                pendingLocation = null
+                                            }
+                                        }
+                                    }
                                     canUndo = view.canUndo()
                                     canRedo = view.canRedo()
                                     view.onContentChangeListener = { newText ->
                                         if (!activeTab.isReadOnly) {
-                                            IdeDaemonManager.updateTabContent(activeTab.path, newText)
+                                            workspace.updateTabContent(activeTab.path, newText)
                                         }
                                     }
                                     view.onUndoRedoStateListener = { u, r ->
@@ -1597,28 +1890,25 @@ fun IdeScreen(
                         }
                     }
                 } else {
-
-                    Box(
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .weight(1f),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                            Icon(
-                                imageVector = Icons.Default.Code,
-                                contentDescription = null,
-                                tint = Color.DarkGray,
-                                modifier = Modifier.size(64.dp)
-                            )
-                            Spacer(modifier = Modifier.height(8.dp))
-                            Text(
-                                text = L.ide.screen.selectAFileFromTheSidebar,
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = Color.Gray
-                            )
-                        }
+                    WorkspaceHome(activeProject, actions, ::workspaceAction, Modifier.fillMaxWidth().weight(1f))
+                }
+                if (startingShell) LinearProgressIndicator(Modifier.fillMaxWidth())
+                if (shell != null && projectRoot != null) {
+                    key(shell) {
+                        WorkspaceTerminal(shell, projectRoot, profileTarget, sidebarOpen,
+                            onHide = { shellId = null },
+                            onFullScreen = {
+                                if (LocalTerminalManager.sessions.value.any { it === shell }) {
+                                    LocalTerminalManager.selectSession(shell.id)
+                                    shellId = null
+                                    onNavigateToTerminal()
+                                }
+                            }, modifier = Modifier.weight(1f))
                     }
+                }
+                if (activeTab != null && runnerSession == null && !showFindBar &&
+                    WindowInsets.ime.getBottom(LocalDensity.current) == 0) {
+                    WorkspaceDock(actions, shell != null, ::workspaceAction)
                 }
             }
 
@@ -1687,14 +1977,14 @@ fun IdeScreen(
                                 val target = tabToClose ?: return@Button
                                 tabToClose = null
                                 coroutineScope.launch {
-                                    val res = IdeApiClient.saveFileDetailed(
+                                    val res = workspace.api.saveFileDetailed(
                                         path = target.path,
                                         content = target.content,
                                         expectedHash = target.originalHash,
                                         force = false
                                     )
                                     if (res is FileSaveResult.Success) {
-                                        IdeDaemonManager.closeTab(target.path)
+                                        workspace.closeTab(target.path)
                                         Toast.makeText(context, L.ide.screen.savedAndClosed, Toast.LENGTH_SHORT).show()
                                     } else if (res is FileSaveResult.Conflict) {
                                         conflictDialogTab = target.copy(diskConflict = true, diskContentOnConflict = res.diskContent)
@@ -1713,7 +2003,7 @@ fun IdeScreen(
                             onClick = {
                                 val target = tabToClose ?: return@TextButton
                                 tabToClose = null
-                                IdeDaemonManager.closeTab(target.path)
+                                workspace.closeTab(target.path)
                             }
                         ) {
                             Text(L.ide.screen.dontSave, color = ai.antigem.theme.AppColors.danger)
@@ -1746,13 +2036,13 @@ fun IdeScreen(
                                 val target = conflictDialogTab ?: return@Button
                                 conflictDialogTab = null
                                 coroutineScope.launch {
-                                    val res = IdeApiClient.saveFileDetailed(
+                                    val res = workspace.api.saveFileDetailed(
                                         path = target.path,
                                         content = target.content,
                                         force = true
                                     )
                                     if (res is FileSaveResult.Success) {
-                                        IdeDaemonManager.markTabSaved(target.path, res.hash)
+                                        workspace.markTabSaved(target.path, res.hash)
                                         Toast.makeText(context, L.ide.screen.savedOverwritten, Toast.LENGTH_SHORT).show()
                                     } else {
                                         Toast.makeText(context, L.ide.screen.failedToOverwriteDisk, Toast.LENGTH_SHORT).show()
@@ -1769,7 +2059,7 @@ fun IdeScreen(
                             onClick = {
                                 val target = conflictDialogTab ?: return@TextButton
                                 conflictDialogTab = null
-                                IdeDaemonManager.resolveTabConflict(target.path, keepMine = false)
+                                workspace.resolveTabConflict(target.path, keepMine = false)
                                 Toast.makeText(context, L.ide.screen.revertedToDiskVersion, Toast.LENGTH_SHORT).show()
                             }
                         ) {
@@ -1781,7 +2071,7 @@ fun IdeScreen(
 
             // The open file's folder as the project (the path bar's "Open folder"): the open tabs stay as they are
             folderToOpen?.let { folder ->
-                val bridgeHome by BridgeHome.home.collectAsState()
+                val bridgeHome = LocalIdeWorkspace.current.guest?.let { "/home/${it.user.name}" } ?: BridgeHome.home.collectAsState().value
                 val folderName = File(folder).name.ifBlank { folder }
                 AlertDialog(
                     onDismissRequest = { folderToOpen = null },
@@ -1806,7 +2096,7 @@ fun IdeScreen(
                                 // the project already in the list when there is one (either way Android writes the app's folder)
                                 val proj = allProjects.find { oneDataForm(it.path.trimEnd('/')) == oneDataForm(folder) }
                                     ?: ProjectItem(folderName, folder)
-                                IdeDaemonManager.setActiveProject(proj)
+                                workspace.setActiveProject(proj)
                                 viewModel?.onProjectChanged(proj.path)
                                 refreshProjectsAndTree()
                                 // its files, right away
@@ -1826,7 +2116,18 @@ fun IdeScreen(
             }
 
             // Full-Screen File Manager & Project Selector Dialog
-            if (showFileManager) {
+            if (showFileManager && guest != null) {
+                GuestProjectPicker(workspace, activeProject?.path, onDismiss = { showFileManager = false },
+                    onProject = {
+                        workspace.setActiveProject(it)
+                        showFileManager = false
+                        refreshProjectsAndTree()
+                    },
+                    onFile = {
+                        openInIde(it.path, it.name, it.size)
+                        showFileManager = false
+                    })
+            } else if (showFileManager) {
                 val initialBrowsePath = remember(activeProject?.path) {
                     val p = activeProject?.path
                     if (!p.isNullOrBlank()) {
@@ -1842,20 +2143,20 @@ fun IdeScreen(
                     onConfirmFolder = { folder ->
                         showFileManager = false
                         val proj = ProjectItem(java.io.File(folder).name.ifBlank { folder }, folder)
-                        IdeDaemonManager.setActiveProject(proj)
+                        workspace.setActiveProject(proj)
                         viewModel?.onProjectChanged(proj.path)
                         refreshProjectsAndTree()
                     },
                     onOpenFolderInIde = { folder ->
                         showFileManager = false
                         val proj = ProjectItem(java.io.File(folder).name.ifBlank { folder }, folder)
-                        IdeDaemonManager.setActiveProject(proj)
+                        workspace.setActiveProject(proj)
                         viewModel?.onProjectChanged(proj.path)
                         refreshProjectsAndTree()
                     },
                     onProjectCreated = { proj ->
                         showFileManager = false
-                        IdeDaemonManager.setActiveProject(proj)
+                        workspace.setActiveProject(proj)
                         viewModel?.onProjectChanged(proj.path)
                         refreshProjectsAndTree()
                     },
@@ -1864,7 +2165,7 @@ fun IdeScreen(
                 )
             }
             // Save As File Manager Dialog (e.g. for externally opened files or save-as)
-            saveAsDialogTab?.let { tabToSave ->
+            saveAsDialogTab?.takeIf { guest == null }?.let { tabToSave ->
                 val initialSavePath = remember(activeProject?.path) {
                     activeProject?.path?.takeIf { it.isNotBlank() } ?: "~"
                 }
@@ -1882,22 +2183,22 @@ fun IdeScreen(
                             "$cleanFolder/$cleanFileName"
                         }
                         val contentToSave = currentEditorView?.getText()
-                            ?: IdeDaemonManager.openTabs.value.find { it.path == tabToSave.path }?.content
+                            ?: workspace.openTabs.value.find { it.path == tabToSave.path }?.content
                             ?: tabToSave.content
 
                         android.util.Log.d("IdeScreen", "[SaveAs] Saving external file: targetFullPath='$fullPath', folder='$cleanFolder', file='$cleanFileName', contentLength=${contentToSave.length}")
 
                         coroutineScope.launch {
-                            val res = IdeApiClient.saveFileDetailed(
+                            val res = workspace.api.saveFileDetailed(
                                 path = fullPath,
                                 content = contentToSave,
                                 expectedHash = "",
                                 force = true
                             )
                             if (res is FileSaveResult.Success) {
-                                IdeDaemonManager.closeTab(tabToSave.path)
-                                IdeDaemonManager.openOrSelectTab(fullPath, cleanFileName, contentToSave, res.hash)
-                                IdeDaemonManager.markTabSaved(fullPath, res.hash)
+                                workspace.closeTab(tabToSave.path)
+                                workspace.openOrSelectTab(fullPath, cleanFileName, contentToSave, res.hash)
+                                workspace.markTabSaved(fullPath, res.hash)
                                 saveAsDialogTab = null
                                 refreshProjectsAndTree()
                                 Toast.makeText(context, L.ide.screen.savedToFullpath(fullPath), Toast.LENGTH_SHORT).show()
@@ -1979,7 +2280,7 @@ fun IdeScreen(
                             tooLargeDialog = null
                             ai.antigem.ui.components.AppToastHelper.showToast(L.ide.screen.preparingFileShare, ai.antigem.ui.components.ChatToastType.INFO)
                             coroutineScope.launch(kotlinx.coroutines.Dispatchers.IO) {
-                                FileShareHelper.shareFile(context = context, filePath = info.path, fileName = info.name)
+                                FileShareHelper.shareFile(context = context, filePath = info.path, fileName = info.name, workspace = workspace)
                             }
                         }) { Text(L.common.share) }
                     }
@@ -1988,16 +2289,36 @@ fun IdeScreen(
             // Add Run Configuration Dialog
             if (showAddProfileDialog) {
                 val projPath = activeProject?.path ?: ""
+                // A background reload must not make a stale edit look current.
+                val snapshot = remember(profiles != null) { profiles }
                 AddRunProfileDialog(
                     projectPath = projPath,
                     activeFilePath = activeTabPath,
-                    onDismiss = { showAddProfileDialog = false },
+                    onDismiss = { if (!savingProfile) { showAddProfileDialog = false; refreshProfiles++ } },
+                    saving = savingProfile,
                     onSaveProfile = { newProfile ->
-                        showAddProfileDialog = false
-                        RunConfigManager.addConfiguration(projPath, newProfile)
-                        refreshRunConfigurations()
-                        selectedProfileName = newProfile.name
-                        Toast.makeText(context, L.ide.screen.addedRunConfigurationName(newProfile.name), Toast.LENGTH_SHORT).show()
+                        if (!savingProfile) {
+                            savingProfile = true
+                            coroutineScope.launch {
+                                try {
+                                    val updated = snapshot?.commands.orEmpty().filterNot {
+                                        it.name.equals(newProfile.name, ignoreCase = true)
+                                    } + newProfile
+                                    val ok = RunConfigManager.save(snapshot, updated)
+                                    if (activeProject?.path != projPath || profileTarget != workspace.target) return@launch
+                                    refreshProfiles++
+                                    if (ok) {
+                                        showAddProfileDialog = false
+                                        selectedProfileName = newProfile.name
+                                        Toast.makeText(context, L.ide.screen.addedRunConfigurationName(newProfile.name), Toast.LENGTH_SHORT).show()
+                                    } else {
+                                        Toast.makeText(context, L.run.screen.profileSaveFailed, Toast.LENGTH_LONG).show()
+                                    }
+                                } finally {
+                                    savingProfile = false
+                                }
+                            }
+                        }
                     }
                 )
             }
@@ -2032,6 +2353,7 @@ fun IdeScreen(
                             isMaximized = isRunnerMaximized,
                             // TalkBack: out of reach while the sidebar is drawn over it
                             coveredForA11y = sidebarOpen,
+                            onProblems = if (problemRoot != null) ({ showProblems = true }) else null,
                             onToggleMaximize = {
                                 if (isRunnerMaximized) {
                                     isRunnerMaximized = false
@@ -2055,8 +2377,14 @@ fun IdeScreen(
                                 }
                             },
                             onRetry = {
-                                closeIdeRun()
-                                lastExecutedProfile?.let { executeRun(it) }
+                                if (runnerEntry != null && runnerEntry.target == workspace.target &&
+                                    ideRunProject == activeProject?.path.orEmpty()) {
+                                    val profile = lastExecutedProfile
+                                    if (profile != null) executeRun(profile)
+                                    else reviewBuild(runnerEntry.profile) {
+                                        ai.antigem.data.run.RunManager.restart(context, runnerEntry.id)
+                                    }
+                                }
                             },
                             onClose = {
                                 closeIdeRun()
@@ -2075,6 +2403,7 @@ private fun AddRunProfileDialog(
     projectPath: String,
     activeFilePath: String?,
     onDismiss: () -> Unit,
+    saving: Boolean,
     onSaveProfile: (RunConfiguration) -> Unit
 ) {
     val defaultRunner = activeFilePath?.let { RunConfigManager.getDefaultRunnerForFile(it, projectPath) }
@@ -2187,6 +2516,7 @@ private fun AddRunProfileDialog(
         },
         confirmButton = {
             Button(
+                enabled = !saving && commandInput.isNotBlank(),
                 onClick = {
                     val config = RunConfiguration(
                         name = profileName.trim().ifEmpty { L.ide.screen.runProfile },
@@ -2231,25 +2561,25 @@ private fun parentPathOf(path: String): String? {
  * Checks the active tab's file on the bridge: read again only when its size or change time moved since the last read,
  * and never once it grew past what the editor opens. Returns a note for the user, or null.
  */
-private suspend fun checkActiveTabOnDisk(): String? {
-    val path = IdeDaemonManager.activeTabPath.value ?: return null
-    val tab = IdeDaemonManager.openTabs.value.find { it.path == path } ?: return null
+private suspend fun checkActiveTabOnDisk(workspace: ai.antigem.data.daemon.IdeWorkspace): String? {
+    val path = workspace.activeTabPath.value ?: return null
+    val tab = workspace.openTabs.value.find { it.path == path } ?: return null
     if (tab.isDiff || tab.isReadOnly || tab.isExternal || IdeFileLauncher.isViewerImage(tab.name)) return null
-    val stat = FileExplorerApi.stat(path).getOrNull()?.takeIf { !it.isDir } ?: return null
-    val last = IdeDaemonManager.diskStamp(path)
+    val stat = workspace.files.stat(path).getOrNull()?.takeIf { !it.isDir } ?: return null
+    val last = workspace.diskStamp(path)
     if (last == null) {
         // a tab opened without a stat: this look is the baseline
-        IdeDaemonManager.setDiskStamp(path, stat.size, stat.modTime)
+        workspace.setDiskStamp(path, stat.size, stat.modTime)
         return null
     }
     if (last.first == stat.size && last.second == stat.modTime) return null
     if (stat.size > IdeFileLauncher.MAX_TEXT_BYTES) {
-        IdeDaemonManager.setDiskStamp(path, stat.size, stat.modTime)
+        workspace.setDiskStamp(path, stat.size, stat.modTime)
         return "${tab.name} changed on disk and is now too large to reload (${FileKinds.formatSize(stat.size)})"
     }
-    val read = IdeApiClient.readFileLimited(path, IdeFileLauncher.MAX_TEXT_BYTES) as? FileReadOutcome.Ok ?: return null
-    IdeDaemonManager.setDiskStamp(path, stat.size, stat.modTime)
-    return if (IdeDaemonManager.updateTabFromDisk(path, read.result.content) == TabDiskUpdateResult.AUTO_UPDATED) {
+    val read = workspace.api.readFileLimited(path, IdeFileLauncher.MAX_TEXT_BYTES) as? FileReadOutcome.Ok ?: return null
+    workspace.setDiskStamp(path, stat.size, stat.modTime)
+    return if (workspace.updateTabFromDisk(path, read.result.content) == TabDiskUpdateResult.AUTO_UPDATED) {
         L.ide.screen.nameReloadedFromDisk(tab.name)
     } else null
 }

@@ -1,0 +1,6 @@
+id=antigem_droidspaces
+name=AntiGem Droidspaces
+version=1.0
+versionCode=1
+author=AntiGem Canary
+description=Start the dedicated AntiGem daemon at boot. Containers start on demand.

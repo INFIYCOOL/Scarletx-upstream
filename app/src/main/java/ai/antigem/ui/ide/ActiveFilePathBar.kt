@@ -147,7 +147,7 @@ internal fun ActiveFilePathBar(
 ) {
     val context = LocalContext.current
     val talkBackOn = rememberTalkBackOn()
-    val bridgeHome by BridgeHome.home.collectAsState()
+    val bridgeHome = LocalIdeWorkspace.current.guest?.let { "/home/${it.user.name}" } ?: BridgeHome.home.collectAsState().value
     // where MainActivity keeps its copy of a picture shared from another app
     val sharedCopies = remember(context) { File(context.cacheDir, "shared_open").path }
     val fullPath = realPathOf(tab, projectPath)

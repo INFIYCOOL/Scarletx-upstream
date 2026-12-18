@@ -28,7 +28,12 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import ai.antigem.data.adb.AdbConnectManager
+import ai.antigem.data.local.LinuxRuntime
+import ai.antigem.data.local.chroot.ChrootInstall
+import ai.antigem.data.local.chroot.ChrootSetup
 import ai.antigem.data.androiddev.AndroidDevManager
+import ai.antigem.data.androiddev.AndroidToolInspector
+import ai.antigem.ui.settings.search.SettingsSearchNav
 import ai.antigem.data.androiddev.AndroidDevManager.Component
 import ai.antigem.data.androiddev.AndroidDevManager.Framework
 import ai.antigem.theme.QuotaGreen
@@ -51,13 +56,26 @@ fun AndroidDevScreen(
     cardBg: Color,
     cardBorder: BorderStroke,
     onOpenAdbConnect: () -> Unit,
-    onOpenPlugins: () -> Unit
+    onOpenPlugins: () -> Unit,
+    manageOnly: ChrootInstall? = null
 ) {
     val context = LocalContext.current
+    val current = ChrootSetup.install()
+    if (manageOnly != null && manageOnly != current) {
+        ToolNote(L.droidspaces.activeOnly, true)
+        return
+    }
+    val managed = current != null && manageOnly == null
+    var packages by remember(current) { mutableStateOf(false) }
+    if (packages && current != null) LinuxPackagesDialog(LinuxRuntime.Ubuntu(current), startAndroid = true) {
+        packages = false
+    }
     LaunchedEffect(Unit) {
         AndroidDevManager.init(context)
-        AdbConnectManager.init(context)
-        AdbConnectManager.refresh(quiet = true)
+        if (manageOnly == null) {
+            AdbConnectManager.init(context)
+            AdbConnectManager.refresh(quiet = true)
+        }
         AndroidDevManager.refresh()
         AndroidDevManager.checkForUpdate()
         // The terminal (or an agent) changes things while the user is away; keep the page live
@@ -78,12 +96,70 @@ fun AndroidDevScreen(
     }
 
     var confirm by remember { mutableStateOf<String?>(null) }
+    val target = AndroidToolInspector.target()
+    var environment by remember { mutableStateOf(false) }
+    var requested by remember(target) { mutableStateOf<List<Component>?>(null) }
+    var test by remember(target) { mutableStateOf<Framework?>(null) }
+    var importSetup by remember(target) { mutableStateOf(false) }
+    val search = SettingsSearchNav.target
+    LaunchedEffect(search?.token, state.ready) {
+        if (manageOnly != null || !state.ready || search?.section != SettingsSection.ANDROID_DEV) return@LaunchedEffect
+        val t = L.androiddev.tools
+        val title = search.title
+        // Navigation can choose a view or filter. Never change runtime, package selection or consent.
+        if (environmentTab(title) != null || title in listOf(
+                t.envSearch, t.shell, t.bridge, t.container, t.adev, L.common.termux, L.common.refresh
+            )) {
+            environment = true
+        } else if (target != null && (packageSearchGroup(title) != null || title in listOf(
+                t.load, t.reload, t.preview, t.obsolete, t.repair, t.migration, t.missing, L.common.search,
+                t.clear, t.plan, t.prepare, t.install, t.confirmMigration, t.licenseText, t.license,
+                t.all, t.required, t.offered, L.common.installed, t.filters, t.catalogInfo, t.showUnsupported, t.categories
+            ))) requested = emptyList()
+    }
+    if (environment) BuildEnvironmentDialog(forceLocal = manageOnly != null) { environment = false }
+    requested?.let { parts ->
+        if (parts.isEmpty() || parts.any { it.versioned }) {
+            PackageDialog(parts, state) { requested = null }
+        } else if (target != null) {
+            SetupConfirmation(target, parts, state, onClose = { requested = null })
+        }
+    }
+    if (importSetup) AlertDialog(
+        onDismissRequest = { importSetup = false },
+        title = { Text(L.androiddev.tools.importScripts) },
+        text = { Text(L.androiddev.tools.importDetail + "\n\n" + target?.runtime.orEmpty()) },
+        confirmButton = { Button(enabled = !busy && target != null, onClick = {
+            importSetup = false
+            AndroidDevManager.importBundledSetup()
+        }) { Text(L.common.ok) } },
+        dismissButton = { TextButton(onClick = { importSetup = false }) { Text(L.common.cancel) } }
+    )
+    test?.let { framework ->
+        AlertDialog(onDismissRequest = { test = null }, title = { Text(L.androiddev.tools.confirmBuild) },
+            text = { Text(buildString {
+                appendLine(framework.label)
+                appendLine(target?.runtime.orEmpty())
+                appendLine(L.androiddev.tools.buildHint)
+                if (framework == Framework.KOTLIN) appendLine(L.androiddev.tools.sample)
+                if (state.packageApi != 2) appendLine(L.androiddev.tools.oldSetup)
+            }) },
+            confirmButton = { Button(enabled = !busy && state.packageApi == 2 && target != null, onClick = {
+                test = null
+                if (target != null) AndroidDevManager.testBuild(framework, target)
+            }) { Text(L.settings.androidDev.build) } },
+            dismissButton = { TextButton(onClick = { test = null }) { Text(L.common.cancel) } })
+    }
 
     Column(
         Modifier.fillMaxSize().bouncyVerticalScroll(rememberScrollState()).padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        IntroCard(state, cardBg, cardBorder)
+        if (isInstallTask(state.task)) {
+            InstallationProgress(state, cardBg, cardBorder)
+            return@Column
+        }
+        if (manageOnly == null) IntroCard(state, cardBg, cardBorder)
 
         state.message?.let { msg ->
             Surface(shape = RoundedCornerShape(12.dp), color = (if (state.isError) MaterialTheme.colorScheme.error else QuotaGreen).copy(alpha = 0.1f)) {
@@ -98,6 +174,16 @@ fun AndroidDevScreen(
             Hint(L.common.checking)
             return@Column
         }
+        SearchableSetting(SettingsSection.ANDROID_DEV, L.androiddev.tools.environment, hint = L.androiddev.tools.environmentHint,
+            keywords = "PATH JAVA_HOME ANDROID_HOME ANDROID_SDK_ROOT Gradle variables shell bridge") {
+            OutlinedButton(onClick = { environment = true }, modifier = Modifier.fillMaxWidth()) {
+                Text(L.androiddev.tools.environment)
+            }
+        }
+        if (target == null) {
+            Hint(L.androiddev.tools.noRemote)
+            return@Column
+        }
         if (!state.bootstrapInstalled) {
             DevInfoCard(L.settings.androidDev.installTheTerminalFirst, cardBg, cardBorder) {
                 Hint(L.settings.androidDev.theToolsInstallIntoAntigemsTerminal)
@@ -105,48 +191,89 @@ fun AndroidDevScreen(
             return@Column
         }
 
-        // Step 1: setup files, downloaded on demand (nothing of this ships in the app)
-        SearchableSetting(SettingsSection.ANDROID_DEV, L.settings.androidDev.setupFiles, hint = L.settings.androidDev.theSetupScriptAndroidSetupSh, keywords = "download scripts update source") {
-            StepCard(
-                1, L.settings.androidDev.setupFiles,
-                when {
-                    state.filesUpdate != null -> L.common.update
-                    state.filesVersion != null -> "v${state.filesVersion}"
-                    else -> null
-                },
-                cardBg, cardBorder,
-                badgeColor = if (state.filesUpdate != null) Amber else QuotaGreen
-            ) {
-                Hint(L.settings.androidDev.theSetupScriptAndroidSetupSh)
-                DevSourceRow(state.source, enabled = !busy)
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    when {
-                        state.filesVersion == null -> Button(enabled = !busy, onClick = AndroidDevManager::downloadSetupFiles) {
-                            Icon(Icons.Outlined.Download, null, Modifier.size(18.dp)); Spacer(Modifier.width(8.dp)); Text(L.settings.androidDev.getSetupFiles)
-                        }
-                        state.filesUpdate != null -> Button(enabled = !busy, onClick = AndroidDevManager::downloadSetupFiles) {
-                            Icon(Icons.Outlined.Download, null, Modifier.size(18.dp)); Spacer(Modifier.width(8.dp)); Text(L.settings.androidDev.updateToVFilesupdate(state.filesUpdate))
-                        }
-                        else -> OutlinedButton(enabled = !busy, onClick = AndroidDevManager::downloadSetupFiles) { Text(L.settings.androidDev.downloadAgain) }
-                    }
-                    if (state.filesVersion != null && state.filesUpdate == null) {
-                        TextButton(enabled = !busy, onClick = AndroidDevManager::checkForUpdate) { Text(L.common.checkForUpdate) }
-                    }
+        if (managed) {
+            SearchableSetting(SettingsSection.ANDROID_DEV, L.droidspaces.packages,
+                keywords = "Check tools SDK NDK setup doctor Flutter versions install") {
+                OutlinedButton(onClick = { packages = true }, modifier = Modifier.fillMaxWidth().heightIn(min = 50.dp)) {
+                    Text(L.droidspaces.managePackages)
                 }
-                TaskOutput(state, "files")
+                Hint(L.droidspaces.manageHint)
+            }
+        } else {
+            SearchableSetting(SettingsSection.ANDROID_DEV, L.androiddev.tools.versions, hint = L.androiddev.tools.versionsHint,
+                keywords = "SDK NDK CMake JDK packages build tools version install") {
+                Column {
+                    Button(enabled = !busy, onClick = { requested = emptyList() }, modifier = Modifier.fillMaxWidth()) {
+                        Text(L.androiddev.tools.versions)
+                    }
+                    Hint(L.androiddev.tools.versionsHint)
+                }
+            }
+
+            // Step 1: import the debug snapshot or download from the configured repository.
+            SearchableSetting(SettingsSection.ANDROID_DEV, L.settings.androidDev.setupFiles, hint = L.settings.androidDev.theSetupScriptAndroidSetupSh, keywords = "download scripts update source") {
+                StepCard(
+                    1, L.settings.androidDev.setupFiles,
+                    when {
+                        state.filesUpdate != null -> L.common.update
+                        state.filesVersion != null -> "v${state.filesVersion}"
+                        else -> null
+                    },
+                    cardBg, cardBorder,
+                    badgeColor = if (state.filesUpdate != null) Amber else QuotaGreen
+                ) {
+                    Hint(L.settings.androidDev.theSetupScriptAndroidSetupSh)
+                    DevSourceRow(state.source, enabled = !busy)
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        when {
+                            state.filesVersion == null -> Button(enabled = !busy, onClick = AndroidDevManager::downloadSetupFiles) {
+                                Icon(Icons.Outlined.Download, null, Modifier.size(18.dp)); Spacer(Modifier.width(8.dp)); Text(L.settings.androidDev.getSetupFiles)
+                            }
+                            state.filesUpdate != null -> Button(enabled = !busy, onClick = AndroidDevManager::downloadSetupFiles) {
+                                Icon(Icons.Outlined.Download, null, Modifier.size(18.dp)); Spacer(Modifier.width(8.dp)); Text(L.settings.androidDev.updateToVFilesupdate(state.filesUpdate))
+                            }
+                            else -> OutlinedButton(enabled = !busy, onClick = AndroidDevManager::downloadSetupFiles) { Text(L.settings.androidDev.downloadAgain) }
+                        }
+                        if (state.filesVersion != null && state.filesUpdate == null) {
+                            TextButton(enabled = !busy, onClick = AndroidDevManager::checkForUpdate) { Text(L.common.checkForUpdate) }
+                        }
+                    }
+                    state.bundledVersion?.let { version ->
+                        OutlinedButton(onClick = { importSetup = true }, enabled = !busy,
+                            modifier = Modifier.fillMaxWidth().searchableSetting(SettingsSection.ANDROID_DEV,
+                                L.androiddev.tools.importScripts, hint = L.androiddev.tools.importDetail, keywords = "debug plugin")) {
+                            Text("${L.androiddev.tools.importScripts} · v$version")
+                        }
+                    }
+                    if (state.packageApi != 2) Hint(L.androiddev.tools.oldSetup)
+                    TaskOutput(state, "files")
+                }
+            }
+
+            // Step 2: what to build → the parts it needs
+            SearchableSetting(SettingsSection.ANDROID_DEV, L.androiddev.tools.setupGuide, hint = L.androiddev.tools.setupGuideHint,
+                keywords = "install sdk kotlin flutter react native compose") {
+                InstallStep(state, cardBg, cardBorder) { requested = it }
+            }
+
+            // Check
+            SearchableSetting(SettingsSection.ANDROID_DEV, L.settings.androidDev.checkTheTools, hint = L.settings.androidDev.printsTheVersionOfEveryTool, keywords = "doctor health versions") {
+                DevInfoCard(L.settings.androidDev.checkTheTools, cardBg, cardBorder) {
+                    Hint(L.settings.androidDev.printsTheVersionOfEveryTool)
+                    OutlinedButton(enabled = !busy && Component.CONTAINER in state.installed && state.filesReady, onClick = AndroidDevManager::runDoctor) {
+                        Icon(Icons.Outlined.HealthAndSafety, null, Modifier.size(18.dp)); Spacer(Modifier.width(8.dp)); Text(L.common.check)
+                    }
+                    TaskOutput(state, "doctor")
+                }
             }
         }
-
-        // Step 2: what to build → the parts it needs
-        SearchableSetting(SettingsSection.ANDROID_DEV, L.common.install, keywords = "sdk kotlin flutter react native compose") {
-            InstallStep(state, cardBg, cardBorder)
-        }
+        if (manageOnly != null) return@Column
 
         // Step 3: a hello world per framework proves the setup works
         SearchableSetting(SettingsSection.ANDROID_DEV, L.settings.androidDev.buildATestApp, keywords = "hello world test apk") {
             StepCard(3, L.settings.androidDev.buildATestApp, if (state.testApks.isNotEmpty()) "${state.testApks.size} built" else null, cardBg, cardBorder) {
                 Hint(L.settings.androidDev.createsAHelloWorldAppIn(AndroidDevManager.PROJECTS_DIR))
-                Framework.entries.forEach { f -> TestBuildRow(f, state, busy) }
+                Framework.entries.forEach { f -> TestBuildRow(f, state, busy) { test = f } }
                 if (state.task?.startsWith("test-") == true || state.logTask?.startsWith("test-") == true) {
                     TaskOutput(state, state.task ?: state.logTask!!)
                 }
@@ -169,17 +296,6 @@ fun AndroidDevScreen(
                 Hint(L.settings.androidDev.theInstallButtonsAboveOpenAndroids)
                 val device = adb.connectedDevice
                 if (device != null) Mono("adb connected: ${device.serial}") else OutlinedButton(onClick = onOpenAdbConnect) { Text(L.common.setUpAdbConnect) }
-            }
-        }
-
-        // Check
-        SearchableSetting(SettingsSection.ANDROID_DEV, L.settings.androidDev.checkTheTools, hint = L.settings.androidDev.printsTheVersionOfEveryTool, keywords = "doctor health versions") {
-            DevInfoCard(L.settings.androidDev.checkTheTools, cardBg, cardBorder) {
-                Hint(L.settings.androidDev.printsTheVersionOfEveryTool)
-                OutlinedButton(enabled = !busy && Component.CONTAINER in state.installed && state.filesReady, onClick = AndroidDevManager::runDoctor) {
-                    Icon(Icons.Outlined.HealthAndSafety, null, Modifier.size(18.dp)); Spacer(Modifier.width(8.dp)); Text(L.common.check)
-                }
-                TaskOutput(state, "doctor")
             }
         }
 
@@ -264,7 +380,7 @@ private fun DevSourceRow(source: String, enabled: Boolean) {
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun InstallStep(state: AndroidDevManager.State, cardBg: Color, cardBorder: BorderStroke) {
+private fun InstallStep(state: AndroidDevManager.State, cardBg: Color, cardBorder: BorderStroke, onPlan: (List<Component>) -> Unit) {
     val busy = state.busy
     // What the user wants to build; starts with Kotlin / Java (everything needs it)
     val frameworks = remember { mutableStateListOf(Framework.KOTLIN) }
@@ -274,12 +390,12 @@ private fun InstallStep(state: AndroidDevManager.State, cardBg: Color, cardBorde
     val readyCount = Framework.entries.count { state.ready(it) }
 
     StepCard(
-        2, L.common.install,
+        2, L.androiddev.tools.setupGuide,
         if (readyCount > 0) L.settings.androidDev.readycountOfEntriescountReady(readyCount, Framework.entries.size) else null,
         cardBg, cardBorder,
         badgeColor = if (readyCount > 0) QuotaGreen else Amber
     ) {
-        Hint(L.settings.androidDev.pickWhatYouWantToBuild)
+        Hint(L.androiddev.tools.setupGuideHint)
         val facts = listOfNotNull(
             state.containerName?.let { if (state.chroot) L.settings.androidDev.ubuntuChrootValue(it) else L.settings.androidDev.containerValue(it) },
             state.platforms.takeIf { it.isNotEmpty() }?.let { L.settings.androidDev.sdkPlatformsJointostring(it.joinToString()) },
@@ -296,24 +412,19 @@ private fun InstallStep(state: AndroidDevManager.State, cardBg: Color, cardBorde
         }
         Text(L.settings.androidDev.extras, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 4.dp))
         listOf(Component.ADB, Component.NDK).forEach { c ->
-            PartRow(c, state, checked = c in extras, busy = busy) { on -> if (on) extras.add(c) else extras.remove(c) }
+            PartRow(c, state, checked = c in extras, busy = busy, onPlan = onPlan) { on -> if (on) extras.add(c) else extras.remove(c) }
         }
 
-        if (isInstallTask(state.task) || isInstallTask(state.logTask)) BatchProgress(state)
+        if (isInstallTask(state.logTask)) BatchProgress(state)
         if (!busy) {
             if (plan.isNotEmpty()) Hint(L.settings.androidDev.installsParts(plan.size, plan.joinToString(", ") { it.label }))
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Button(enabled = plan.isNotEmpty(), onClick = { AndroidDevManager.installAll(plan) }) {
+                Button(enabled = plan.isNotEmpty(), onClick = { onPlan(plan) }) {
                     Icon(Icons.Outlined.Download, null, Modifier.size(18.dp)); Spacer(Modifier.width(8.dp))
-                    Text(if (plan.isEmpty()) L.settings.androidDev.nothingToInstall else "Install selected (${plan.size})")
+                    Text(if (plan.isEmpty()) L.settings.androidDev.nothingToInstall else "${L.androiddev.tools.reviewBatch} (${plan.size})")
                 }
             }
             if (!state.filesReady) Hint(L.settings.androidDev.theSetupFilesAreDownloadedFirst)
-        } else if (isInstallTask(state.task)) {
-            Hint(L.settings.androidDev.keepAntigemOpenTheScreenStays)
-            OutlinedButton(onClick = AndroidDevManager::stop, colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.error)) {
-                Icon(Icons.Outlined.StopCircle, null, Modifier.size(18.dp)); Spacer(Modifier.width(8.dp)); Text(L.common.stop)
-            }
         }
 
         var showParts by remember { mutableStateOf(false) }
@@ -321,7 +432,7 @@ private fun InstallStep(state: AndroidDevManager.State, cardBg: Color, cardBorde
             Text(if (showParts) L.settings.androidDev.hideTheParts else L.settings.androidDev.allPartsInstallRepairOrUpdate, fontSize = 12.5.sp)
         }
         if (showParts) {
-            Component.entries.forEach { c -> PartRow(c, state, checked = false, busy = busy, onCheck = null) }
+            Component.entries.forEach { c -> PartRow(c, state, checked = false, busy = busy, onPlan = onPlan, onCheck = null) }
         }
     }
 }
@@ -348,7 +459,7 @@ private fun FrameworkRow(f: Framework, state: AndroidDevManager.State, checked: 
 
 /** One part: a checkbox when [onCheck] is set (extras), else install / reinstall only. */
 @Composable
-private fun PartRow(c: Component, state: AndroidDevManager.State, checked: Boolean, busy: Boolean, onCheck: ((Boolean) -> Unit)?) {
+private fun PartRow(c: Component, state: AndroidDevManager.State, checked: Boolean, busy: Boolean, onPlan: (List<Component>) -> Unit, onCheck: ((Boolean) -> Unit)?) {
     val installed = c in state.installed
     val running = state.installing == c
     var expanded by remember { mutableStateOf(false) }
@@ -376,8 +487,8 @@ private fun PartRow(c: Component, state: AndroidDevManager.State, checked: Boole
                     CircularProgressIndicator(Modifier.padding(end = 12.dp).size(18.dp), strokeWidth = 2.dp)
                 } else if (!(state.chroot && c == Component.CONTAINER)) {
                     // the Ubuntu chroot is the phone's runtime: nothing to install or reinstall here
-                    TextButton(enabled = !busy, onClick = { AndroidDevManager.install(c) }) {
-                        Text(if (installed) (if (c == Component.FLUTTER) L.common.update else L.common.reinstall) else L.common.install, fontSize = 12.5.sp)
+                    TextButton(enabled = !busy, onClick = { onPlan(AndroidDevManager.plan(listOf(c), reinstall = true)) }) {
+                        Text(if (c.versioned) L.androiddev.tools.versions else if (installed) (if (c == Component.FLUTTER) L.common.update else L.common.reinstall) else L.common.install, fontSize = 12.5.sp)
                     }
                 }
             }
@@ -393,7 +504,7 @@ private fun PartRow(c: Component, state: AndroidDevManager.State, checked: Boole
 }
 
 @Composable
-private fun TestBuildRow(f: Framework, state: AndroidDevManager.State, busy: Boolean) {
+private fun TestBuildRow(f: Framework, state: AndroidDevManager.State, busy: Boolean, onTest: () -> Unit) {
     val running = state.task == "test-${f.key}"
     val apk = state.testApks[f.key]
     val ready = state.ready(f)
@@ -415,13 +526,46 @@ private fun TestBuildRow(f: Framework, state: AndroidDevManager.State, busy: Boo
                 CircularProgressIndicator(Modifier.padding(end = 12.dp).size(18.dp), strokeWidth = 2.dp)
             } else {
                 if (apk != null) TextButton(onClick = { AndroidDevManager.installApk(apk) }) { Text(L.common.install, fontSize = 12.5.sp) }
-                TextButton(enabled = !busy && ready, onClick = { AndroidDevManager.testBuild(f) }) { Text(if (apk != null) L.settings.androidDev.rebuild else L.settings.androidDev.build, fontSize = 12.5.sp) }
+                TextButton(enabled = !busy && ready, onClick = onTest) { Text(if (apk != null) L.settings.androidDev.rebuild else L.settings.androidDev.build, fontSize = 12.5.sp) }
             }
         }
     }
 }
 
 private fun isInstallTask(key: String?): Boolean = key == "batch" || Component.entries.any { it.step == key }
+
+@Composable
+internal fun InstallationProgress(
+    state: AndroidDevManager.State, cardBg: Color, cardBorder: BorderStroke,
+    onStop: () -> Unit = AndroidDevManager::stop
+) {
+    val t = L.androiddev.tools
+    val current = state.batchIndex
+    val count = state.batch.size
+    StepCard(2, t.activeTask, if (count > 0) "${current + 1} / $count" else null, cardBg, cardBorder) {
+        state.batch.forEachIndexed { index, component ->
+            val selected = if (component.versioned) state.reviewedPackages +
+                listOfNotNull(t.migration.takeIf { state.migrating }) else listOf(component.label)
+            selected.forEach { label ->
+                val marker = when {
+                    index < current -> "✓"
+                    index == current -> "›"
+                    else -> "·"
+                }
+                Text("$marker  $label", fontWeight = if (index == current) FontWeight.SemiBold else FontWeight.Normal,
+                    color = if (index == current) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        }
+        BatchProgress(state)
+        Hint(L.settings.androidDev.keepAntigemOpenTheScreenStays)
+        OutlinedButton(onClick = onStop, colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.error),
+            modifier = Modifier.searchableSetting(SettingsSection.ANDROID_DEV, L.common.stop, keywords = "android installation")) {
+            Icon(Icons.Outlined.StopCircle, null, Modifier.size(18.dp))
+            Spacer(Modifier.width(8.dp))
+            Text(L.common.stop)
+        }
+    }
+}
 
 @Composable
 private fun BatchProgress(state: AndroidDevManager.State) {
@@ -432,8 +576,7 @@ private fun BatchProgress(state: AndroidDevManager.State) {
                 progress = { (state.batchIndex.toFloat() / n).coerceIn(0f, 1f) },
                 modifier = Modifier.fillMaxWidth().clip(CircleShape)
             )
-        }
-        LinearProgressIndicator(Modifier.fillMaxWidth().clip(CircleShape))
+        } else LinearProgressIndicator(Modifier.fillMaxWidth().clip(CircleShape))
         Hint(state.progress ?: state.log.lastOrNull { !it.startsWith("$") } ?: L.common.starting)
     }
     if (isInstallTask(state.logTask) && state.log.isNotEmpty()) LogBox(state.log)
@@ -494,19 +637,19 @@ private fun TerminalCard(state: AndroidDevManager.State, cardBg: Color, cardBord
     val raw = "https://raw.githubusercontent.com/${repo?.slug ?: "antigem/antigem_plugins"}/${repo?.ref?.ifBlank { "main" } ?: "main"}/android-dev/skills/android-dev/scripts"
     val s = "\$PREFIX/share/antigem-android/android-setup.sh"
     // In the Ubuntu chroot the script runs inside it, as root (AntiGem copies the files to /opt/antigem/share/antigem-android)
-    val c = "sudo env ANTIGEM_RUNTIME=chroot bash /opt/antigem/share/antigem-android/android-setup.sh"
+    val c = "sudo env ANTIGEM_RUNTIME=chroot ANTIGEM_USER=\"\$(id -un)\" bash /opt/antigem/share/antigem-android/android-setup.sh"
     val steps = if (state.chroot) listOf(
         L.settings.androidDev.n1TheSetupFilesAreIn to "$c help",
-        L.settings.androidDev.n2KotlinJavaComposeBaseJava to "$c kotlin",
-        L.settings.androidDev.n3FlutterWithReleaseBuildsAnd to "$c flutter flutter-release node ndk",
-        L.settings.androidDev.n4CheckItAndBuildA to "$c doctor && $c test compose"
+        L.settings.androidDev.n2KotlinJavaComposeBaseJava to "$c base\n$c help",
+        L.settings.androidDev.n3FlutterWithReleaseBuildsAnd to "$c flutter flutter-release node",
+        L.settings.androidDev.n4CheckItAndBuildA to "$c doctor && $c test compose --confirm-build"
     ) else listOf(
         L.settings.androidDev.n1DownloadTheSetupFiles to
-            "mkdir -p \$PREFIX/share/antigem-android && cd \$PREFIX/share/antigem-android && for f in files.json android-setup.sh adev adev-new; do curl -fsSLO $raw/\$f; done",
+            "mkdir -p \$PREFIX/share/antigem-android && cd \$PREFIX/share/antigem-android && for f in files.json android-setup.sh android-toolchain.sh adev adev-new adev-chroot; do curl -fsSLO $raw/\$f; done",
         L.settings.androidDev.n2SeeEveryStep to "bash $s help",
-        L.settings.androidDev.n3KotlinJavaComposeContainerBase to "bash $s kotlin",
-        L.settings.androidDev.n4FlutterWithReleaseBuildsAnd to "bash $s flutter flutter-release node ndk",
-        L.settings.androidDev.n5CheckItAndBuildA to "bash $s doctor && bash $s test compose"
+        L.settings.androidDev.n3KotlinJavaComposeContainerBase to "bash $s container base\nbash $s help",
+        L.settings.androidDev.n4FlutterWithReleaseBuildsAnd to "bash $s flutter flutter-release node",
+        L.settings.androidDev.n5CheckItAndBuildA to "bash $s doctor && bash $s test compose --confirm-build"
     )
     Card(shape = RoundedCornerShape(14.dp), colors = CardDefaults.cardColors(containerColor = cardBg), border = cardBorder) {
         Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -518,6 +661,7 @@ private fun TerminalCard(state: AndroidDevManager.State, cardBg: Color, cardBord
                 Hint(L.settings.androidDev.preferTheTerminalTheseAreThe)
                 return@Column
             }
+            Hint(L.androiddev.tools.manualVersions)
             steps.forEach { (label, command) ->
                 Hint(label)
                 DevCopyLine(command, mono = true)

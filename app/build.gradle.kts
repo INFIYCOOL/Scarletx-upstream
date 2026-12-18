@@ -112,6 +112,20 @@ val targetAbi = (findProperty("abi") as String?)?.trim()?.ifEmpty { null } ?: "a
 require(targetAbi == "arm64" || targetAbi == "x86_64") { "-Pabi must be arm64 or x86_64, not $targetAbi" }
 val isX86 = targetAbi == "x86_64"
 
+// CI builds one signed ARM variant at a time. Termux relocation rewrites paths byte for byte.
+val forkVariant = providers.gradleProperty("forkVariant").orNull
+val forkId = providers.gradleProperty("forkApplicationId").orNull
+if (forkVariant != null || forkId != null) {
+    require(forkVariant in listOf("debug", "release") && !isX86 &&
+        !providers.gradleProperty("antigemUiSmoke").isPresent) { "Select one ARM fork variant" }
+    require(forkId != null && forkId.length == 10 && forkId.matches(Regex("[a-z][a-z0-9_]*(\\.[a-z][a-z0-9_]*)+")) &&
+        forkId !in setOf("com.termux", "ai.antigem") && (forkVariant == "debug" || forkId != "ai.antidev")) {
+        "Use a separate ten-byte lowercase Android package for the fork"
+    }
+}
+val companionVariant = forkVariant ?: "debug"
+val companionPreBuild = if (companionVariant == "release") "preReleaseBuild" else "preDebugBuild"
+
 // The rooted Ubuntu chroot runs a Linux build of the bridge (~4 MB), so the normal arm64 release leaves it out and the
 // chroot one carries it: `-Pchroot=true` (AntiGem-Fork-v<version>-chroot.apk). The x86_64 APK always has it (there is one
 // x86_64 APK). Without the flag debug builds have it and release builds don't; `-Pchroot=false` leaves it out of debug
@@ -217,6 +231,17 @@ android {
                 storePassword = persistentDebugStorePassword
                 keyAlias = persistentDebugKeyAlias
                 keyPassword = persistentDebugStorePassword
+            }
+        }
+        if (forkVariant != null) {
+            fun required(name: String) = requireNotNull(System.getenv(name)?.takeIf { it.isNotBlank() }) {
+                "Missing signing variable $name"
+            }
+            getByName(forkVariant) {
+                storeFile = file(required("ANTIGEM_STORE_FILE"))
+                storePassword = required("ANTIGEM_STORE_PASSWORD")
+                keyAlias = required("ANTIGEM_KEY_ALIAS")
+                keyPassword = required("ANTIGEM_KEY_PASSWORD")
             }
         }
     }
@@ -433,6 +458,9 @@ wire {
   }
 }
 
+// Identical declaration patterns for the editor's unsaved buffers and the bridge's project scan.
+android.sourceSets.getByName("main").assets.srcDir(rootProject.file("agy_ide_bridge/pkg/handlers/editorassets"))
+
 // The bridge is built into build/ and shipped xz-compressed (13 MB -> 3.8 MB in the APK); the app unpacks it into the
 // terminal's bin/ (LocalServerManager). Preset 6 compresses as well as -9e here, with an 8 MB dictionary, so unpacking
 // needs little memory.
@@ -566,6 +594,81 @@ val bundleMiniAppDocs by tasks.registering(Sync::class) {
 }
 android.sourceSets.getByName("main").assets.srcDir(layout.buildDirectory.dir("generated/miniAppDocAssets").get().asFile)
 tasks.named("preBuild").configure { dependsOn(bundleMiniAppDocs) }
+
+// Optional local plugin checkout for testing a coordinated change before publishing either branch.
+// Only these six setup files enter the requested variant. They remain inert until explicitly imported.
+providers.gradleProperty("androidDevScriptsDir").orNull?.let { source ->
+    val scripts = rootProject.file(source)
+    val names = listOf("files.json", "android-setup.sh", "android-toolchain.sh", "adev", "adev-chroot", "adev-new")
+    require(names.all { scripts.resolve(it).isFile }) { "Incomplete Android development scripts at $scripts" }
+    val output = layout.buildDirectory.dir("generated/androidDevSetupAssets")
+    val bundleAndroidDevSetup by tasks.registering(Sync::class) {
+        from(scripts) { include(names) }
+        into(output.map { it.dir("android-dev-setup") })
+    }
+    android.sourceSets.getByName(companionVariant).assets.srcDir(output.get().asFile)
+    tasks.matching { it.name == companionPreBuild }.configureEach { dependsOn(bundleAndroidDevSetup) }
+}
+
+// Only the selected ARM64 variant receives the two static, independently executed programs.
+providers.gradleProperty("droidspacesAssetsDir").orNull?.let { path ->
+    require(!isX86) { "The Canary engine currently targets ARM64" }
+    val source = rootProject.file(path)
+    val files = setOf("busybox", "droidspaces", "module.prop", "service.sh", "rootfs_jail.sh",
+        "post_extract_fixes.sh", "validate_rootfs.sh", "sparsemgr.sh")
+    val names = files + setOf("Droidspaces.LICENSE", "BusyBox.LICENSE", "SHA256SUMS", "sources.txt")
+    require(names.all { source.resolve(it).isFile }) { "Build the complete engine with scripts/droidspaces/build.sh" }
+    val output = layout.buildDirectory.dir("generated/droidspacesAssets")
+    val bundleDroidspaces by tasks.registering(Sync::class) {
+        from(source) { include(names) }
+        into(output.map { it.dir("droidspaces") })
+    }
+    android.sourceSets.getByName(companionVariant).assets.srcDir(output.get().asFile)
+    tasks.matching { it.name == companionPreBuild }.configureEach { dependsOn(bundleDroidspaces) }
+}
+
+// Optional local companions for AntiGem Dev. The Android installer is opened only on explicit request.
+val x11DevFiles = mapOf("x11DevApk" to "termux-x11-dev.apk", "x11DevDeb" to "antigem-termux-x11-dev.deb")
+    .mapNotNull { (key, name) ->
+        providers.gradleProperty(key).orNull?.let { path ->
+            val source = rootProject.file(path)
+            require(!isX86 && source.isFile && source.length() > 0) { "Invalid ARM development companion for $key" }
+            source to name
+        }
+    }
+// Optional, isolated smoke-test activity. It never uses the Termux bootstrap or the app's shared UID.
+val uiSmoke = providers.gradleProperty("antigemUiSmoke").orNull == "true"
+if (uiSmoke) {
+    require(!isX86 && x11DevFiles.isEmpty()) { "Build the UI preview separately from the paired Dev app" }
+    android.sourceSets.getByName("debug").manifest.srcFile("src/uiSmoke/AndroidManifest.xml")
+}
+
+// Build a standalone Dev APK with an explicitly chosen pack. No fetch and no change of the active language.
+providers.gradleProperty("devGermanPack").orNull?.let { path ->
+    val pack = rootProject.file(path)
+    require(pack.isFile && pack.name == "de.json") { "Use -PdevGermanPack=/path/to/languages/de/de.json" }
+    val output = layout.buildDirectory.dir("generated/devGermanAssets")
+    val bundleDevGerman by tasks.registering(Sync::class) {
+        from(pack)
+        into(output.map { it.dir("i18n") })
+    }
+    android.sourceSets.getByName(companionVariant).assets.srcDir(output.get().asFile)
+    tasks.matching { it.name == companionPreBuild }.configureEach { dependsOn(bundleDevGerman) }
+}
+
+if (x11DevFiles.isNotEmpty()) {
+    require(providers.gradleProperty("x11DevApk").isPresent) { "x11DevDeb requires x11DevApk" }
+    // The usual debug overlay explicitly removes sharedUserId. Only a paired Dev APK
+    // inherits the shared UID from main. Do not switch an existing installation between them.
+    if (companionVariant == "debug") android.sourceSets.getByName("debug").manifest.srcFile("src/x11Dev/AndroidManifest.xml")
+    val output = layout.buildDirectory.dir("generated/x11DevAssets")
+    val bundleX11Dev by tasks.registering(Sync::class) {
+        x11DevFiles.forEach { (source, name) -> from(source) { rename { name } } }
+        into(output.map { it.dir("x11-dev") })
+    }
+    android.sourceSets.getByName(companionVariant).assets.srcDir(output.get().asFile)
+    tasks.matching { it.name == companionPreBuild }.configureEach { dependsOn(bundleX11Dev) }
+}
 
 /**
  * am.apk: the Java code of the Linux system's `am` command (termux-am), built from the termux-am submodule

@@ -4,6 +4,11 @@ import android.content.Context
 import android.system.Os
 import android.util.Log
 import ai.antigem.data.preferences.AuthPreferences
+import ai.antigem.data.ide.QuickSlash
+import ai.antigem.data.local.droidspaces.DroidspacesTab
+import ai.antigem.data.local.droidspaces.GuestShortcut
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.asSharedFlow
 import com.jcraft.jsch.ChannelExec
 import com.jcraft.jsch.Session
 import com.termux.terminal.TerminalSession
@@ -98,7 +103,9 @@ class LocalPtySession(
     /** Arguments for /system/bin/sh as they are (the Ubuntu chroot's bridge-log view); null: the normal shell. */
     val rawShellArgs: Array<String>? = null,
     /** The runtime already prepared off the main thread for this session, if any. */
-    preparedForChroot: Boolean? = null
+    preparedForChroot: Boolean? = null,
+    internal val ideProject: String? = null,
+    val droidspaces: DroidspacesTab? = null
 ) : TerminalSessionClient {
     private val TAG = "AntiGemTerminal"
 
@@ -109,12 +116,18 @@ class LocalPtySession(
         private set
 
     val terminalSession: TerminalSession
+    private val launchRuntime: LinuxRuntime?
+    internal fun tabLabel(title: String): String = launchRuntime?.tabLabel(title) ?: title
 
     private val _isExited = MutableStateFlow(false)
     val isExited: StateFlow<Boolean> = _isExited.asStateFlow()
 
     private val _title = MutableStateFlow(initialTitle)
     val title: StateFlow<String> = _title.asStateFlow()
+    private val slash = droidspaces?.slash ?: QuickSlash()
+    private var restoringQuickTitle = false
+    private val requests = MutableSharedFlow<String>(extraBufferCapacity = 1)
+    internal val quickRequests = requests.asSharedFlow()
 
     var name: String
         get() = _title.value
@@ -165,8 +178,14 @@ class LocalPtySession(
             TAG,
             "[$id] Initializing session: name=$name, isSsh=$isSsh, winIdx=$tmuxWindowIndex, paneId=$initialPaneId, dir=$workingDirectory"
         )
-        val isChroot = !isSsh && (rawShellArgs != null || ai.antigem.data.local.chroot.ChrootManager.isActive(context))
-        if (isSsh || preparedForChroot != isChroot) prepareRuntime(context, termux = !isSsh && !isChroot)
+        launchRuntime = when {
+            isSsh || rawShellArgs != null -> null
+            droidspaces != null -> droidspaces.runtime
+            else -> LinuxRuntime.phone(context)
+        }
+        val androidShell = !isSsh && (droidspaces != null || rawShellArgs != null || launchRuntime is LinuxRuntime.Ubuntu)
+        if (droidspaces == null && (isSsh || preparedForChroot != androidShell))
+            prepareRuntime(context, termux = !isSsh && !androidShell)
         if (isSsh) {
             val safeCwd = context.filesDir.absolutePath
             val dummyBinary = when {
@@ -191,15 +210,15 @@ class LocalPtySession(
             val safeCols = if (ptyCols > 0) ptyCols else if (LocalTerminalManager.lastKnownCols > 0) LocalTerminalManager.lastKnownCols else 80
             val safeRows = if (ptyRows > 0) ptyRows else if (LocalTerminalManager.lastKnownRows > 0) LocalTerminalManager.lastKnownRows else 24
 
-            if (isChroot) {
-                // the Ubuntu chroot: su runs chrootctl, which enters the chroot as its user (see ChrootManager)
+            if (androidShell) {
+                // Both launchers use Android's shell and PATH. Only Ubuntu goes through chrootctl.
                 val shellBinary = "/system/bin/sh"
                 val termuxHome = LocalEnvironmentManager.getHomeDir(context).absolutePath
                 // a folder inside the chroot (from the bridge: /home/<user>/…); the Termux home is the default, not a chroot path
                 val chrootCwd = workingDirectory.takeIf { it.startsWith("/") && !it.startsWith(termuxHome) && !it.startsWith(context.filesDir.absolutePath) }
                 val cwd = context.filesDir.absolutePath
-                val shellArgs = rawShellArgs ?: ai.antigem.data.local.chroot.ChrootManager.terminalArgs(
-                    context, chrootCwd, initialCommand, execShellAfterCommand
+                val shellArgs = droidspaces?.args ?: rawShellArgs ?: ai.antigem.data.local.chroot.ChrootManager.terminalArgs(
+                    context, chrootCwd, initialCommand, execShellAfterCommand, interactiveLogin = slash.login()
                 )
                 val envList = arrayOf(
                     // the app's PATH: where this phone's su is (/system/bin, /system/xbin, the root manager's folder)
@@ -285,6 +304,11 @@ class LocalPtySession(
                 envMap["COLUMNS"] = "$safeCols"
                 envMap["LINES"] = "$safeRows"
                 envMap["PS1"] = "$ "
+                if ((initialCommand.isNullOrBlank() || execShellAfterCommand) &&
+                    File(shellBinary).name in setOf("bash", "login") && envMap["PROMPT_COMMAND"].isNullOrEmpty()) {
+                    envMap["PROMPT_COMMAND"] = slash.prompt()
+                    envMap["ANTIGEM_QUICK_TABLE"] = File(context.noBackupFilesDir, "quick-bash-v1").absolutePath
+                }
 
                 val envList = envMap.map { "${it.key}=${it.value}" }.toTypedArray()
 
@@ -1000,7 +1024,18 @@ class LocalPtySession(
 
     override fun onTitleChanged(changedSession: TerminalSession) {
         if (!isSsh) {
-            _title.value = changedSession.title ?: "gemini"
+            // The matching title pop must also leave a manually named tab alone.
+            if (restoringQuickTitle) {
+                restoringQuickTitle = false
+                return
+            }
+            slash.receive(changedSession.title.orEmpty())?.let {
+                restoringQuickTitle = true
+                requests.tryEmit(it)
+                return
+            }
+            // Guest prompts frequently set OSC titles. Keep the chosen container identifiable.
+            if (droidspaces == null) _title.value = changedSession.title ?: "gemini"
         }
     }
 
@@ -1522,6 +1557,60 @@ object LocalTerminalManager {
             Log.w(TAG, "[Manager] Error pre-creating remote tmux window", e)
             return@withContext null
         }
+    }
+
+    /** Reuse one local PTY per runtime/project. Existing foreground sessions keep their selection. */
+    internal suspend fun projectSession(context: Context, path: String, target: String): LocalPtySession? {
+        val app = context.applicationContext
+        val project = target + "\u0000" + path.trimEnd('/')
+        fun current() = !AuthPreferences.currentRemoteMode && target == ai.antigem.data.ide.RunConfigManager.target &&
+            path == ai.antigem.data.daemon.IdeDaemonManager.activeProject.value?.path
+        fun existing() = _sessions.value.firstOrNull { it.ideProject == project && !it.isExited.value }
+        if (!path.startsWith('/') || path.trimEnd('/').isBlank() || !current()) return null
+        existing()?.let { return it }
+        val chroot = withContext(Dispatchers.IO) {
+            val runtime = LinuxRuntime.phone(app)
+            if (runtime.key != target) return@withContext null
+            val ubuntu = when (runtime) {
+                is LinuxRuntime.Ubuntu -> true
+                LinuxRuntime.Termux -> false
+                else -> return@withContext null
+            }
+            if (!ubuntu && !File(path).isDirectory) return@withContext null
+            LocalPtySession.prepareRuntime(app, termux = !ubuntu)
+            ubuntu
+        } ?: return null
+        return withContext(Dispatchers.Main.immediate) {
+            if (!current() || LinuxRuntime.phone(app).key != target) return@withContext null
+            existing()?.let { return@withContext it }
+            val session = LocalPtySession(
+                id = "ide-${java.util.UUID.randomUUID()}",
+                initialTitle = "IDE · ${File(path).name}",
+                context = app,
+                initialWorkingDir = path,
+                ideProject = project,
+                preparedForChroot = chroot
+            )
+            _sessions.value = _sessions.value + session
+            if (_activeSessionId.value == null) _activeSessionId.value = session.id
+            session
+        }
+    }
+
+    /** Called on the main thread after the account check. Never replace the active runtime. */
+    internal fun openDroidspaces(context: Context, tab: DroidspacesTab) {
+        val session = LocalPtySession(
+            id = "droidspaces-${java.util.UUID.randomUUID()}",
+            initialTitle = tab.title,
+            context = context.applicationContext,
+            initialWorkingDir = "~",
+            droidspaces = tab,
+            initialCols = lastKnownCols, initialRows = lastKnownRows,
+            initialWidthPx = lastKnownWidthPx, initialHeightPx = lastKnownHeightPx
+        )
+        GuestShortcut.terminal.remember(tab.runtime)
+        _sessions.value = _sessions.value + session
+        _activeSessionId.value = session.id
     }
 
     fun createNewSession(

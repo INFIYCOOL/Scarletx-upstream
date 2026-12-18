@@ -1,0 +1,141 @@
+# Ubuntu mit systemd in AntiGem
+
+Entwicklung `standalone-dev` · Freigabe `standalone` · [Gerätetest und Build](antigem-droidspaces.md) · [Teststand](antigem-teststand.md)
+
+Die App verwaltet die Engine selbst. Terminal, IDE, Dateiansicht, Agenten und Builds sollen dieselbe ausgewählte Linux-Umgebung verwenden. Termux, Ubuntu-Chroot und bestehende Remote-Verbindungen bleiben erhalten. Die erste Gastdistribution ist Ubuntu 24.04 ARM64 mit systemd, eigenem Benutzer und NAT.
+
+## Vorgehen für die dauerhafte IDE-Verbindung und den Zweigwechsel
+
+1. **Transport** · Die vorhandenen Datei-, Such- und Git-Routen in der Go-Bridge gemeinsam registrieren. Die Gastvariante nutzt HTTP/2 direkt über Ein- und Ausgabe von `droidspaces --stdin run` als normales Gastkonto. Keine TCP-Freigabe, keine Übernahme von SSH- oder MCP-Schlüsseln und kein Start des Hubs. Pro Verbindung einen neuen Schlüssel im privaten Datenstrom übermitteln.
+2. **Zuordnung** · Vor dem Start Engine, Projektfreigabe, Konto und PID vergleichen. Die zur App gehörige Linux-Binary im Gast prüfen. Vor Freigabe der Oberfläche Version, UID, Arbeitsverzeichnis und eine zufällige Anfragekennung über die authentifizierte Verbindung prüfen. Nur die geprüfte Verbindung für die zugehörigen Clients zulassen.
+3. **IDE** · Den vorhandenen Editor, Projektbaum, die Suche und die Git-Ansicht an die jeweilige Sitzung binden. Die Gastansicht hält eigene Tabs und Projekte. Keine Agenten-, Build- oder Dateiaufträge in der bisherigen Umgebung auslösen. Abbruch sichtbar machen, offene Änderungen beim Wiederverbinden erhalten und den Wechsel zurück bewusst auslösen.
+4. **Prüfung** · Parallele Lesevorgänge, Bearbeiten und Speichern, Konflikte, Git-Status, falsche Zugangsdaten, Abbruch, Neuverbindung und Rückwechsel prüfen. Erst nach der IDE folgen die globale Umschaltung und die getrennten Berechtigungen für Agenten, Hub und Android-Dienste.
+5. **Veröffentlichung** · Engine-Build, Sprachstand und Sicherung an die aktiven Zweige anpassen. Nur vollständig enthaltene Stände per Fast-forward nach `standalone` und `standalone-dev` übernehmen, beide Server prüfen, dann den abgesicherten App-Zweig `antigem-canary` entfernen. Die v3-Alpha und die Sprachzweige bleiben eigenständig.
+
+## Stand der Gast-IDE
+
+Das [Verbinden und Trennen](antigem-container-und-pakete.md#die-ide-mit-einem-gast-verbinden) ist pro laufendem AntiGem-Gast verfügbar. Die Einrichtung prüft die Freigabe, die Container-PID, das normale Gastkonto und systemd. Das Verbindungsziel bleibt für die ganze Lebensdauer der Sitzung fest. Das eigene Sprach-Repository behält seinen Zweig `antigem-canary`.
+
+| Baustein | Zuständigkeit |
+| --- | --- |
+| [Go-Bridge](../agy_ide_bridge/main.go) | `--guest-ide` registriert die gemeinsamen IDE-Routen und prüft das Sitzungstoken. Die Verbindung endet mit dem Datenstrom. |
+| [GuestBridge](../app/src/main/java/ai/antigem/data/local/droidspaces/GuestBridge.kt) und [GuestPipe](../app/src/main/java/ai/antigem/data/local/droidspaces/GuestPipe.kt) | Geprüfte Linux-Binary übertragen, UID und Version abgleichen, HTTP/2 über die Prozessleitungen führen und fremde Ziele ablehnen. |
+| [GuestIde](../app/src/main/java/ai/antigem/data/local/droidspaces/GuestIde.kt) und [IdeWorkspace](../app/src/main/java/ai/antigem/data/daemon/IdeDaemonManager.kt) | Genau eine Gastverbindung, eigene Projektliste und Tabs. Eine neue Verbindung zum selben Prozessziel ersetzt den geschlossenen Kanal. |
+| [IDE-Oberfläche](../app/src/main/java/ai/antigem/ui/ide/GuestIdeUi.kt) | Ziel und Verbindungsstatus anzeigen, Gastverzeichnisse öffnen und das Verwerfen ungespeicherter Änderungen bestätigen lassen. |
+
+Nächster Schritt ist die gemeinsame Zielauswahl. Vor der Übernahme von Agenten oder Build-Aufträgen muss deren jeweiliges Ziel explizit geprüft werden. Der gastgebundene Transport hat keinen Zugriff auf die RPC-Routen des Hubs.
+
+## Voriger Stand der Canary-Version Containers
+
+- **Schritte 1 bis 4** · Eigener Daemon und zwei parallele Ubuntu-Gäste auf dem Gerät bestätigt. [Kataloge und Gastverwaltung](antigem-container-und-pakete.md) sind eingebaut. Die [beiden Boot-Module](antigem-droidspaces.md#optionaler-root-dienst) wurden nur verglichen. Die globale Umschaltung und ein Boot-Test ohne das Originalmodul bleiben offen.
+- **Schritt 5** · Die Linux-Bridge hat im zweiten Gast als normaler Benutzer über eine private Standardeingabe geantwortet. Nächster Schritt ist der authentifizierte Dauerbetrieb samt Wiederverbindung und Rückkanälen vor der gemeinsamen Aktivierung.
+- **Schritt 6** · Linux-Pakete, Entwicklung, Android und Docker sind in der Verwaltung je Installation gruppiert. Gast-APT mit Passwort wurde auf dem Gerät getestet. SDK, NDK, Flutter und React Native folgen im Gast nach der Verbindung aus Schritt 5.
+- **Schritte 7 bis 9** · Weitere Freigaben, Datensicherung, Netzwerk, Ressourcen und Desktop pro Gast bleiben eigene Arbeitsschritte. Bestehende Chroot-Aktionen weiter an ihre Installation binden.
+
+## Reihenfolge nach 2.0.9 Final
+
+Die Containerkarte ist auf dem Gerät bestätigt. Das Abschlussziel bleibt eine gemeinsame aktive Umgebung für Terminal, IDE, Dateien, Agenten und Builds. Eine manuelle Diagnose und die Auswahl im Installationsdialog dürfen dieses Ziel nie ändern.
+
+1. **Schritte 2 und 5 zuerst absichern.** Ein Ziel besteht aus Containername, aktueller PID und Gastkonto. Bei einer erneuten Auswahl Identität und Arbeitsbereich prüfen. Die Linux-Bridge der APK als normaler Benutzer über `--stdin run` im ausgewählten Gast prüfen. Der erste Test muss ohne Listener, Schlüsselübernahme oder Änderung der laufenden IDE funktionieren. Vor der globalen Umschaltung bleiben authentifizierte Dauerverbindung, Rückkanäle und Wiederanlauf zu testen.
+2. **Schritte 3 und 4 auf mehrere Installationen erweitern.** Den [offiziellen Katalog](https://raw.githubusercontent.com/Droidspaces/Droidspaces-rootfs-builder/refs/heads/main/rootfs.json), den [Linux-Containers-Spiegel](https://raw.githubusercontent.com/Droidspaces/linuxcontainers-mirror/refs/heads/main/rootfs.json) und eigene benannte HTTPS-Quellen laden. Die [Anleitung im dev-Branch](https://github.com/ravindu644/Droidspaces-OSS/blob/236271139743997141a1cf079a6b6eff5b879152/Documentation/Usage-Android-App.md) beschreibt beide Quellen. Architektur, Größe, SHA-256 und das System im Archiv prüfen. Eindeutige Namen verwenden, bestehende Container unangetastet lassen und auch bei mehreren laufenden Systemen keine Ersatzumgebung wählen.
+3. **Schritt 6 pro Installation bündeln.** Das neue Bild „Manage Linux“ zeigt bereits Mounts, Speicher, Sicherung, Pakete, Benutzer, Prozesse und Reparatur. Die Seite ist lang. Unter „Verwalten“ deshalb eine kompakte Karte „Pakete und Werkzeuge“ mit Ziel, Benutzer und eigenen Unterseiten vorsehen. „Android Development“ bleibt der Ort für Projektanforderungen, Beispiel-Builds und IDE-Einstellungen. Installieren und Prüfen führen zum selben zielgebundenen Dialog. Das bisherige „Check the tools“ startet `AndroidDevManager.runDoctor()` für die Android-Werkzeuge, keine allgemeine Linux-Diagnose.
+
+| Gruppe | Geplante Inhalte |
+| --- | --- |
+| Linux | Grundlagen, Archive, Editoren, Git und SSH, Netzwerk, Diagnose, Paketlisten, verfügbare Aktualisierungen |
+| Sprachen und Build | Python mit venv, Node.js, Go, Rust, Compiler, Make, Ninja und pkg-config |
+| Android | SDK-Plattformen, Build-Tools, NDK, CMake, JDK, Gradle, adb, fastboot, Flutter und React Native mit vorhandener Versionsauswahl |
+| Container | Docker-Client, Compose, optional Docker Engine oder Podman. Verfügbare Pakete, cgroups, Speicher- und Netzwerkunterstützung je Gast prüfen. Keinen Dienst automatisch starten und keine Rechte erweitern. |
+| Desktop | X11, Tastaturdateien, XFCE, LXQt und Audio |
+
+Die Paketliste, Diagnose und Ausführung verwenden dieselbe Installationskennung. Zuerst eine Vorschau mit Ziel und Paketnamen. Im Gast bleibt die Rechtevergabe an das normale Konto gebunden. Ein interaktives Terminal übernimmt bei Bedarf die Passwortabfrage von `sudo`. Kein Passwort im Formular, Log oder Befehlsargument und kein Wechsel in einen privilegierten Container bei Fehlern. Die Option „privilegiert“ betrifft die Isolation der Engine, nicht das Benutzerpasswort.
+
+4. **Schritte 7 bis 9 mit der Verwaltung verbinden.** Mounts, Sicherung und Wiederherstellung, Netzwerk, Dienste und Ressourcen je Gast auf separaten Seiten prüfen. Keine Verwaltung eines anderen Gasts durch den Wechsel eines Tabs. Für Wiederherstellung und Löschtests nur entbehrliche Installationen verwenden.
+
+## Bisheriger Ablauf nach dem Gerätetest der Canary Environments
+
+Auf dem Telefon sind die beiden Build-Umgebungen jetzt getrennt sichtbar. Der Gast startet, aber die bisherige Installation sperrt das Passwort von `ubuntu` und erteilt keine sudo-Rechte. Die neue Verwaltung ergänzt die Schritte 2 und 4. Die übrigen Schritte behalten ihre Reihenfolge.
+
+1. **Terminal und Verwaltung getrennt.** Das Sitzungsmenü öffnet eine weitere Shell im laufenden Gast. Bei einem fehlenden oder gestoppten Gast sowie unklarer Zuordnung öffnet sich die Verwaltung. Kein unbemerkter Start. Unter **Where agents run** zeigt die eigene Containerkarte den Laufstatus getrennt vom Agentenziel. [Schnellstart](../app/src/main/java/ai/antigem/data/local/droidspaces/GuestShortcut.kt) und [Containerkarte](../app/src/main/java/ai/antigem/ui/settings/DroidspacesRuntimeCard.kt) sind implementiert. Die Bedienprobe der neuen Oberfläche ist noch offen.
+2. **Paketverwaltung vorbereitet.** Die [Passworteinrichtung](antigem-droidspaces.md#sudo-mit-eigenem-passwort-einrichten) öffnet auf ausdrückliche Auswahl ein separates Terminal. Erst bei erfolgreicher Eingabe nimmt der Gast das normale Konto in die Gruppe `sudo` auf. Das Root-Konto bleibt gesperrt. Die ursprüngliche Installation bleibt bis zur Einrichtung unverändert. Die echte Passwortvergabe und `sudo apt update` stehen als persönliche Bedienprobe aus.
+3. **Gemeinsames Ziel.** Den Transport aus Schritt 5 vor der globalen Umschaltung aus Schritt 2 prüfen. Erst dann Agenten, Dateien und Werkzeuge auf den Gast umstellen.
+4. **Freigaben und Sicherung.** Die Containerkarte wird auch der Einstieg zu den Schritten 7 und 8. Weitere Bind-Mounts mit Quelle, Gastziel und Lesemodus einzeln verwalten. Für ein Backup erst Dienste und offene Sitzungen prüfen. Gastabbild und Konfiguration getrennt von extern eingebundenen Daten wie `~/projects` sichern und die Wiederherstellung in einem Testgast prüfen.
+
+## 1. Engine und Boot-Dienst
+
+**Eigene Engine und laufender Dienst auf Android geprüft. Ein isolierter Boot-Test steht aus.** [Build](../scripts/droidspaces/build.sh), [Änderungen an Droidspaces](../scripts/droidspaces/antigem.patch), [Android-Controller](../app/src/main/assets/droidspaces/control.sh), [Statusauswertung](../app/src/main/java/ai/antigem/data/local/droidspaces/Engine.kt) und [Terminaldialog](../app/src/main/java/ai/antigem/ui/components/DroidspacesDialog.kt) gehören zusammen. Canary enthält die statische Engine aus `Droidspaces-OSS/dev`, die passende BusyBox und Installationsskripte. Die App prüft die Dateien vor der Freigabe und bei jeder Statusabfrage. Das optionale Root-Modul `antigem_droidspaces` startet nach Bestätigung und manuellem Neustart ausschließlich den eigenen Dienst. Ein direkter Aufruf ist ohne Modul möglich.
+
+**Prüfung.** Mit deinstallierter Droidspaces-App im Terminal den Status öffnen und die Engine einrichten. Versionsanzeige, Kernelmerkmale und den erkannten Quellpfad kontrollieren. Die Liste darf leer sein. Ubuntu-Chroot, laufende Tabs und Root-Module müssen unverändert bleiben.
+
+## 2. Gemeinsames Laufzeitziel
+
+**Teilweise umgesetzt.** [LinuxRuntime](../app/src/main/java/ai/antigem/data/local/LinuxRuntime.kt) liefert die vorhandenen Kennungen für Termux, Ubuntu-Chroot, Remote-Verbindungen und Gast-Tabs. Die Auswahl der bisherigen Backends bleibt bestehen. Ein Gast-Tab ändert das Ziel der IDE oder des Agenten nicht. Die globale Aktivierung benötigt noch den Transport aus Schritt 5 und Prüfungen von UID, PID, Projektfreigabe und Bridge.
+
+**Sitzungsanzeige.** Die Sitzungsansicht behält die Herkunft des Tabs neben einem dynamischen Titel. Der Eintrag für eine neue Sitzung nennt das Standardziel. In den Codex-Einstellungen ist das Ziel für Installation und Aktualisierung separat angegeben.
+
+**Nächste Änderung.** In `AuthPreferences.kt`, `LocalEnvironmentManager.kt`, `LocalServerManager.kt`, `LocalTerminalManager.kt`, `RunManager.kt` und `ServersSettingsScreen.kt` die bisherige Unterscheidung zwischen Termux und Chroot durch ein gemeinsames Ziel mit Backend, Installationskennung, Benutzer und Verbindung ersetzen. Bestehende Werte unverändert lesen. Neue Einstellungszeilen mit `SearchableSetting` erfassen. Offene Tabs behalten ihre Zielkennung. Eine neue Auswahl wird erst nach erfolgreicher Prüfung aktiv. Bei einem Fehler bleiben bisherige Einstellungen und laufende Prozesse erhalten.
+
+**Prüfung.** Frische Installation und bestehende Profile laden. Ziel wechseln, App erneut öffnen, während eines Wechsels einen Start abbrechen und die Kennungen bereits offener Tabs kontrollieren. Ein fehlender Gast darf keinen Befehl im falschen System auslösen.
+
+## 3. Ubuntu einrichten und Projekte freigeben
+
+**Mehrere Installationen auf Android geprüft.** [RootfsCatalog.kt](../app/src/main/java/ai/antigem/data/local/droidspaces/RootfsCatalog.kt) filtert nach ARM64 und bekanntem Systemprofil. [UbuntuGuest.kt](../app/src/main/java/ai/antigem/data/local/droidspaces/UbuntuGuest.kt) lädt das ausgewählte Archiv. [ubuntu.sh](../app/src/main/assets/droidspaces/ubuntu.sh) prüft Größe, SHA-256, System und Konto, bevor der neue Gast sichtbar wird. Das bestehende Ubuntu bleibt kompatibel. Am Gerät liefen zwei Ubuntu-Gäste mit systemd und NAT. Der zweite hatte für den Test eine separate Projektfreigabe.
+
+**Geplante Erweiterungen aus Droidspaces.** Nach der Prüfung der aktuellen Terminal- und Umgebungsänderungen getrennt umsetzen. Referenz ist der Android-Code von `Droidspaces-OSS/dev` bei `863eed3c` unter `Android/app/src/main/java/com/droidspaces/app/`.
+
+1. **Distributionsquellen umgesetzt.** Die beiden Standardquellen und eigene HTTPS-Kataloge sind verfügbar. Weitere Init-Systeme und Paketmanager benötigen eigene Installationsprofile und Gerätetests.
+2. **Containeroptionen.** `util/ContainerConfigState.kt`, `ui/component/ContainerConfigForm.kt` und `ui/screen/SettingsScreen.kt` mit der eingebauten Engine abgleichen. Einstellungen für Netzwerk, DNS und Ports, Ordnerfreigaben, Speicher, CPU und Prozesslimits pro Gast anbieten. Optionen für Start, Init, Grafik, Ton und Gerätezugriff separat prüfen. Abhängigkeiten und nötige Neustarts vor dem Speichern anzeigen. Unprivilegierter Betrieb, NAT und Start bei Bedarf bleiben die Vorgaben. Bestehende Gastkonfigurationen bei einem Update erhalten.
+
+**Schreibbarer Arbeitsbereich.** Das gesamte bisherige `~/projects` einbinden. Auf dem aktuellen Gerät ist die Quelle `/data/local/antigem/ubuntu-26.04/home/ubuntu/projects`. Die App ermittelt das ausgewählte Ubuntu, dessen Benutzernamen und die UID aus `ChrootManager.activeInstall`. Im Beispiel für Gastbenutzer `ubuntu` mit UID 1000 ergibt sich
+
+```text
+--bind=/data/local/antigem/ubuntu-26.04/home/ubuntu/projects:/home/ubuntu/projects:rw:owner=1000
+```
+
+Der Besitzer des Quellordners kann eine ganz andere UID haben. Die Besitzerzuordnung betrifft den Mount. Kein rekursives `chown`, kein pauschales `chmod` und keine Kopie des Projekts. Das übrige Home einschließlich `~/.ssh` bleibt privat. Gastprozesse können alle eingebundenen Projekte ändern und löschen. Eine Datensicherung muss den Arbeitsbereich getrennt vom Gastabbild erfassen. Eine Deinstallation des Gasts muss den Bind-Mount zuerst lösen.
+
+**Prüfung.** Der Pfad muss kanonisch sein und dem bisherigen Benutzer gehören. Erst ein echter Test als normaler Gastbenutzer belegt den Schreibzugriff. Eine eindeutig benannte temporäre Datei unter `~/projects` anlegen, aus beiden Umgebungen lesen, den Eigentümer in Ubuntu prüfen, im Gast umbenennen und entfernen. Einen vorhandenen Unterordner außerhalb von `Android` ebenfalls prüfen. Bei fehlender Besitzerzuordnung kann Droidspaces auf einen einfachen Bind-Mount zurückfallen. Diesen Fall erkennen und bei fehlendem Schreibzugriff anhalten. Den privilegierten Modus niemals automatisch wählen.
+
+## 4. Start, Stopp und Terminal
+
+**Manuelle Steuerung implementiert.** [Droidspaces.kt](../app/src/main/java/ai/antigem/data/local/droidspaces/Droidspaces.kt) prüft den Arbeitsbereich, startet und stoppt auf ausdrückliche Anforderung und führt den Schreibtest mit dem Benutzer des jeweiligen Gasts aus. Der Gast startet mit NAT. Die Installationsauswahl für privilegierten Betrieb ist standardmäßig ausgeschaltet. Ein Tab behält seine eigene Sitzung. Start bei globaler Aktivierung und automatischer Wiederaufbau der Verbindung bleiben offen.
+
+**Interaktiver Login.** Nach dem Benutzerwechsel prüft der Bash-Start das steuernde Terminal. Wenn es fehlt und `/usr/bin/script` verfügbar ist, erhält die Shell ein eigenes Pseudoterminal. Im laufenden Gast wurden die ursprüngliche Warnung und die Korrektur mit Jobsteuerung, Schnellbefehlen und Terminalgröße geprüft.
+
+**Weitere Integration.** `Droidspaces.kt`, `LocalTerminalManager.kt` und die Containerverwaltung mit der Auswahl der aktiven Umgebung verbinden. Neustart und Fehlerbehandlung mit mehreren laufenden Sitzungen prüfen. Bereits gestartete Dienste überdauern das Schließen eines Tabs.
+
+**Prüfung.** `cat /proc/1/comm`, `systemctl --failed`, `id`, `tty`, DNS, HTTPS, Strg+C, Größenänderung und mehrere Tabs prüfen. Veraltete PID und fehlende Benutzer müssen den Login stoppen.
+
+## 5. IDE, Agenten und Bridge
+
+**Editor und Git umgesetzt.** Die zur App passende Linux-Binary aus `agy_ide_bridge/` läuft unter dem normalen Gastkonto in einem temporären Verzeichnis. Die IDE prüft Version, UID, Arbeitsverzeichnis und eine zufällige Anfragekennung. HTTP/2 über `--stdin run` benötigt auch unter NAT keinen zusätzlichen Netzwerkport. Die Schlüssel bleiben bei ihrem ursprünglichen Konto. Für Agenten und Rückverbindungen sind in `LocalServerManager.kt` und den Agenten-Backends noch getrennte Berechtigungen und Lebenszyklen erforderlich. Hub, MCP und ADB bleiben getrennt.
+
+**Prüfung.** Dasselbe Projekt im Terminal und im Editor öffnen. Datei ändern, Git-Status lesen und einen Agenten den Pfad und seine UID ausgeben lassen. Dienstabbruch, Wiederverbindung und Rückwechsel prüfen.
+
+## 6. Build-Werkzeuge
+
+**Getrennte Diagnose implementiert.** [BuildEnvironmentDialog.kt](../app/src/main/java/ai/antigem/ui/settings/BuildEnvironmentDialog.kt) bietet die lokale Umgebung und den Gast getrennt an. [AndroidToolInspector.kt](../app/src/main/java/ai/antigem/data/androiddev/AndroidToolInspector.kt) überträgt das Prüfskript über die Standardeingabe. Die Gastabfrage verwendet den laufenden Container und das verifizierte normale Konto. Eine fehlende Bridge blockiert die Shell-Prüfung nicht. Im Gast sind Installation, PATH-Änderungen und Projektzugriffe der IDE in dieser Ansicht noch gesperrt.
+
+`AndroidDevManager`, `AndroidProjectInspector`, `BuildProfileWriter`, `ChrootSetup` und die Skripte im Plugin `android-dev` auf die ausgewählte Linux-Umgebung ausrichten. SDK, NDK, CMake, JDK, Gradle und `adev` im Gast unter `/opt/antigem` einrichten. Installationsrechte von den normalen Projektprozessen trennen. Die Werkzeuge des Chroots bleiben unabhängig. Die Versionsauswahl und das Umgebungsmenü sollen im Gast dieselben Werte wie eine neue Shell liefern.
+
+**Prüfung.** `command -v adev`, `ANDROID_HOME`, `PATH`, Java und Gradle in Shell und IDE vergleichen. Kleine vorhandene Android-, Flutter- und React-Native-Projekte aus dem gemeinsamen Verzeichnis bauen.
+
+## 7. Dateien und Android-Dienste
+
+`AntiGemDocumentsProvider`, Dateizugriff der Bridge, `DeviceAccess`, REA und `X11DesktopManager` an die Zielkennung binden. Android-Ordner wie `/sdcard` standardmäßig über getrennte Freigaben zugänglich machen, soweit Android und die gewählte Isolation es erlauben. Die bisher beobachtete schreibgeschützte FUSE-Sicht klar anzeigen. Bei fehlendem Direktzugriff einen durch AntiGem vermittelten Dateitransfer anbieten. Projekte und Toolchains bleiben auf dem Linux-Dateisystem.
+
+**Prüfung.** Lesen und Schreiben als normaler Benutzer einzeln testen. Für X11 den Socket, XKB, XFCE und LXQt mit den tatsächlichen Gastrechten prüfen.
+
+## 8. Lebenszyklus und Sicherung
+
+Beim Beenden aktive Sitzungen, Builds und Dienste anzeigen. Gastzustand, App-Neustart und verwaiste Prozesse abgleichen. Abbildgröße, Ressourcenlimits und freien Speicher nachvollziehbar darstellen. Export, Sicherung und Wiederherstellung nur mit konsistentem Gastzustand durchführen. Beim Löschen die konkrete Installation bestätigen und fremde Mounts ausschließen.
+
+**Prüfung.** Einen entbehrlichen Testgast stoppen, sichern und wiederherstellen. Der ursprüngliche Projektordner muss auch nach dem Entfernen dieses Gasts unverändert bestehen.
+
+## 9. Diagnose und Abnahme
+
+**Erste Diagnose implementiert.** Die App wertet den Rückgabewert von `requirements_met` und die einzelnen Merkmale der Engine aus. Eine vorhandene cgroup-v2-Hierarchie wird gesondert geprüft. Der tatsächliche Schreibzugriff wird nach dem Start separat getestet.
+
+Die Einzelprüfungen der Engine um eine verständliche Übersicht für Root, Kernel, Namespaces, cgroups, Netzwerk, Speicher, Schreibzugriff und Dienstzustand ergänzen. Die UI unterscheidet fehlende Voraussetzungen, nicht geprüfte Funktionen und echte Betriebsergebnisse.
+
+**Prüfung.** Auf Hardware mit und ohne passende Voraussetzungen prüfen. Die komplette Arbeitsfolge von der Gastinstallation bis zum Projektbuild testen. Termux und Ubuntu-Chroot anschließend erneut testen. Ergebnisse mit Revision und APK-Prüfsumme im [Teststand](antigem-teststand.md) festhalten.

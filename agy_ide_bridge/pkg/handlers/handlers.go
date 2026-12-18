@@ -1635,6 +1635,12 @@ func (h *Handler) FileReadHandler(w http.ResponseWriter, r *http.Request) {
 
 	f, err := os.Open(path)
 	if err != nil {
+		if os.IsNotExist(err) {
+			// A caller may create a new run.json only after a confirmed missing file.
+			w.Header().Set("X-File-Missing", "1")
+			writeJSON(w, http.StatusNotFound, map[string]string{"error": err.Error()})
+			return
+		}
 		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": err.Error()})
 		return
 	}
@@ -1774,12 +1780,37 @@ func (h *Handler) FileSaveHandler(w http.ResponseWriter, r *http.Request) {
 				})
 				return
 			}
+		} else if !os.IsNotExist(err) || req.ExpectedHash != "NEW" {
+			// A failed read or concurrent deletion does not authorize recreating the file.
+			writeJSON(w, http.StatusConflict, map[string]string{"error": "CONFLICT", "message": "File has changed or is no longer readable"})
+			return
 		}
 	}
 
 	_ = os.MkdirAll(filepath.Dir(req.Path), 0755)
-	if err := writeFileKeepMode(req.Path, []byte(req.Content)); err != nil {
-		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": err.Error()})
+	var saveErr error
+	if req.ExpectedHash == "NEW" && !req.Force {
+		// Another editor may have created the file after the initial read.
+		var f *os.File
+		f, saveErr = os.OpenFile(req.Path, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0600)
+		if os.IsExist(saveErr) {
+			writeJSON(w, http.StatusConflict, map[string]string{"error": "CONFLICT", "message": "File already exists"})
+			return
+		}
+		if saveErr == nil {
+			_, saveErr = f.WriteString(req.Content)
+			if closeErr := f.Close(); saveErr == nil {
+				saveErr = closeErr
+			}
+			if saveErr != nil {
+				_ = os.Remove(req.Path)
+			}
+		}
+	} else {
+		saveErr = writeFileKeepMode(req.Path, []byte(req.Content))
+	}
+	if saveErr != nil {
+		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": saveErr.Error()})
 		return
 	}
 

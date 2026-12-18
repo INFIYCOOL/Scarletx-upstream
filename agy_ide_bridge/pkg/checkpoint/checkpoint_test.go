@@ -241,11 +241,13 @@ func TestDeleteOldKeepsNewAndLookup(t *testing.T) {
 	write(t, filepath.Join(proj, "a.txt"), "a-new\n")
 
 	p := m.projects[projectKey(proj)]
+	// Turn may still be running its 30-day background cleanup. Keep the fixture within
+	// retention so only the explicit seven-day deletion below can remove it.
 	p.mu.Lock()
-	p.find(old.ID).Time = time.Now().Add(-40 * 24 * time.Hour).UnixMilli()
+	p.find(old.ID).Time = time.Now().Add(-14 * 24 * time.Hour).UnixMilli()
 	p.mu.Unlock()
 
-	res, err := m.Delete(DeleteRequest{Project: proj, OlderThanDays: 30})
+	res, err := m.Delete(DeleteRequest{Project: proj, OlderThanDays: 7})
 	if err != nil || res.Deleted != 1 {
 		t.Fatalf("delete = %+v %v", res, err)
 	}

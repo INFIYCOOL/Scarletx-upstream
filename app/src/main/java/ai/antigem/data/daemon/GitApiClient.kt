@@ -1,9 +1,13 @@
 package ai.antigem.data.daemon
 
+import ai.antigem.data.ide.QuickGitRefs
 import android.util.Log
 import ai.antigem.data.preferences.AuthPreferences
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.withContext
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.SerialName
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
@@ -71,11 +75,28 @@ data class GitCommitDetails(
     val changedFiles: List<GitCommitFileChange> = emptyList()
 )
 
+@Serializable
+data class GitPushInfo(
+    val branch: String,
+    val remote: String,
+    val destinations: List<String>,
+    val ssh: Boolean,
+    val agentSocket: Boolean,
+    val sshConfig: Boolean,
+    @SerialName("customSSH") val customSsh: Boolean,
+    val review: String,
+    val targetBranch: String? = null,
+    val agentLink: String = "",
+    val linkPresent: Boolean = false,
+    val linkActive: Boolean = false
+)
+
 data class GitConfig(
     val userName: String = "",
     val userEmail: String = "",
     val pullRebase: String = "",
-    val remoteUrl: String = ""
+    val remoteUrl: String = "",
+    val push: GitPushInfo? = null
 )
 
 data class GitActionResult(
@@ -92,13 +113,15 @@ data class GitDiffResponse(
     val deletions: Int
 )
 
-object GitApiClient {
-    private const val TAG = "GitApiClient"
-    var baseUrl: String
-        get() = AuthPreferences.currentBridgeHttpUrl
-        set(value) { AuthPreferences.currentBridgeHttpUrl = value }
+object GitApiClient : WorkspaceGit()
 
-    private val client: OkHttpClient get() = ai.antigem.data.remote.AgyBridgeService.instance.client
+open class WorkspaceGit internal constructor(private val guestClient: (() -> OkHttpClient)? = null) {
+    private val TAG = "GitApiClient"
+    var baseUrl: String
+        get() = if (guestClient != null) ai.antigem.data.local.droidspaces.GuestPipe.URL else AuthPreferences.currentBridgeHttpUrl
+        set(value) { check(guestClient == null); AuthPreferences.currentBridgeHttpUrl = value }
+
+    private val client: OkHttpClient get() = guestClient?.invoke() ?: ai.antigem.data.remote.AgyBridgeService.instance.client
 
     private val JSON_MEDIA_TYPE = "application/json; charset=utf-8".toMediaType()
 
@@ -185,12 +208,34 @@ object GitApiClient {
                     userName = json.optString("userName", ""),
                     userEmail = json.optString("userEmail", ""),
                     pullRebase = json.optString("pullRebase", ""),
-                    remoteUrl = json.optString("remoteUrl", "")
+                    remoteUrl = json.optString("remoteUrl", ""),
+                    push = json.optJSONObject("push")?.let { gitWire.decodeFromString<GitPushInfo>(it.toString()) }
                 )
             }
         } catch (e: Exception) {
             Log.e(TAG, "getConfig failed: ${e.message}")
             null
+        }
+    }
+
+    internal suspend fun overview(project: String, review: String? = null): GitCheck = withContext(Dispatchers.IO) {
+        try {
+            val payload = JSONObject().put("project", project).put("review", review.orEmpty())
+            val request = Request.Builder().url("$baseUrl/api/git/overview")
+                .post(payload.toString().toRequestBody(JSON_MEDIA_TYPE)).build()
+            client.newCall(request).execute().use { response ->
+                when (response.code) {
+                    200 -> GitCheck.Data(gitWire.decodeFromString<GitOverview>(response.body!!.string()))
+                    404, 405 -> GitCheck.Error(GitCheckFailure.OLD_BRIDGE)
+                    409 -> GitCheck.Error(GitCheckFailure.CHANGED)
+                    422 -> GitCheck.Error(GitCheckFailure.UNAVAILABLE)
+                    else -> GitCheck.Error(GitCheckFailure.NETWORK)
+                }
+            }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            GitCheck.Error(GitCheckFailure.NETWORK)
         }
     }
 
@@ -247,6 +292,20 @@ object GitApiClient {
             )
         }
         return list
+    }
+
+    internal suspend fun quickRefs(projectPath: String): QuickGitRefs? = withContext(Dispatchers.IO) {
+        try {
+            val enc = URLEncoder.encode(projectPath, "UTF-8")
+            val request = Request.Builder().url("$baseUrl/api/git/quick-refs?project=$enc").build()
+            client.newCall(request).execute().use { response ->
+                if (!response.isSuccessful) null else gitWire.decodeFromString<QuickGitRefs>(response.body!!.string())
+            }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            null // Older bridges and shells without a project still support manual input.
+        }
     }
 
     suspend fun getBranches(projectPath: String): List<GitBranchInfo> = withContext(Dispatchers.IO) {
@@ -411,10 +470,11 @@ object GitApiClient {
         return pushDetailed(projectPath).success
     }
 
-    suspend fun pushDetailed(projectPath: String): GitActionResult = withContext(Dispatchers.IO) {
+    suspend fun pushDetailed(projectPath: String, review: String? = null): GitActionResult = withContext(Dispatchers.IO) {
         try {
             val payload = JSONObject().apply {
                 put("project", projectPath)
+                if (!review.isNullOrBlank()) put("pushReview", review)
             }.toString()
 
             val request = Request.Builder()
@@ -426,7 +486,7 @@ object GitApiClient {
                 val bodyStr = response.body?.string().orEmpty()
                 val json = try { JSONObject(bodyStr) } catch (_: Exception) { JSONObject() }
                 GitActionResult(
-                    success = response.isSuccessful && json.optBoolean("success", true),
+                    success = response.isSuccessful && json.optBoolean("success", false),
                     output = json.optString("output", ""),
                     error = json.optString("error", if (!response.isSuccessful) "Push failed with code ${response.code}" else "")
                 )

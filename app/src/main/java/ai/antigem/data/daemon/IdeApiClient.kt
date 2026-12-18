@@ -1,5 +1,10 @@
 package ai.antigem.data.daemon
 
+import ai.antigem.data.ide.ProjectSymbols
+import ai.antigem.data.ide.ProjectFind
+import ai.antigem.data.ide.FindResults
+import ai.antigem.data.ide.SymbolIndex
+
 import android.util.Log
 import ai.antigem.data.preferences.AuthPreferences
 import kotlinx.coroutines.CancellationException
@@ -98,7 +103,7 @@ sealed class FileReadOutcome {
 
     /** Bigger than the limit ([size] is -1 when the bridge did not say). Nothing past the limit was downloaded. */
     data class TooLarge(val size: Long, val category: String) : FileReadOutcome()
-    data class Failed(val message: String) : FileReadOutcome()
+    data class Failed(val message: String, val missing: Boolean = false) : FileReadOutcome()
 }
 
 /** One folder of the IDE sidebar's tree (see [IdeApiClient.listTreeLevel]). */
@@ -138,19 +143,21 @@ fun computeSha256(content: String): String {
     return bytes.joinToString("") { "%02x".format(it) }
 }
 
-object IdeApiClient {
-    private const val TAG = "IdeApiClient"
-    var baseUrl: String
-        get() = AuthPreferences.currentBridgeHttpUrl
-        set(value) { AuthPreferences.currentBridgeHttpUrl = value }
+object IdeApiClient : EditorApi()
 
-    val okHttpClient: OkHttpClient get() = ai.antigem.data.remote.AgyBridgeService.instance.client
+open class EditorApi internal constructor(private val guestClient: (() -> OkHttpClient)? = null) {
+    private val TAG = "IdeApiClient"
+    var baseUrl: String
+        get() = if (guestClient != null) ai.antigem.data.local.droidspaces.GuestPipe.URL else AuthPreferences.currentBridgeHttpUrl
+        set(value) { check(guestClient == null); AuthPreferences.currentBridgeHttpUrl = value }
+
+    val okHttpClient: OkHttpClient get() = guestClient?.invoke() ?: ai.antigem.data.remote.AgyBridgeService.instance.client
     private val client: OkHttpClient get() = okHttpClient
 
     private val JSON_MEDIA_TYPE = "application/json; charset=utf-8".toMediaType()
 
     /** [readFileDetailed] refuses files above this: text this big would already strain the app's memory. */
-    const val READ_SAFETY_CAP_BYTES = 32L * 1024 * 1024
+    private val READ_SAFETY_CAP_BYTES = 32L * 1024 * 1024
 
     /**
      * Runs the call so that cancelling the coroutine also aborts the request. A plain execute() keeps downloading after
@@ -191,6 +198,64 @@ object IdeApiClient {
             Log.e(TAG, "checkHealth failed: ${e.message}")
             false
         }
+    }
+
+    /** A new bridge can describe its own process. An older one simply has no such endpoint. */
+    internal suspend fun toolEnvironment(): List<String>? {
+        if (AuthPreferences.currentRemoteMode && !AuthPreferences.remoteShell) return null
+        val request = Request.Builder().url("$baseUrl/api/tools/environment").get().build()
+        return try {
+            client.newCall(request).executeCancellable { response ->
+                val source = response.body?.source() ?: return@executeCancellable null
+                if (!response.isSuccessful || source.request(512L * 1024)) return@executeCancellable null
+                source.readUtf8().lines()
+            }
+        } catch (_: java.io.IOException) { null }
+    }
+
+    internal suspend fun projectFind(find: ProjectFind): FindResults? {
+        if (!find.valid) return null
+        val data = JSONObject().put("dir", find.root).put("query", find.query).put("files", find.files)
+            .put("matchCase", find.matchCase).toString()
+        val request = Request.Builder().url("$baseUrl/api/ide/find").post(data.toRequestBody(JSON_MEDIA_TYPE)).build()
+        return try {
+            client.newCall(request).executeCancellable { response ->
+                val source = response.body?.source() ?: return@executeCancellable null
+                if (!response.isSuccessful || source.request(1024L * 1024)) return@executeCancellable null
+                val result = JSONObject(source.readUtf8())
+                val rows = result.getJSONArray("hits")
+                if (rows.length() > 200) return@executeCancellable null
+                val hits = (0 until rows.length()).mapNotNull { i ->
+                    val obj = rows.getJSONObject(i)
+                    find.fromBridge(obj.getString("path"), obj.getInt("line"), obj.getInt("column"), obj.getString("preview"))
+                }
+                FindResults(hits, result.optBoolean("partial") || hits.size != rows.length())
+            }
+        } catch (_: java.io.IOException) { null }
+        catch (_: org.json.JSONException) { null }
+    }
+
+    /** A project scan is always user-initiated. Older bridges leave the local buffer index available. */
+    internal suspend fun projectSymbols(root: String): SymbolIndex? {
+        if (!root.startsWith('/') || root.trimEnd('/').isBlank()) return null
+        val folder = java.net.URLEncoder.encode(root, "UTF-8")
+        val request = Request.Builder().url("$baseUrl/api/ide/symbols?dir=$folder").get().build()
+        return try {
+            client.newCall(request).executeCancellable { response ->
+                val source = response.body?.source() ?: return@executeCancellable null
+                if (!response.isSuccessful || source.request(2L * 1024 * 1024)) return@executeCancellable null
+                val result = JSONObject(source.readUtf8())
+                val rows = result.getJSONArray("symbols")
+                if (rows.length() > 6000) return@executeCancellable null
+                val symbols = (0 until rows.length()).mapNotNull { i ->
+                    val obj = rows.getJSONObject(i)
+                    ProjectSymbols.fromDisk(root, obj.getString("path"), obj.getString("name"),
+                        obj.getInt("line"), obj.getInt("column"))
+                }
+                SymbolIndex(symbols, result.optBoolean("partial") || symbols.size != rows.length())
+            }
+        } catch (_: java.io.IOException) { null }
+        catch (_: org.json.JSONException) { null }
     }
 
     suspend fun getProjects(): List<ProjectItem> = withContext(Dispatchers.IO) {
@@ -439,7 +504,14 @@ object IdeApiClient {
                 val body = response.body
                 when {
                     response.code == 413 -> FileReadOutcome.TooLarge(declared ?: -1, category.orEmpty())
-                    !response.isSuccessful || body == null -> FileReadOutcome.Failed(errorText(response))
+                    !response.isSuccessful || body == null -> {
+                        val detail = errorText(response)
+                        // Pre-404 bridges return Go's os.Open error in a JSON error field.
+                        // A proxy 404, permission error or a disconnected bridge is never a missing file.
+                        val missing = (response.code == 404 && response.header("X-File-Missing") == "1") ||
+                            (response.code == 500 && detail == "open $path: no such file or directory")
+                        FileReadOutcome.Failed(detail, missing)
+                    }
                     (declared ?: body.contentLength()) > maxBytes ->
                         FileReadOutcome.TooLarge(declared ?: body.contentLength(), category.orEmpty())
                     else -> {
@@ -494,7 +566,8 @@ object IdeApiClient {
                 .build()
             client.newCall(request).execute().use { response ->
                 val bodyStr = response.body?.string().orEmpty()
-                Log.d(TAG, "[saveFileDetailed] Response code=${response.code}, body=$bodyStr")
+                // A conflict can include the entire file, including private profile values.
+                Log.d(TAG, "[saveFileDetailed] Response code=${response.code}")
                 if (response.code == 409) {
                     val json = try { JSONObject(bodyStr) } catch (_: Exception) { JSONObject() }
                     val diskHash = json.optString("diskHash")

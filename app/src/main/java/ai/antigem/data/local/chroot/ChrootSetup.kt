@@ -1,6 +1,6 @@
 package ai.antigem.data.local.chroot
 
-import ai.antigem.data.preferences.AuthPreferences
+import ai.antigem.data.local.LinuxRuntime
 import android.content.Context
 import org.apache.commons.compress.archivers.tar.TarArchiveEntry
 import org.apache.commons.compress.archivers.tar.TarArchiveOutputStream
@@ -27,14 +27,12 @@ object ChrootSetup {
      * The chroot the plugins run in: the phone's runtime when it is the Ubuntu chroot, null in AntiGem's own
      * environment and in server mode.
      */
-    fun install(): ChrootInstall? =
-        // the active install alone is not enough: it stays selected when the user switches back to AntiGem's environment
-        if (AuthPreferences.currentRemoteMode || !ChrootManager.isActiveNow()) null else ChrootManager.activeInstallNow()
+    fun install(): ChrootInstall? = (LinuxRuntime.current() as? LinuxRuntime.Ubuntu)?.install
 
     fun quote(value: String) = "'" + value.replace("'", "'\\''") + "'"
 
-    private fun execArgs(install: ChrootInstall, asUser: Boolean, script: String, term: String = "dumb"): List<String> =
-        listOf("exec", "--root", install.path) +
+    private fun execArgs(install: ChrootInstall, asUser: Boolean, script: String, term: String = "dumb", runningOnly: Boolean = false): List<String> =
+        listOf(if (runningOnly) "exec-running" else "exec", "--root", install.path) +
             (if (asUser) listOf("--user", install.user) else listOf("--as-root")) +
             listOf("--term", term, "--cmd", ChrootManager.b64(script))
 
@@ -114,10 +112,10 @@ object ChrootSetup {
      * `bash <script> status` in [dir] of the chroot: its key=value lines, or null when the script is not in the chroot
      * (the setup files were never copied there) or the chroot could not be reached.
      */
-    suspend fun status(context: Context, install: ChrootInstall, dir: String, script: String): Map<String, String>? {
+    suspend fun status(context: Context, install: ChrootInstall, dir: String, script: String, runningOnly: Boolean = false): Map<String, String>? {
         val command = "cd ${quote(dir)} 2>/dev/null && [ -f ./$script ] || exit 3\n" +
             "ANTIGEM_RUNTIME=chroot ANTIGEM_USER=${quote(install.user)} exec /bin/bash ./$script status 2>/dev/null"
-        val r = ChrootManager.runCtl(context, execArgs(install, asUser = false, script = command), timeoutMs = 30_000L)
+        val r = ChrootManager.runCtl(context, execArgs(install, asUser = false, script = command, runningOnly = runningOnly), timeoutMs = 30_000L)
         if (!r.ok) return null
         return r.out.mapNotNull { line ->
             val i = line.indexOf('=')
@@ -139,6 +137,11 @@ object ChrootSetup {
             stdin = stdin?.let { bytes -> { out -> out.write(bytes) } },
             onLine = onLine, timeoutMs = timeoutMs
         )
+
+    /** A stopped chroot stays stopped even if it exits between the UI's check and the probe. */
+    suspend fun asRunningUser(context: Context, install: ChrootInstall, command: String, stdin: ByteArray? = null): ChrootManager.SuResult =
+        ChrootManager.runCtl(context, execArgs(install, asUser = true, script = command, runningOnly = true),
+            stdin = stdin?.let { bytes -> { out -> out.write(bytes) } }, timeoutMs = 30_000L)
 
     /** Runs [command] (bash) as root in the chroot. */
     suspend fun asRoot(

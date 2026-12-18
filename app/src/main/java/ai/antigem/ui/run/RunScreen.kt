@@ -50,6 +50,9 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import ai.antigem.data.daemon.IdeDaemonManager
 import ai.antigem.data.ide.RunConfigManager
+import ai.antigem.data.ide.RunCommand
+import ai.antigem.data.ide.RunProfiles
+import ai.antigem.data.ide.ProfileError
 import ai.antigem.data.ide.RunConfiguration
 import ai.antigem.data.preferences.AuthPreferences
 import ai.antigem.data.run.RunEntry
@@ -98,7 +101,7 @@ fun RunScreen(isVisible: Boolean, onClose: () -> Unit, onSendToChat: () -> Unit)
     BackHandler(enabled = isVisible) { onClose() }
     // results that finish while the screen is in front are seen already (no bubble for them later)
     LaunchedEffect(isVisible, runs) { if (isVisible) RunPanel.markSeen() }
-    RunScreenContent(runs = runs, onClose = onClose, onSendToChat = onSendToChat)
+    RunScreenContent(isVisible = isVisible, runs = runs, onClose = onClose, onSendToChat = onSendToChat)
 }
 
 /**
@@ -121,7 +124,7 @@ fun RunBubbleHost(isRunScreen: Boolean) {
 }
 
 @Composable
-private fun RunScreenContent(runs: List<RunEntry>, onClose: () -> Unit, onSendToChat: () -> Unit) {
+private fun RunScreenContent(isVisible: Boolean, runs: List<RunEntry>, onClose: () -> Unit, onSendToChat: () -> Unit) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val prefs = remember { RunPanelPrefs(context) }
@@ -131,12 +134,15 @@ private fun RunScreenContent(runs: List<RunEntry>, onClose: () -> Unit, onSendTo
     var folder by remember { mutableStateOf(prefs.folder ?: activeProject?.path ?: "") }
     var filter by remember { mutableStateOf(CommandFilter.PROJECT) }
     var refreshKey by remember { mutableIntStateOf(0) }
-    var projectConfigs by remember { mutableStateOf<List<RunConfiguration>>(emptyList()) }
-    var projectFileBroken by remember { mutableStateOf(false) }
-    var globalConfigs by remember { mutableStateOf<List<RunConfiguration>>(emptyList()) }
+    val runtime = RunConfigManager.target
+    var project by remember(folder, runtime) { mutableStateOf<RunProfiles?>(null) }
+    var globalFile by remember { mutableStateOf<RunProfiles?>(null) }
+    val projectConfigs = project?.commands.orEmpty()
+    val globalConfigs = globalFile?.commands.orEmpty()
+    var saving by remember { mutableStateOf(false) }
     var suggested by remember { mutableStateOf<List<RunTemplateGroup>>(emptyList()) }
     var loading by remember { mutableStateOf(false) }
-    var editing by remember { mutableStateOf<CommandEdit?>(null) }
+    var editing by remember(folder, runtime) { mutableStateOf<CommandEdit?>(null) }
     var showBrowser by remember { mutableStateOf(false) }
     val selectedRunId by RunPanel.selectedRunId.collectAsState()
     val selectedRun = runs.find { it.id == selectedRunId }
@@ -146,22 +152,17 @@ private fun RunScreenContent(runs: List<RunEntry>, onClose: () -> Unit, onSendTo
     // A PC that doesn't give the phone a shell: its folders can't be run in from here
     val cannotRun = AuthPreferences.currentRemoteMode && !AuthPreferences.remoteShell
 
-    LaunchedEffect(folder, refreshKey) {
-        if (folder.isBlank()) {
-            projectConfigs = emptyList(); suggested = emptyList()
-        } else {
-            loading = true
-            val loaded = RunConfigManager.loadProject(folder)
-            projectFileBroken = loaded == null
-            projectConfigs = loaded.orEmpty()
-            suggested = RunTemplates.detect(context, folder)
-            loading = false
-        }
-        globalConfigs = RunConfigManager.loadGlobal(context)
+    LaunchedEffect(folder, runtime, refreshKey) {
+        loading = true
+        suggested = emptyList()
+        project = if (folder.isBlank()) null else RunConfigManager.loadProject(folder)
+        globalFile = RunConfigManager.loadGlobal(context)
+        if (folder.isNotBlank()) suggested = RunTemplates.detect(context, folder)
+        loading = false
     }
     // Opening a folder with nothing saved yet: show what can be run in it
     LaunchedEffect(folder, loading) {
-        if (!loading && projectConfigs.isEmpty() && suggested.isNotEmpty() && filter == CommandFilter.PROJECT) filter = CommandFilter.SUGGESTED
+        if (!loading && project?.error == null && projectConfigs.isEmpty() && suggested.isNotEmpty() && filter == CommandFilter.PROJECT) filter = CommandFilter.SUGGESTED
     }
 
     fun pickFolder(path: String) {
@@ -173,47 +174,79 @@ private fun RunScreenContent(runs: List<RunEntry>, onClose: () -> Unit, onSendTo
         requestedFolder?.let { pickFolder(it); RunPanel.requestedFolder.value = null }
     }
 
-    fun start(name: String, command: String, cwd: String?, env: Map<String, String>? = null, args: List<String>? = null) {
+    val reviewBuild = rememberBuildReview()
+    var quick by remember(isVisible, folder, runtime) { mutableStateOf(false) }
+    fun runHere(name: String, resolved: RunCommand): Boolean {
+        if (runtime != RunConfigManager.target || AuthPreferences.currentRemoteMode && !AuthPreferences.remoteShell) return false
+        val path = folder
+        reviewBuild(resolved) {
+            if (folder == path && runtime == RunConfigManager.target) {
+                val run = RunManager.start(context, name, resolved)
+                if (path.isNotBlank()) prefs.remember(path)
+                RunPanel.selectedRunId.value = run.id
+                showRuns = true
+            }
+        }
+        return true
+    }
+    if (quick && isVisible) QuickCommandsDialog(runtime, folder, onRun = if (cannotRun) null else ::runHere) {
+        quick = false
+    }
+    fun start(config: RunConfiguration) {
         if (cannotRun) {
             ai.antigem.ui.components.AppToastHelper.showToast(
                 L.run.screen.thisPcDoesntLetThePhone, ai.antigem.ui.components.ChatToastType.ERROR
             )
             return
         }
-        val resolved = RunConfigManager.resolveVariables(command, null, folder)
-        val withArgs = if (args.isNullOrEmpty()) resolved else resolved + " " + args.joinToString(" ") { shellQuote(it) }
-        val exports = env.orEmpty().entries.joinToString("") { (k, v) -> "export $k=${shellQuote(v)}\n" }
-        val run = RunManager.start(context, name, exports + withArgs, resolveCwd(cwd, folder))
-        if (folder.isNotBlank()) prefs.remember(folder)
-        RunPanel.selectedRunId.value = run.id
-        showRuns = true
+        val resolved = RunCommand.resolve(config, folder)
+        if (resolved == null || runtime != RunConfigManager.target) {
+            ai.antigem.ui.components.AppToastHelper.showToast(L.run.screen.checkRunProfile, ai.antigem.ui.components.ChatToastType.ERROR)
+            return
+        }
+        runHere(config.name, resolved)
+    }
+
+    fun updateProfiles(change: suspend (RunProfiles?, RunProfiles?) -> Boolean) {
+        if (saving) return
+        val before = project
+        val globalBefore = globalFile
+        saving = true
+        scope.launch {
+            try {
+                if (change(before, globalBefore)) {
+                    editing = null
+                    refreshKey++
+                } else {
+                    ai.antigem.ui.components.AppToastHelper.showToast(
+                        L.run.screen.profileSaveFailed, ai.antigem.ui.components.ChatToastType.ERROR
+                    )
+                }
+            } finally {
+                saving = false
+            }
+        }
     }
 
     fun saveCommand(edit: CommandEdit, config: RunConfiguration, global: Boolean) {
-        scope.launch {
-            val ok = if (global) {
-                val list = globalConfigs.filterNot { it.name.equals(edit.originalName ?: config.name, ignoreCase = true) || it.name.equals(config.name, ignoreCase = true) }
-                RunConfigManager.saveGlobal(context, list + config)
-            } else {
-                val list = projectConfigs.filterNot { it.name.equals(edit.originalName ?: config.name, ignoreCase = true) || it.name.equals(config.name, ignoreCase = true) }
-                RunConfigManager.saveProject(folder, list + config)
+        updateProfiles { local, shared ->
+            val to = if (global) shared else local
+            val from = if (edit.wasGlobal) shared else local
+            val move = edit.originalName != null && edit.wasGlobal != global
+            val commands = to?.commands.orEmpty().filterNot {
+                (!move && it.name.equals(edit.originalName, ignoreCase = true)) || it.name.equals(config.name, ignoreCase = true)
             }
-            // moved between Project and Global: drop it from where it was
-            if (ok && edit.originalName != null && edit.wasGlobal != global) {
-                if (edit.wasGlobal) RunConfigManager.saveGlobal(context, globalConfigs.filterNot { it.name == edit.originalName })
-                else RunConfigManager.saveProject(folder, projectConfigs.filterNot { it.name == edit.originalName })
-            }
-            if (!ok) ai.antigem.ui.components.AppToastHelper.showToast(L.run.screen.couldntSaveTheCommand, ai.antigem.ui.components.ChatToastType.ERROR)
+            if (!RunConfigManager.save(to, commands + config)) return@updateProfiles false
             filter = if (global) CommandFilter.GLOBAL else CommandFilter.PROJECT
-            refreshKey++
+            // A failed move leaves a copy in both places rather than losing the original.
+            !move || RunConfigManager.save(from, from?.commands.orEmpty().filterNot { it.name == edit.originalName })
         }
     }
 
     fun deleteCommand(config: RunConfiguration, global: Boolean) {
-        scope.launch {
-            if (global) RunConfigManager.saveGlobal(context, globalConfigs.filterNot { it.name == config.name })
-            else RunConfigManager.saveProject(folder, projectConfigs.filterNot { it.name == config.name })
-            refreshKey++
+        updateProfiles { local, shared ->
+            val from = if (global) shared else local
+            RunConfigManager.save(from, from?.commands.orEmpty().filterNot { it.name == config.name })
         }
     }
 
@@ -252,20 +285,21 @@ private fun RunScreenContent(runs: List<RunEntry>, onClose: () -> Unit, onSendTo
                         loading = loading,
                         cannotRun = cannotRun,
                         projectConfigs = projectConfigs,
-                        projectFileBroken = projectFileBroken,
+                        projectError = project?.error,
+                        globalError = globalFile?.error,
                         globalConfigs = globalConfigs,
                         suggested = suggested,
                         onPickFolder = ::pickFolder,
                         onBrowse = { showBrowser = true },
-                        onRunConfig = { start(it.name, it.command.orEmpty(), it.cwd, it.env, it.args) },
-                        onRunTemplate = { start(it.name, it.command, it.cwd) },
+                        onQuick = { quick = true },
+                        onRunConfig = ::start,
+                        onRunTemplate = { start(it.toConfig()) },
                         onAddTemplate = { t ->
-                            scope.launch {
-                                val list = projectConfigs.filterNot { it.name.equals(t.name, ignoreCase = true) }
-                                if (RunConfigManager.saveProject(folder, list + t.toConfig())) {
-                                    ai.antigem.ui.components.AppToastHelper.showToast(L.run.screen.addedNameToTheProject(t.name))
-                                }
-                                refreshKey++
+                            updateProfiles { local, _ ->
+                                val list = local?.commands.orEmpty().filterNot { it.name.equals(t.name, ignoreCase = true) }
+                                val ok = RunConfigManager.save(local, list + t.toConfig())
+                                if (ok) ai.antigem.ui.components.AppToastHelper.showToast(L.run.screen.addedNameToTheProject(t.name))
+                                ok
                             }
                         },
                         onNew = { editing = CommandEdit(global = filter == CommandFilter.GLOBAL || folder.isBlank()) },
@@ -281,8 +315,9 @@ private fun RunScreenContent(runs: List<RunEntry>, onClose: () -> Unit, onSendTo
         CommandEditorDialog(
             edit = edit,
             canSaveToProject = folder.isNotBlank(),
-            onDismiss = { editing = null },
-            onSave = { cfg, global -> editing = null; saveCommand(edit, cfg, global) }
+            saving = saving,
+            onDismiss = { if (!saving) { editing = null; refreshKey++ } },
+            onSave = { cfg, global -> saveCommand(edit, cfg, global) }
         )
     }
     if (showBrowser) {
@@ -374,11 +409,13 @@ private fun CommandsView(
     loading: Boolean,
     cannotRun: Boolean,
     projectConfigs: List<RunConfiguration>,
-    projectFileBroken: Boolean,
+    projectError: ProfileError?,
+    globalError: ProfileError?,
     globalConfigs: List<RunConfiguration>,
     suggested: List<RunTemplateGroup>,
     onPickFolder: (String) -> Unit,
     onBrowse: () -> Unit,
+    onQuick: () -> Unit,
     onRunConfig: (RunConfiguration) -> Unit,
     onRunTemplate: (RunTemplate) -> Unit,
     onAddTemplate: (RunTemplate) -> Unit,
@@ -399,6 +436,7 @@ private fun CommandsView(
             Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 12.dp, vertical = 4.dp).selectableGroup(),
             horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
+            FilterPill(L.quick.title, selected = false, role = Role.Button, onClick = onQuick)
             CommandFilter.entries.forEach { f ->
                 val count = when (f) {
                     CommandFilter.PROJECT -> usableProject.size
@@ -413,6 +451,10 @@ private fun CommandsView(
             Banner(L.run.screen.thisPcDoesntLetThePhone2, AppColors.warning)
         }
 
+        val profileError = if (filter == CommandFilter.GLOBAL) globalError else projectError
+        if (profileError != null) {
+            Banner(if (profileError == ProfileError.INVALID) L.run.screen.invalidProfiles else L.run.screen.unavailableProfiles, AppColors.danger)
+        }
         LazyColumn(
             Modifier.weight(1f).fillMaxWidth(),
             contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
@@ -426,8 +468,7 @@ private fun CommandsView(
                     if (folder.isBlank()) {
                         item { EmptyHint(L.run.screen.pickAFolderAboveItsCommands) }
                     } else {
-                        if (projectFileBroken) item { Banner(".antigem/run.json in this folder isn't valid JSON. Fix it (or delete it) to see its commands.", AppColors.danger) }
-                        if (usableProject.isEmpty() && !loading && !projectFileBroken) {
+                        if (usableProject.isEmpty() && !loading && projectError == null) {
                             item {
                                 EmptyHint(
                                     if (suggestedCount > 0) "No commands saved for this folder yet. Add your own, or pick one from Suggested ($suggestedCount)."
@@ -445,7 +486,7 @@ private fun CommandsView(
                     }
                 }
                 CommandFilter.GLOBAL -> {
-                    if (globalConfigs.isEmpty()) {
+                    if (globalConfigs.isEmpty() && globalError == null) {
                         item { EmptyHint(L.run.screen.globalCommandsWorkInAnyFolder) }
                     }
                     itemsIndexed(globalConfigs, key = { i, c -> "g:$i:" + c.name }) { _, cfg ->
@@ -672,6 +713,7 @@ private data class CommandEdit(
 private fun CommandEditorDialog(
     edit: CommandEdit,
     canSaveToProject: Boolean,
+    saving: Boolean,
     onDismiss: () -> Unit,
     onSave: (RunConfiguration, Boolean) -> Unit
 ) {
@@ -724,7 +766,7 @@ private fun CommandEditorDialog(
                     TextButton(onClick = onDismiss) { Text(L.common.cancel) }
                     Spacer(Modifier.width(6.dp))
                     Button(
-                        enabled = canSave,
+                        enabled = canSave && !saving,
                         colors = ButtonDefaults.buttonColors(containerColor = ClaudeTerracotta),
                         onClick = {
                             val base = edit.config ?: RunConfiguration(name = name.trim())
@@ -803,7 +845,9 @@ private fun RunsView(
                     Icon(Icons.Outlined.ForwardToInbox, L.run.screen.sendOutputToChat, tint = if (selected.status == RunStatus.FAILED) ClaudeTerracotta else AppColors.editorMuted)
                 }
             }
-            IconButton(onClick = { RunManager.restart(context, selected.id) }) {
+            val reviewBuild = rememberBuildReview()
+            IconButton(onClick = { reviewBuild(selected.profile) { RunManager.restart(context, selected.id) } },
+                enabled = selected.target == RunConfigManager.target && (!AuthPreferences.currentRemoteMode || AuthPreferences.remoteShell)) {
                 Icon(Icons.Filled.Refresh, L.run.screen.runAgain, tint = AppColors.editorText)
             }
         }
@@ -933,27 +977,7 @@ private fun RunBubble(runs: List<RunEntry>, seen: Set<String>) {
 
 // ---------------------------------------------------------------- helpers
 
-private fun isIdeOnly(cfg: RunConfiguration): Boolean {
-    val text = (cfg.command.orEmpty() + " " + cfg.cwd.orEmpty())
-    return IDE_FILE_VARIABLE.containsMatchIn(text)
-}
-
-// Android's regex engine needs the closing brace escaped
-private val IDE_FILE_VARIABLE = Regex("""\$\{file(Basename|BasenameNoExtension|Dirname|Ext)?\}""")
-
-/** A command's folder: the project folder, a sub-folder of it, or an absolute / ~ path. */
-private fun resolveCwd(cwd: String?, folder: String): String {
-    val c = cwd?.trim().orEmpty()
-    if (c.isBlank()) return folder
-    val resolved = RunConfigManager.resolveVariables(c, null, folder)
-    return when {
-        resolved.startsWith("/") || resolved.startsWith("~") -> resolved
-        folder.isBlank() -> resolved
-        else -> folder.trimEnd('/') + "/" + resolved.removePrefix("./")
-    }
-}
-
-private fun shellQuote(s: String) = "'" + s.replace("'", "'\\''") + "'"
+private fun isIdeOnly(cfg: RunConfiguration) = RunCommand.needsFile(cfg)
 
 private fun shortPath(path: String): String =
     path.replace(Regex("^/data/(data|user/0)/[^/]+/files/home"), "~")

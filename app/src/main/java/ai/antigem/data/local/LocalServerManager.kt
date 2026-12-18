@@ -56,7 +56,7 @@ object LocalServerManager {
 
     fun hasServerScript(context: Context): Boolean {
         // the chroot gets this app's Linux bridge at every start (ChrootManager.start)
-        if (ChrootManager.isActive(context)) return true
+        if (LinuxRuntime.phone(context) is LinuxRuntime.Ubuntu) return true
         val binBridge = File(LocalEnvironmentManager.getBinDir(context), "agy_ide_bridge")
         if (binBridge.exists()) return true
         return try {
@@ -240,7 +240,7 @@ object LocalServerManager {
         val authPrefs = AuthPreferences(context)
         // the chroot is a plain Linux system with its own agent paths (Where agents run → Agent paths); blank = where
         // each agent's own installer puts it in the chroot's home
-        val isChroot = ChrootManager.isActive(context)
+        val isChroot = LinuxRuntime.phone(context) is LinuxRuntime.Ubuntu
         val bridgeCmd = if (isChroot) {
             authPrefs.getChrootBridgeBinSync().trim().ifBlank { ChrootManager.BRIDGE_IN_CHROOT }
         } else {
@@ -417,7 +417,7 @@ object LocalServerManager {
         }
 
         val appContext = context.applicationContext
-        if (ChrootManager.isActive(appContext)) {
+        if (LinuxRuntime.phone(appContext) is LinuxRuntime.Ubuntu) {
             startChrootServer(appContext, forceRestart, existingSession)
             return
         }

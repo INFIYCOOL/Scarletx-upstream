@@ -31,7 +31,7 @@ object TerminalExtraKeys {
 
     val MODIFIERS = listOf("CTRL", "ALT", "SHIFT")
     /** Not keys: open the sessions drawer, show/hide the keyboard, paste the clipboard. */
-    val ACTIONS = listOf("DRAWER", "KEYBOARD", "PASTE")
+    val ACTIONS = listOf("DRAWER", "KEYBOARD", "PASTE", "COMMANDS")
     /** Termux keys with no counterpart here (FN; SCROLL needs a newer terminal emulator): left out when read. */
     private val UNSUPPORTED = setOf("FN", "SCROLL")
     val NAVIGATION = listOf("LEFT", "UP", "DOWN", "RIGHT", "HOME", "END", "PGUP", "PGDN")
@@ -105,6 +105,7 @@ object TerminalExtraKeys {
         "DRAWER" -> "☰"
         "KEYBOARD" -> "⌨"
         "PASTE" -> "⎘"
+        "COMMANDS" -> ">_"
         "PGUP" -> L.components.localTerminal.pgup
         "PGDN" -> L.components.localTerminal.pgdn
         "CTRL" -> L.components.localTerminal.ctrl

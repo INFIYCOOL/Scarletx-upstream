@@ -206,7 +206,7 @@ object ChrootManager {
     /** A phone folder to share: absolute, any name (spaces too) but none of the separators of chroot.conf. */
     fun isBindSource(path: String): Boolean {
         val p = path.trimEnd('/')
-        return p.startsWith("/") && p.length in 2..400 && p.none { it == '|' || it == ';' || it.code < 32 } &&
+        return p.startsWith("/") && "//" !in p && p.length in 2..400 && p.none { it == '|' || it == ';' || it.code < 32 } &&
             p.split('/').none { it == ".." || it == "." }
     }
 
@@ -233,7 +233,8 @@ object ChrootManager {
             !isPlainPath(p) -> L.local.chrootManager.useOnlyLettersDigitsAndIn
             !p.startsWith("/data/") -> L.local.chrootManager.theRootfsMustBeOnData
             p.split('/').size < 4 -> L.local.chrootManager.pickAFolderOfItsOwn(BASE_DIR)
-            p == BASE_DIR || p.startsWith("/data/media") || p.startsWith("/data/local/tmp") || p.startsWith("/data/adb") ->
+            p == "$BASE_DIR/droidspaces" || p.startsWith("$BASE_DIR/droidspaces/") ||
+                p == BASE_DIR || p.startsWith("/data/media") || p.startsWith("/data/local/tmp") || p.startsWith("/data/adb") ->
                 L.local.chrootManager.thatFolderIsUsedByAndroid
             else -> null
         }
@@ -760,13 +761,18 @@ object ChrootManager {
      * Arguments of a terminal session (/system/bin/sh) that runs [command] in the chroot as its user, or a login
      * shell when there is none. [cwd] is a folder inside the chroot.
      */
-    fun terminalArgs(context: Context, cwd: String?, command: String?, execShellAfterCommand: Boolean, term: String = "xterm-256color"): Array<String> {
+    fun terminalArgs(context: Context, cwd: String?, command: String?, execShellAfterCommand: Boolean,
+                     term: String = "xterm-256color", interactiveLogin: String? = null): Array<String> {
         val install = activeInstall(context) ?: error("No Ubuntu chroot is installed")
         val args = mutableListOf("exec", "--root", install.path, "--user", install.user, "--term", term)
         if (!cwd.isNullOrBlank()) args += listOf("--cwd", b64(cwd))
+        if (interactiveLogin != null && (command.isNullOrBlank() || execShellAfterCommand)) args += "--quick"
         if (!command.isNullOrBlank()) {
-            val full = if (execShellAfterCommand) "$command\nexec \"\${SHELL:-/bin/bash}\" -l" else command
+            val login = interactiveLogin ?: "exec \"\${SHELL:-/bin/bash}\" -l"
+            val full = if (execShellAfterCommand) "$command\n$login" else command
             args += listOf("--cmd", b64(full))
+        } else if (interactiveLogin != null) {
+            args += listOf("--cmd", b64(interactiveLogin))
         }
         return arrayOf("sh", "-c", "exec su -c '${ctlLine(context, args)}'")
     }

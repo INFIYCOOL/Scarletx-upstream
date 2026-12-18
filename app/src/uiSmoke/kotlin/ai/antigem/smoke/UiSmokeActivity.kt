@@ -1,0 +1,149 @@
+package ai.antigem.smoke
+
+import ai.antigem.data.androiddev.*
+import ai.antigem.data.androiddev.AndroidDevManager.Component
+import ai.antigem.data.daemon.ProjectItem
+import ai.antigem.i18n.LanguageManager
+import ai.antigem.theme.ThemeManager
+import ai.antigem.ui.ide.WorkspaceAction
+import ai.antigem.ui.ide.WorkspaceDock
+import ai.antigem.ui.ide.WorkspaceHome
+import ai.antigem.ui.run.QuickCommandsDialog
+import ai.antigem.ui.settings.InstallationProgress
+import ai.antigem.ui.settings.PackageDialog
+import ai.antigem.ui.settings.ProfileEditor
+import android.os.Bundle
+import android.view.Display
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.BackHandler
+import androidx.activity.compose.setContent
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
+
+/** Only built by -PantigemUiSmoke=true. No bootstrap, real shell, downloads, bridge, chroot or installer. */
+class UiSmokeActivity : ComponentActivity() {
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        check(packageName == "dev.kriz84.antigem.uipreview")
+        // Keep this test off the user's main screen, including after a display change.
+        window.decorView.addOnLayoutChangeListener { view, _, _, _, _, _, _, _, _ ->
+            if (view.display?.displayId == Display.DEFAULT_DISPLAY && !isFinishing) finishAndRemoveTask()
+        }
+        LanguageManager.init(this)
+        ThemeManager.init(this)
+        setContent {
+            var dark by remember { mutableStateOf(true) }
+            var language by remember { mutableStateOf(LanguageManager.currentId) }
+            MaterialTheme(colorScheme = if (dark) darkColorScheme() else lightColorScheme()) {
+                key(language) {
+                    SmokePages(
+                        onTheme = { dark = !dark },
+                        onLanguage = {
+                            if (LanguageManager.apply(if (language == "de") "en" else "de")) language = LanguageManager.currentId
+                        }
+                    )
+                }
+            }
+        }
+    }
+}
+
+private fun inventory(): ToolInventory {
+    val target = ToolTarget("Ubuntu 26.04 · UI test", "/opt/antigem/android-sdk", true)
+    val sdk = target.sdk
+    val inventory = listOf(
+        "META\tarch\taarch64", "META\tsdk\t$sdk", "META\tsdkDirectory\tpresent", "META\tcommandLine\tready",
+        "META\tsystemCmake\t4.2.3", "META\tprofile\t.profile", "META\tprofileDigest\tnone", "VAR\tHOME\tdir\t/home/demo",
+        "PKG\tjdk;21\t21\t/jdk21\t/bin/javac\tpresent", "PKG\tjdk;17\t17\t/jdk17\t/bin/javac\tpresent",
+        "PKG\tndk;28.2.13676358\t28.2.13676358\t$sdk/ndk/28.2.13676358\t/bin/clang\tadapter",
+        "PKG\tcmake;3.22.1\t3.22.1\t$sdk/cmake/3.22.1\t/usr/bin/cmake\tmismatch\t4.2.3",
+        "PKG\tplatform-tools\t36.0.0\t$sdk/platform-tools\t/usr/bin/adb\tpresent",
+        "PKG\tbuild-tools;36.0.0\t36.0.0\t$sdk/build-tools/36.0.0\t/bin/aapt2\twrong_host",
+        "APT\t17", "APT\t21", "APT\t25", "END"
+    )
+    val env = checkNotNull(ToolEnvironment.parse(inventory.map { "AGV\t$it" }))
+    val packages = listOf("platform-tools", "platforms;android-35", "platforms;android-36", "platforms;android-37",
+        "build-tools;36.0.0", "build-tools;35.0.0", "cmdline-tools;21.0", "cmake;3.22.1", "cmake;4.1.2",
+        "ndk;27.1.12297006", "ndk;28.2.13676358", "ndk;29.0.14206865")
+    // A real catalog includes a license reference and text. This inert fixture lets the
+    // normal validator reach review. Installation stays disabled in read-only mode.
+    val catalog = AndroidCatalog(
+        packages.associateWith { ToolPackage(it, bytes = 1024L * 1024L, license = "ui-test-only") },
+        licenses = mapOf("ui-test-only" to "UI test only. No packages will be installed."),
+        timestamp = System.currentTimeMillis()
+    )
+    return ToolInventory(target, env, catalog, null)
+}
+
+@Composable
+private fun SmokePages(onTheme: () -> Unit, onLanguage: () -> Unit) {
+    var page by remember { mutableStateOf("") }
+    var result by remember { mutableStateOf("") }
+    val data = remember { inventory() }
+    val state = remember {
+        AndroidDevManager.State(ready = true, chroot = true, filesVersion = "1.2.7", packageApi = 2,
+            installed = setOf(Component.BASE, Component.LAUNCHER, Component.JAVA, Component.CONTAINER))
+    }
+    val home = { page = "" }
+    val folder = "/home/demo/Project"
+    val select: (WorkspaceAction) -> Unit = {
+        when (it) {
+            WorkspaceAction.ENVIRONMENT -> page = "PATH"
+            WorkspaceAction.COMMANDS -> page = "Commands"
+            WorkspaceAction.RUN -> page = "Run"
+            else -> result = it.title
+        }
+    }
+    BackHandler(enabled = page.isNotBlank(), onBack = home)
+    Surface(Modifier.fillMaxSize()) {
+        Column(Modifier.fillMaxSize().systemBarsPadding().padding(12.dp)) {
+            Text("AntiGem UI Test", style = MaterialTheme.typography.titleLarge)
+            if (result.isNotEmpty()) Text(result)
+            if (page.isNotBlank()) TextButton(onClick = home) { Text("Home") }
+            when (page) {
+                "IDE" -> {
+                    WorkspaceHome(ProjectItem("Project", folder), WorkspaceAction.entries, select,
+                        Modifier.fillMaxWidth().weight(1f))
+                    WorkspaceDock(WorkspaceAction.entries, false, select)
+                }
+                "Progress" -> Column(Modifier.verticalScroll(rememberScrollState())) {
+                    InstallationProgress(state.copy(task = "batch", batch = listOf(Component.SDK),
+                        reviewedPackages = listOf("ndk;27.1.12297006", "ndk;29.0.14206865"),
+                        installing = Component.SDK, progress = "35%"),
+                        MaterialTheme.colorScheme.surfaceVariant, BorderStroke(1.dp, MaterialTheme.colorScheme.outline), onStop = home)
+                }
+                "PATH" -> ProfileEditor(checkNotNull(BuildProfile.from(data.target, data.environment)), data.environment,
+                    onSaved = {}, readOnly = true, onClose = home)
+                "Commands", "Run" -> QuickCommandsDialog("ubuntu:demo", folder,
+                    terminal = if (page == "Commands") "Bash 1" else null,
+                    onInsert = if (page == "Commands") ({ line -> result = "Insert · $line"; true }) else null,
+                    onRun = { name, command -> result = "$name · ${command.command}"; true },
+                    onClose = home)
+                "NDK", "SDK", "JDK", "Tools" -> {
+                    val parts = when (page) {
+                        "NDK" -> listOf(Component.NDK)
+                        "SDK" -> listOf(Component.SDK)
+                        "JDK" -> listOf(Component.JAVA)
+                        else -> emptyList()
+                    }
+                    PackageDialog(parts, state, readOnly = data, onClose = home)
+                }
+                else -> Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Row {
+                        TextButton(onClick = onTheme) { Text("Dark / Light") }
+                        TextButton(onClick = onLanguage) { Text("EN / DE · ${LanguageManager.currentId}") }
+                    }
+                    for (label in listOf("NDK", "SDK", "JDK", "Tools", "PATH", "Progress", "Commands", "Run", "IDE")) {
+                        OutlinedButton(onClick = { page = label; result = "" }, modifier = Modifier.fillMaxWidth()) { Text(label) }
+                    }
+                }
+            }
+        }
+    }
+}

@@ -79,8 +79,9 @@ data class ChrootConfig(
             customDns = values["DNS_CUSTOM"].orEmpty().split(',').map { it.trim() }.filter { it.isNotEmpty() },
             binds = values["BINDS"].orEmpty().split(';').mapNotNull { entry ->
                 val parts = entry.split('|')
-                if (parts.size < 2 || parts[0].isBlank() || parts[1].isBlank()) null
-                else ChrootBind(parts[0], parts[1], parts.getOrNull(2) == "ro")
+                if (parts.size != 3 || parts[0].isBlank() || parts[1].isBlank() ||
+                    (parts[2] != "ro" && parts[2] != "rw")) null
+                else ChrootBind(parts[0], parts[1], parts[2] == "ro")
             }
         )
     }
@@ -196,7 +197,13 @@ data class ChrootStatus(
     val error: String? = null,
     /** The install this status is of. */
     val path: String = ""
-)
+) {
+    /** A writable parent directory is not evidence that the configured share is mounted. */
+    fun mountFor(bind: ChrootBind): ChrootMount? {
+        val target = path.trimEnd('/') + bind.target.trimEnd('/')
+        return mounts.lastOrNull { it.mountPoint == target }
+    }
+}
 
 data class ChrootUsage(val totalKb: Long, val partsKb: Map<String, Long>)
 

@@ -10,11 +10,14 @@
 .DS_Store
 /build
 /captures
+# Private screenshots shared during development
+/Screenshots/
 .externalNativeBuild
 .cxx
 local.properties
 *.jks
 *.keystore
+*.[pP]12
 release.jks
 
 # Go Daemon & Bridge Build Outputs

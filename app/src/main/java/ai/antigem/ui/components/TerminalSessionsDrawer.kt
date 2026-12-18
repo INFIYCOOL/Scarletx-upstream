@@ -33,8 +33,10 @@ import androidx.compose.foundation.systemGestureExclusion
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.Delete
+import androidx.compose.material.icons.outlined.Dns
 import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.Keyboard
+import androidx.compose.material.icons.outlined.Terminal
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.outlined.StopCircle
 import androidx.compose.material3.AlertDialog
@@ -296,6 +298,8 @@ fun TerminalSessionsDrawer(
     /** The stop icon, after the user confirms: closes every session and stops their processes. */
     onCloseAllSessions: () -> Unit,
     /** The gear; null = no gear (no settings screen where this terminal runs). */
+    onCommands: () -> Unit,
+    onDroidspaces: () -> Unit,
     onOpenSettings: (() -> Unit)?
 ) {
     var renaming by remember { mutableStateOf<LocalPtySession?>(null) }
@@ -350,6 +354,16 @@ fun TerminalSessionsDrawer(
                     }
 
                     HorizontalDivider(thickness = 0.5.dp, color = AppColors.editorText.copy(alpha = 0.15f))
+                    TextButton(onClick = { state.snapClosed(); onDroidspaces() }, enabled = canCreateSession,
+                        modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
+                        Icon(Icons.Outlined.Dns, null, tint = AppColors.editorText)
+                        Text(L.droidspaces.newShell, Modifier.padding(start = 8.dp), color = AppColors.editorText)
+                    }
+                    TextButton(onClick = { state.snapClosed(); onCommands() },
+                        modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
+                        Icon(Icons.Outlined.Terminal, null, tint = AppColors.editorText)
+                        Text(L.quick.title, Modifier.padding(start = 8.dp), color = AppColors.editorText)
+                    }
                     // settings (only where the terminal has a settings screen), keyboard, new session, close all
                     Row(modifier = Modifier.fillMaxWidth().height(48.dp)) {
                         if (onOpenSettings != null) {
@@ -374,7 +388,7 @@ fun TerminalSessionsDrawer(
                         )
                         DrawerButton(
                             icon = Icons.Outlined.Add,
-                            contentDescription = L.components.terminalSessionsDrawer.newSession,
+                            contentDescription = newTerminalLabel(L.components.terminalSessionsDrawer.newSession),
                             modifier = Modifier.weight(1f),
                             enabled = canCreateSession,
                             onClick = {
@@ -487,7 +501,7 @@ private fun DrawerSessionRow(
     ) {
         // like Termux: an ended session is struck through, in red
         Text(
-            text = title,
+            text = session.tabLabel(title),
             fontSize = 14.sp,
             fontWeight = if (isActive) FontWeight.Bold else FontWeight.Normal,
             color = if (exited) AppColors.danger else if (isActive) ClaudeTerracotta else Color.White,

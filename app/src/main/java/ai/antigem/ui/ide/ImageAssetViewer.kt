@@ -31,6 +31,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import ai.antigem.data.preferences.AuthPreferences
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
@@ -83,7 +84,26 @@ fun ImageAssetViewer(
     }
 
     // Direct local file if readable, else HTTP daemon endpoint
-    val imageSource = remember(fileObj, imageUrl) {
+    val workspace = LocalIdeWorkspace.current
+    val inGuest = workspace.guest != null
+    val status by workspace.status.collectAsState()
+    var guestBytes by remember(filePath) { mutableStateOf<ByteArray?>(null) }
+    LaunchedEffect(filePath, status) {
+        if (inGuest && status == ai.antigem.data.daemon.DaemonStatus.RUNNING) {
+            guestBytes = withContext(Dispatchers.IO) {
+                val request = okhttp3.Request.Builder().url(workspace.files.rawUrl(filePath)).build()
+                try {
+                    workspace.api.okHttpClient.newCall(request).execute().use { response ->
+                        val source = response.body?.source()
+                        if (response.isSuccessful && source != null &&
+                            !source.request(ai.antigem.data.files.IdeFileLauncher.MAX_IMAGE_BYTES + 1))
+                            source.readByteArray() else null
+                    }
+                } catch (_: java.io.IOException) { null }
+            }
+        }
+    }
+    val imageSource = if (inGuest) guestBytes else remember(fileObj, imageUrl) {
         if (fileObj.exists() && fileObj.canRead()) fileObj else imageUrl
     }
 
@@ -97,7 +117,7 @@ fun ImageAssetViewer(
     LaunchedEffect(filePath) {
         withContext(Dispatchers.IO) {
             try {
-                if (fileObj.exists()) {
+                if (!inGuest && fileObj.exists()) {
                     val bytes = fileObj.length()
                     fileSizeText = when {
                         bytes < 1024 -> "$bytes B"

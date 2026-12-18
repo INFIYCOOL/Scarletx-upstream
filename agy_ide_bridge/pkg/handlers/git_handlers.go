@@ -60,6 +60,27 @@ func (h *Handler) GitStatusHandler(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, status)
 }
 
+func (h *Handler) GitOverviewHandler(w http.ResponseWriter, r *http.Request) {
+	var req struct {
+		Project string `json:"project"`
+		Review  string `json:"review"`
+	}
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 16384)).Decode(&req); err != nil || strings.TrimSpace(req.Project) == "" {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "project required"})
+		return
+	}
+	report, err := git.GetOverview(r.Context(), h.resolvePostProjectDir(req.Project), req.Review)
+	if err == git.ErrOverviewChanged {
+		writeJSON(w, http.StatusConflict, map[string]string{"error": "targets changed"})
+		return
+	}
+	if err != nil {
+		writeJSON(w, http.StatusUnprocessableEntity, map[string]string{"error": "repository unavailable"})
+		return
+	}
+	writeJSON(w, http.StatusOK, report)
+}
+
 func (h *Handler) GitInitHandler(w http.ResponseWriter, r *http.Request) {
 	defer func() {
 		if rec := recover(); rec != nil {
@@ -136,6 +157,19 @@ func (h *Handler) GitSetConfigHandler(w http.ResponseWriter, r *http.Request) {
 		Success: true,
 		Output:  "Git configuration updated successfully",
 	})
+}
+
+func (h *Handler) GitQuickRefsHandler(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodGet || strings.TrimSpace(r.URL.Query().Get("project")) == "" {
+		writeJSON(w, http.StatusBadRequest, nil)
+		return
+	}
+	refs, ok := git.ReadQuickRefs(h.resolveProjectDir(r))
+	if !ok {
+		writeJSON(w, http.StatusUnprocessableEntity, nil)
+		return
+	}
+	writeJSON(w, http.StatusOK, refs)
 }
 
 func (h *Handler) GitBranchesHandler(w http.ResponseWriter, r *http.Request) {
@@ -285,10 +319,13 @@ func (h *Handler) GitPushHandler(w http.ResponseWriter, r *http.Request) {
 	}()
 
 	var req models.GitActionReq
-	_ = json.NewDecoder(r.Body).Decode(&req)
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil || strings.TrimSpace(req.Project) == "" {
+		writeJSON(w, http.StatusBadRequest, models.GitActionResult{Error: "project required"})
+		return
+	}
 	projectDir := h.resolvePostProjectDir(req.Project)
 
-	out, err := git.PushWithOutput(projectDir)
+	out, err := git.PushReviewed(projectDir, req.PushReview)
 	if err != nil {
 		writeJSON(w, http.StatusOK, models.GitActionResult{
 			Success: false,

@@ -37,9 +37,15 @@ object RunTemplates {
 
     suspend fun detect(context: Context, folder: String): List<RunTemplateGroup> {
         if (folder.isBlank()) return emptyList()
-        val remote = AuthPreferences.remoteShell
-        val adevReady = remote || File(LocalEnvironmentManager.getBinDir(context), "adev").exists()
+        val remote = AuthPreferences.currentRemoteMode
+        val adevReady = when {
+            remote -> true
+            ai.antigem.data.local.chroot.ChrootManager.isActiveNow() ->
+                RunConfigManager.readText("/usr/local/bin/adev") != null
+            else -> File(LocalEnvironmentManager.getBinDir(context), "adev").canExecute()
+        }
         val adev = if (remote) "" else "adev "
+        val androidGradle = "${adev}./gradlew -Pandroid.builder.sdkDownload=false -Dorg.gradle.java.installations.auto-download=false"
         suspend fun read(rel: String) = RunConfigManager.readText("$folder/$rel")
 
         val groups = mutableListOf<RunTemplateGroup>()
@@ -76,11 +82,11 @@ object RunTemplates {
                             note = L.run.templates.debugBuildsLoadTheirJavascriptFrom
                         )
                     ) + androidApp(
-                        build = "${adev}./gradlew assembleDebug --console=plain",
+                        build = "$androidGradle assembleDebug --console=plain",
                         apk = "app/build/outputs/apk/debug/app-debug.apk", appId = appId, remote = remote, cwd = "android"
                     ) + listOf(
                         RunTemplate(L.run.templates.installNpmPackages, "${adev}npm install"),
-                        RunTemplate(L.run.templates.clean, "${adev}./gradlew clean", cwd = "android")
+                        RunTemplate(L.run.templates.clean, "$androidGradle clean", cwd = "android")
                     ),
                     needsAndroidSetup = !adevReady
                 )
@@ -92,9 +98,9 @@ object RunTemplates {
                     groups += RunTemplateGroup(
                         "Android (Gradle)",
                         androidApp(
-                            build = "${adev}./gradlew assembleDebug --console=plain",
+                            build = "$androidGradle assembleDebug --console=plain",
                             apk = "app/build/outputs/apk/debug/app-debug.apk", appId = appIdOf(appGradle), remote = remote
-                        ) + listOf(RunTemplate(L.run.templates.clean, "${adev}./gradlew clean --console=plain")),
+                        ) + listOf(RunTemplate(L.run.templates.clean, "$androidGradle clean --console=plain")),
                         needsAndroidSetup = !adevReady
                     )
                 } else {

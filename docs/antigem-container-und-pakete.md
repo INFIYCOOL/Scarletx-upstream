@@ -1,0 +1,73 @@
+# Mehrere Linux-Container und Pakete in AntiGem
+
+17.12.2026 · `standalone` und `standalone-dev` auf Basis von 2.0.9 Final · [Gerätetest](antigem-teststand.md) · [Roadmap](antigem-droidspaces-plan.md)
+
+**Dein vorhandenes Ubuntu bleibt erhalten.** Unter **Where agents run → Droidspaces-Engine** hat jeder Gast eine eigene Zeile. Der Name ist entscheidend, denn zwei Instanzen derselben Ubuntu-Version können gleichzeitig laufen. Die App benötigt die separate Droidspaces-APK nicht.
+
+## Einen weiteren Gast erstellen
+
+1. Vor dem ersten Start die Projekte sichern. Ein normal eingerichteter Gast kann das **gesamte `~/projects` des ausgewählten Ubuntu-Chroot** lesen, ändern und löschen. Zwei Gäste haben eigene Systemdateien und Paketdatenbanken, sehen aber dieselben Projekte. Den Pfad im Dialog prüfen. Android-Speicher wird nach Möglichkeit schreibgeschützt eingebunden.
+2. **Container erstellen** antippen. Die Suche findet auch die Systemversion oder die Quelle. Bei einer Netzwerkstörung können die anderen Quellen weiter Ergebnisse liefern. Die Liste lässt sich neu laden. Bei Problemen mit dem Network Interceptor die [Netzwerkhinweise](antigem-droidspaces.md#wenn-die-distributionsliste-nicht-lädt) beachten.
+3. Für einen ersten Versuch bei **Linux Containers** nach **Ubuntu noble** suchen. Alternativ im Droidspaces-Katalog **Ubuntu 24.04 Minimal** wählen. Über **URL · SHA-256** die Downloadadresse und die erwartete Prüfsumme ansehen.
+4. Einen eindeutigen Namen wie `ubuntu-build` vergeben. AntiGem schlägt bei belegten Namen einen freien Namen vor. Kleinbuchstaben, Zahlen und Bindestriche sind erlaubt. Mit einem Buchstaben beginnen, ohne Bindestrich abschließen, höchstens 32 Zeichen verwenden.
+5. Die Option **Privilegierter Container ohne Benutzer-Namespace** für den üblichen Betrieb ausgeschaltet lassen. Der Standard nutzt einen eigenen Benutzer-Namespace und NAT. Bei Loop- und ext4-Unterstützung sind 16, 32, 64 oder 128 GiB möglich. Die angegebene Größe ist die Obergrenze eines wachsenden Abbilds. Das Verzeichnis hat keine eigene Größenbegrenzung.
+6. Installieren und auf das Ende der Prüfung warten. Der neue Gast bleibt zunächst gestoppt. Erst aus seiner eigenen Zeile heraus starten. Schreibzugriff und die **IDE-Bridge in diesem Container** mit den entsprechenden Schaltflächen testen.
+
+### Woher kommen die Abbilder?
+
+Die [Droidspaces-Anleitung im dev-Zweig](https://github.com/ravindu644/Droidspaces-OSS/blob/236271139743997141a1cf079a6b6eff5b879152/Documentation/Usage-Android-App.md#L58-L62) nennt die beiden vorinstallierten Quellen.
+
+| Quelle | Adresse |
+| --- | --- |
+| Droidspaces | <https://raw.githubusercontent.com/Droidspaces/Droidspaces-rootfs-builder/refs/heads/main/rootfs.json> |
+| Linux Containers | <https://raw.githubusercontent.com/Droidspaces/linuxcontainers-mirror/refs/heads/main/rootfs.json> |
+
+Eigene Kataloge im gleichen JSON-Format mit Name und HTTPS-Adresse hinzufügen. Sie bleiben auf dem Gerät gespeichert und lassen sich wieder aus der Liste entfernen. Das Entfernen einer Quelle lässt bereits installierte Systeme unverändert. Nur vertrauenswürdige Herausgeber auswählen. Die Prüfsumme belegt die Übereinstimmung mit dem Katalog. Dessen Herausgeber kann sowohl das Archiv als auch die Prüfsumme austauschen.
+
+Die App filtert nach ARM64 und unterstützt aktuell Installationsprofile für **Ubuntu 22.04, 24.04, 26.04 sowie Debian 12 und 13**. Den Filter **Nur unterstützte Abbilder** ausschalten, um weitere Distributionen samt Grund der Sperre zu sehen. Für OpenWrt und Alpine fehlen passende Konto-, Init- und Paketabläufe. Ein passender Name allein genügt auch bei Ubuntu und Debian nicht. AntiGem prüft Dateigröße bis 2 GiB, SHA-256 und nach dem Entpacken Systemversion, Konto, systemd und benötigte Werkzeuge. Fehler brechen die Einrichtung ab, bevor der Container in der Liste erscheint.
+
+## Sicher das richtige System treffen
+
+Im Terminal zeigt der Tab `DS · Benutzer@Name` oder die Chroot-Kennung. **Neue Droidspaces-Shell** bevorzugt den aktiven DS-Tab, danach den zuletzt bestätigten Gast dieses App-Prozesses. Ist kein Ziel bekannt und die Auswahl mehrdeutig, öffnet sich die Verwaltung. Das normale Plus folgt weiterhin der Standardumgebung. Nach einem Neustart des Gastes den neuen Prozess in der Verwaltung auswählen.
+
+```sh
+hostname
+cat /etc/os-release
+cat /proc/1/comm
+id
+```
+
+Der zweite Ubuntu-Gast im Gerätetest meldete den vergebenen Namen, Ubuntu 24.04.5, `systemd` und UID 1000. Das bisherige Chroot meldet auf diesem Gerät Ubuntu 26.04, `init` und die Android-App-UID. Die **Build-Umgebungen** des ausgewählten Containers werden dort direkt ausgelesen. In einem frischen Gast können `ANDROID_HOME` und `JAVA_HOME` deshalb leer sein.
+
+## Pakete und Werkzeuge
+
+Unter **Where agents run → gewünschte Installation → Verwalten → Pakete und Werkzeuge** die Zielzeile prüfen. Im Gast stehen Benutzer, Name und Prozesskennung, im Chroot Name und Pfad. Für einen Gast zuerst den Container starten.
+
+| Bereich | Was du dort findest |
+| --- | --- |
+| Linux | Grundlagen, Git und SSH, Archive, Dateiverwaltung, Netzwerkdiagnose, eigene APT-Paketnamen und Updates |
+| Entwicklung | Compiler, Python, Node.js, Go, Rust, Clang und Ninja |
+| Android | APT-Pakete wie adb und fastboot, die Build-Umgebung und im aktiven Chroot die Android-Einrichtung mit Versionsauswahl und Werkzeugprüfung |
+| Docker | Docker Engine, Compose und Podman mit Hilfsprogrammen |
+
+Die Auswahl bleibt beim Wechsel der Gruppen erhalten. Vor dem Start die zusammengefasste Liste prüfen. Paketquellen und Versionen hängen vom jeweiligen System ab. Die App kann Pakete zur Installation anfordern. Für laufende Containerdienste im Gast müssen auch Kernel, cgroups, Speicher- und Netzwerktreiber passen. Paketskripte können Dienste starten. Die Auswahl ändert die Isolationsstufe des Gasts nicht.
+
+Im Gast **sudo-Passwort einrichten** öffnen und das eigene Passwort dort zweimal eingeben. Es gibt kein allgemeines AntiGem-Passwort. Bei einer Paketaktion öffnet AntiGem ein separates Terminal für `sudo` und APT. Passwort nur dort eingeben. Die App speichert es nicht. Gast-APT verweigert Paketentfernungen und verwendet keine automatische Zustimmung. Bei einer einzelnen Installation kann APT selbst ohne weitere Rückfrage fortfahren. Der privilegierte Modus ändert die Isolation gegenüber Android. Auch in diesem Modus bleibt die Paketverwaltung an das Gastkonto gebunden.
+
+**Check the tools** ruft die Android-Diagnose auf. Deshalb liegt die Prüfung in der Gruppe **Android**. Für das aktive Chroot führt der Einstieg unter **Android Development** in dieselbe Verwaltung. Projektanforderungen, Test-Builds und IDE-Einstellungen bleiben auf der Entwicklungsseite. Termux behält seinen bisherigen Ablauf.
+
+## Die IDE mit einem Gast verbinden
+
+1. **Where agents run → Droidspaces-Engine** öffnen und den gewünschten laufenden Container antippen. Das normale Konto des Systems auswählen, etwa `ubuntu`. Bei einem bereits eingerichteten, passenden Gast ist keine Neuinstallation nötig.
+2. **IDE mit diesem Container verbinden** wählen. AntiGem prüft den Schreibzugriff mit einer temporären Datei in der Projektfreigabe. Die separate Schaltfläche für den kurzen Bridge-Test prüft die Verbindung einmalig.
+3. Nach der Erfolgsmeldung zur IDE wechseln. In der Kopfzeile muss zum Beispiel **DS · ubuntu@ubuntu-2404** stehen. Die Projektliste und die offenen Tabs gehören zu diesem Gast. Die bisherigen Editor-Tabs bleiben beim Wechsel erhalten.
+4. Über **Projekte** einen Ordner unter `/home/ubuntu/projects` oder eine Datei auswählen. Für einen ersten Versuch einen eigenen Testordner verwenden. Die IDE kann dort Dateien bearbeiten, suchen und den Git-Status lesen. Änderungen in der gemeinsamen Projektfreigabe sind auch im Chroot sichtbar.
+5. Über das Terminalsymbol eine Shell für das Gastprojekt öffnen. Mit `pwd`, `id -u` und `cat /proc/1/comm` Projekt, Benutzer und Init-System prüfen. Für ein unprivilegiertes Standard-Ubuntu sind UID 1000 und `systemd` zu erwarten.
+6. Im Gast setzt die Git-Ansicht ein installiertes `git` voraus. Ein Push verwendet die Git- und SSH-Konfiguration des Gastkontos. AntiGem kopiert keine privaten Schlüssel aus dem Chroot. Mit `git remote -v` im Projekt das Ziel prüfen.
+7. Vor dem Wechsel alle Dateien speichern. Das **×** neben dem Gastnamen trennt die IDE nach Bestätigung und zeigt die vorherige Umgebung wieder an. Der Container läuft weiter. Bei offenen Änderungen warnt die App vor dem Verwerfen.
+
+**Falls die Verbindung abbricht**, bleiben die Tabs im laufenden App-Prozess erhalten. Bei unveränderter Container-PID und Freigabe **Neu verbinden** wählen. Nach einem Neustart des Containers offene Entwürfe zuerst an einen sicheren Ort kopieren. Dann die alte Verbindung schließen und aus der Containerverwaltung neu verbinden. Beim Beenden der App können ungespeicherte Entwürfe verloren gehen.
+
+## Was als Nächstes folgt
+
+Chat, Agenten, die separate Dateiansicht, die Android-SDK-Einrichtung und der Bereich **Run** behalten ihre bisherige Umgebung. In der Gast-IDE sind Run-Profile, Schnellbefehle und die HTML-Vorschau vorerst ausgeblendet. Schnellbefehle bleiben im Gastterminal nutzbar. Die globale Umschaltung und die weiteren Optionen für Mounts, Sicherungen, Netzwerk, Ressourcen und Desktop stehen im [Neun-Schritte-Plan](antigem-droidspaces-plan.md).

@@ -39,8 +39,8 @@ import ai.antigem.i18n.L
  * Kotlin / Java / Jetpack Compose with Gradle, Flutter and React Native, in the proot-distro Ubuntu container of the
  * terminal. It is the same container REA uses, so Java 21 and Node.js are shared.
  *
- * Nothing ships in the APK: the setup scripts live in the antigem_plugins repository
- * (android-dev/skills/android-dev/scripts) and are downloaded into $PREFIX/share/antigem-android when needed. Every
+ * The setup scripts live in the antigem_plugins repository. Debug builds can import a local snapshot
+ * (android-dev/skills/android-dev/scripts) or use the configured download source. Every
  * install step runs `android-setup.sh <step>`, the same script the Android Development skill tells agents to run.
  * Agents build with the `adev` command (a command in the container with the tools on PATH) and create projects
  * with `adev-new`.
@@ -62,9 +62,7 @@ object AndroidDevManager {
     /** Where the setup files go in the Ubuntu chroot. */
     private val CHROOT_SHARE = ChrootSetup.shareDir("antigem-android")
 
-    private const val JAVA_HOME = "usr/lib/jvm/java-21-openjdk-arm64"
     private const val SDK = "root/android-sdk"
-    private const val PLATFORM = "android-36"
 
     /** What the user wants to build; each needs some [Component]s. */
     enum class Framework(val key: String, private val labelText: () -> String, private val descriptionText: () -> String, private val sizeText: () -> String) {
@@ -93,7 +91,7 @@ object AndroidDevManager {
         CONTAINER("container", { L.androiddev.manager.ubuntuContainer }, { L.androiddev.manager.prootDistroAndAnUbuntu24 }, "≈150 MB",
             { L.androiddev.manager.ubuntuChroot }, { L.androiddev.manager.thisPhonesUbuntuChrootTheTools }),
         BASE("base", { L.androiddev.manager.baseTools }, { L.androiddev.manager.curlGitZipUnzipXzPython }, "≈70 MB"),
-        JAVA("java", { "Java 21" }, { L.androiddev.manager.openjdk21HeadlessGradleAndThe }, "≈290 MB"),
+        JAVA("java", { "OpenJDK" }, { L.androiddev.manager.openjdk21HeadlessGradleAndThe }, "≈290 MB"),
         SDK("sdk", { L.androiddev.manager.androidSdk }, { L.androiddev.manager.commandLineToolsTheAndroid16 }, "≈500 MB",
             chrootDescription = { L.androiddev.manager.commandLineToolsTheAndroid162 }),
         LAUNCHER("launcher", { L.androiddev.manager.adevCommands }, { L.androiddev.manager.adevRunsACommandInThe }, "<1 MB",
@@ -108,6 +106,8 @@ object AndroidDevManager {
 
         val label: String get() = chrootLabel?.takeIf { ChrootSetup.install() != null }?.invoke() ?: termuxLabel()
         val description: String get() = chrootDescription?.takeIf { ChrootSetup.install() != null }?.invoke() ?: termuxDescription()
+
+        val versioned: Boolean get() = this == JAVA || this == SDK || this == NDK
 
         val needs: List<Component>
             get() = when (this) {
@@ -139,6 +139,8 @@ object AndroidDevManager {
         val source: String = DEFAULT_SOURCE,
         /** Version of the downloaded setup files, null when not downloaded. */
         val filesVersion: String? = null,
+        val packageApi: Int = 0,
+        val bundledVersion: String? = null,
         /** Newer setup files seen in the source, or null. */
         val filesUpdate: String? = null,
         val installed: Set<Component> = emptySet(),
@@ -150,6 +152,8 @@ object AndroidDevManager {
         val task: String? = null,
         val installing: Component? = null,
         val batch: List<Component> = emptyList(),
+        val reviewedPackages: List<String> = emptyList(),
+        val migrating: Boolean = false,
         val batchIndex: Int = 0,
         val progress: String? = null,
         val log: List<String> = emptyList(),
@@ -173,6 +177,8 @@ object AndroidDevManager {
 
     private lateinit var appContext: Context
     private var job: Job? = null
+    @Volatile private var taskTarget: ToolTarget? = null
+    @Volatile private var taskInstall: ChrootInstall? = null
     private var wakeLock: PowerManager.WakeLock? = null
 
     private val http by lazy {
@@ -216,15 +222,13 @@ object AndroidDevManager {
 
     /** The setup script's `status` in [install] (cached); null when the chroot can't be asked. */
     private suspend fun chrootStatus(install: ChrootInstall, force: Boolean): Map<String, String>? {
-        val fresh = chrootStatusFor == install.path && System.currentTimeMillis() - chrootStatusAt < CHROOT_STATUS_MS
+        val key = "${install.path}:${install.user}"
+        val fresh = chrootStatusFor == key && System.currentTimeMillis() - chrootStatusAt < CHROOT_STATUS_MS
         if (!force && fresh) return chrootStatus
-        var status = ChrootSetup.status(appContext, install, CHROOT_SHARE, "android-setup.sh")
-        // the setup files were downloaded but never copied into this chroot (e.g. it became the runtime later)
-        if (status == null && File(shareDir, "android-setup.sh").exists() && copyFilesToChroot(install)) {
-            status = ChrootSetup.status(appContext, install, CHROOT_SHARE, "android-setup.sh")
-        }
+        // Passive status must not copy scripts, start a stopped chroot or create missing mounts.
+        val status = ChrootSetup.status(appContext, install, CHROOT_SHARE, "android-setup.sh", runningOnly = true)
         chrootStatus = status
-        chrootStatusFor = install.path
+        chrootStatusFor = key
         chrootStatusAt = System.currentTimeMillis()
         return status
     }
@@ -248,6 +252,8 @@ object AndroidDevManager {
                 chroot = true,
                 projectsDir = status["projects"]?.ifBlank { null },
                 filesVersion = filesVersion,
+                packageApi = packageApi(),
+                bundledVersion = bundledVersion,
                 filesUpdate = it.filesUpdate?.takeIf { v -> v != filesVersion },
                 installed = installed,
                 containerName = status["os"]?.ifBlank { null } ?: install.os,
@@ -296,15 +302,24 @@ object AndroidDevManager {
         val installed = buildSet {
             if (File(root, "usr/bin/apt-get").exists()) add(Component.CONTAINER)
             if (File(root, "usr/bin/git").exists() && File(root, "usr/bin/zip").exists() && File(root, "usr/bin/objcopy").exists()) add(Component.BASE)
-            if (File(root, "$JAVA_HOME/bin/javac").exists()) add(Component.JAVA)
-            if (File(sdk, "cmdline-tools/latest/lib/sdkmanager-classpath.jar").exists() && File(sdk, "platforms/$PLATFORM").isDirectory &&
+            if (File(root, "usr/lib/jvm").listFiles().orEmpty().any { dir ->
+                    (dir.name.removePrefix("java-").substringBefore('-').toIntOrNull() ?: 0) >= 17 &&
+                        File(dir, "bin/javac").isFile
+                }) add(Component.JAVA)
+            if (File(sdk, "cmdline-tools/latest/lib/sdkmanager-classpath.jar").isFile &&
+                File(sdk, "platforms").listFiles().orEmpty().any { File(it, "android.jar").isFile } &&
                 File(bin, "aapt2").exists()) add(Component.SDK)
             if (File(bin, "adev").exists() && File(shareDir, "adev-new").exists()) add(Component.LAUNCHER)
             if (File(root, "root/tools/flutter/bin/cache/dart-sdk/bin/dart").exists()) add(Component.FLUTTER)
             if (File(root, "root/tools/flutter/bin/cache/artifacts/engine/android-arm64-release/linux-arm64/gen_snapshot").exists() &&
                 File(bin, "qemu-x86_64").exists()) add(Component.FLUTTER_RELEASE)
             if (File(root, "root/tools/node/bin/node").exists()) add(Component.NODE)
-            if (File(sdk, "ndk-arm64.txt").exists() && File(root, "usr/bin/cmake").exists()) add(Component.NDK)
+            if (File(sdk, "ndk").listFiles().orEmpty().any { dir ->
+                    val host = File(dir, "toolchains/llvm/prebuilt/linux-x86_64")
+                    File(dir, "source.properties").isFile && File(dir, ".antigem-ready").isFile &&
+                        File(host, "bin/clang").exists() && (android.os.Build.SUPPORTED_ABIS.firstOrNull() == "x86_64" ||
+                        runCatching { Os.readlink(File(host, "python3/bin/python3").path) }.getOrNull() == "/usr/bin/python3")
+                }) add(Component.NDK)
             if (File(bin, "adb").exists()) add(Component.ADB)
         }
         val flutterVersion = runCatching {
@@ -322,6 +337,8 @@ object AndroidDevManager {
                 chroot = false,
                 projectsDir = projectsPath,
                 filesVersion = filesVersion,
+                packageApi = packageApi(),
+                bundledVersion = bundledVersion,
                 filesUpdate = it.filesUpdate?.takeIf { v -> v != filesVersion },
                 installed = installed,
                 containerName = runCatching {
@@ -348,7 +365,32 @@ object AndroidDevManager {
         }.absolutePath
     }
 
-    // ---------------- setup files (downloaded, never bundled) ----------------
+    // ---------------- setup files ----------------
+
+    private const val BUNDLED_SETUP = "android-dev-setup"
+    private val required = setOf("android-setup.sh", "android-toolchain.sh", "adev", "adev-chroot", "adev-new")
+
+    private fun bundled(name: String) = appContext.assets.open("$BUNDLED_SETUP/$name").bufferedReader().use { it.readText() }
+
+    private val bundledVersion: String? by lazy {
+        if (!BuildConfig.DEBUG) null else runCatching {
+            val index = JSONObject(bundled("files.json"))
+            require(index.optInt("packageApi") == 2)
+            index.getString("version")
+        }.getOrNull()
+    }
+
+    private fun packageApi() = runCatching {
+        val index = JSONObject(File(shareDir, "files.json").readText())
+        val names = index.getJSONArray("files")
+        val scripts = (0 until names.length()).map { names.getString(it) }.toSet()
+        if (scripts.containsAll(required) && required.all { File(shareDir, it).isFile }) index.optInt("packageApi") else 0
+    }.getOrDefault(0)
+
+    fun importBundledSetup() = runTask("files") {
+        check(bundledVersion != null)
+        fetchSetupFiles(useBundle = true)
+    }
 
     fun setSource(source: String) {
         val value = source.trim().ifBlank { DEFAULT_SOURCE }
@@ -366,30 +408,69 @@ object AndroidDevManager {
 
     fun downloadSetupFiles() = runTask("files") { fetchSetupFiles() }
 
-    private suspend fun fetchSetupFiles() {
+    private suspend fun fetchSetupFiles(useBundle: Boolean = false) {
         _state.update { it.copy(progress = L.androiddev.manager.readingTheFileList) }
-        val listUrl = rawUrl("files.json")
-        appendLog(L.androiddev.manager.sourceSource(_state.value.source))
-        appendLog(listUrl)
-        val index = JSONObject(httpGet(listUrl))
+        val origin = _state.value.source
+        suspend fun load(name: String): String {
+            if (useBundle) return bundled(name)
+            check(origin == _state.value.source) { L.androiddev.tools.changed }
+            return httpGet(rawUrl(name))
+        }
+        appendLog(if (useBundle) L.androiddev.tools.importScripts else L.androiddev.manager.sourceSource(origin))
+        val index = JSONObject(load("files.json"))
         val version = index.optString("version").ifBlank { throw IllegalStateException(L.androiddev.manager.filesJsonHasNoVersion) }
         val files = index.optJSONArray("files") ?: throw IllegalStateException(L.androiddev.manager.filesJsonListsNoFiles)
-        shareDir.mkdirs()
-        for (i in 0 until files.length()) {
-            val name = files.getString(i)
-            require(Regex("[A-Za-z0-9._-]+").matches(name)) { "Bad file name in files.json: $name" }
-            _state.update { it.copy(progress = L.androiddev.manager.downloadingNameIndexTotal(name, i + 1, files.length())) }
-            val target = File(shareDir, name)
-            val partial = File(shareDir, "$name.part")
-            partial.writeText(httpGet(rawUrl(name)))
-            if (!partial.renameTo(target)) { partial.copyTo(target, overwrite = true); partial.delete() }
-            if (!name.endsWith(".json")) runCatching { Os.chmod(target.absolutePath, 493) }
-            appendLog("✓ $name")
+        val names = (0 until files.length()).map { files.getString(it) }.distinct()
+        require(names.isNotEmpty() && names.all { Regex("[A-Za-z0-9][A-Za-z0-9._-]*").matches(it) && it != "files.json" })
+        val api = index.optInt("packageApi")
+        if (api == 2 || packageApi() == 2 || useBundle) {
+            require(api == 2 && names.containsAll(required)) { L.androiddev.tools.oldSetup }
         }
-        File(shareDir, "files.json").writeText(index.toString(1))
+        // Download all files before replacing any installed command. The manifest is committed last.
+        val entries = linkedMapOf<String, String>()
+        for ((i, name) in names.withIndex()) {
+            _state.update { it.copy(progress = L.androiddev.manager.downloadingNameIndexTotal(name, i + 1, names.size)) }
+            entries[name] = load(name).also { require(it.isNotBlank()) }
+        }
+        entries["files.json"] = index.toString(1)
+        checkTaskTarget()
+        shareDir.mkdirs()
+        val staging = File(shareDir, ".incoming-${java.util.UUID.randomUUID()}")
+        check(staging.mkdir())
+        val changed = mutableListOf<String>()
+        var rollbackFailed = false
+        try {
+            for ((name, content) in entries) {
+                val file = File(staging, name)
+                file.writeText(content)
+                if (!name.endsWith(".json")) Os.chmod(file.absolutePath, 493)
+            }
+            TermuxRelocation.relocateIfNeeded(appContext, staging)
+            val backup = File(staging, ".backup")
+            check(backup.mkdir())
+            for (name in entries.keys) {
+                val target = File(shareDir, name)
+                if (target.exists()) check(target.isFile && target.renameTo(File(backup, name)))
+                changed.add(name)
+                check(File(staging, name).renameTo(target))
+                appendLog("✓ $name")
+            }
+        } catch (e: Exception) {
+            for (name in changed.asReversed()) {
+                val target = File(shareDir, name)
+                val old = File(staging, ".backup/$name")
+                if (old.exists()) {
+                    if (!old.renameTo(target)) rollbackFailed = true
+                } else target.delete()
+            }
+            throw e
+        } finally {
+            if (!rollbackFailed) staging.deleteRecursively()
+        }
         relocateSetupFiles()
+        checkTaskTarget()
         appendLog(L.androiddev.manager.setupFilesVersionInAbsolutepath(version, shareDir.absolutePath))
-        ChrootSetup.install()?.let { install ->
+        taskInstall?.let { install ->
             if (!filesSupportChroot()) throw IllegalStateException(chrootFilesError())
             if (!copyFilesToChroot(install)) throw IllegalStateException(L.androiddev.manager.couldNotCopyTheSetupFiles)
             appendLog(L.androiddev.manager.copiedIntoTheUbuntuChrootChroot(CHROOT_SHARE))
@@ -423,39 +504,90 @@ object AndroidDevManager {
         return result.sortedBy { it.ordinal }
     }
 
-    /** Installs one component (and what it needs); installs it again when it is already there (repair / update). */
-    fun install(component: Component) = installAll(plan(listOf(component), reinstall = true), single = component)
-
-    /** Installs [components] (already planned) one step after another, stopping at the first failure. */
-    fun installAll(components: List<Component>, single: Component? = null) {
-        if (components.isEmpty()) {
-            report(L.androiddev.manager.everythingSelectedIsAlreadyInstalled)
-            return
+    /** Non-versioned steps are also displayed in the review, in their actual execution order. */
+    internal fun installationSteps(parts: List<Component>, packages: PackagePlan?): List<Component> {
+        val steps = parts.filterNot { it.versioned }.toMutableSet()
+        if (packages != null) {
+            val android = packages.androidPackages.isNotEmpty() || packages.migrate
+            val dependencies = if (android) listOf(Component.BASE, Component.LAUNCHER) else listOf(Component.CONTAINER)
+            steps.addAll(plan(dependencies).filterNot { it.versioned })
+            if (packages.target.arm64 && packages.packages.any { it.group == ToolGroup.PLATFORM_TOOLS }) {
+                // SDK Manager ships x86 executables. The separately displayed adb step supplies host tools.
+                steps.addAll(plan(listOf(Component.ADB)))
+            }
+            // One packages invocation covers every requested revision, including Java before SDK Manager.
+            steps.add(if (android) Component.SDK else Component.JAVA)
         }
-        runTask(single?.step ?: "batch") {
-            // Enough storage for every part (their listed sizes, plus room for apt / npm while they install)?
-            val chroot = ChrootSetup.install()
-            val needed = components.sumOf { if (chroot != null && it == Component.CONTAINER) 0L else StorageSpace.parseSize(it.size) }
-            StorageSpace.shortage(chroot?.let { File(it.path) } ?: appContext.filesDir, needed + StorageSpace.MARGIN_BYTES,
-                if (components.size == 1) components[0].label else L.androiddev.manager.theseComponentscountParts(components.size))?.let {
+        return steps.sortedBy { it.ordinal }
+    }
+
+    /** Execute only the steps and package IDs shown in the confirmation dialog. */
+    internal fun installReviewed(
+        expected: ToolTarget,
+        steps: List<Component>,
+        versions: PackagePlan? = null,
+        inventory: ToolInventory? = null,
+        licensesAccepted: Boolean = false
+    ) {
+        if (steps.isEmpty()) return
+        runTask("batch") {
+            checkTaskTarget()
+            check(taskTarget == expected) { L.androiddev.tools.changed }
+            _state.update { it.copy(batch = steps, reviewedPackages = versions?.packages.orEmpty().map { p -> p.id },
+                migrating = versions?.migrate == true) }
+            val versionSteps = steps.count { it.versioned }
+            check(versionSteps == if (versions == null) 0 else 1) { L.androiddev.tools.choose }
+            val args = if (versions != null) {
+                check(packageApi() == 2) { L.androiddev.tools.oldSetup }
+                val inventoryBefore = requireNotNull(inventory)
+                val env = AndroidToolInspector.environment(appContext, AndroidToolInspector.managedSource())
+                    ?: error(L.androiddev.tools.unavailable)
+                val current = ToolInventory(expected, env, inventoryBefore.catalog, inventoryBefore.project)
+                val ids = versions.packages.mapTo(linkedSetOf()) { it.id }
+                check(current.plan(ids, versions.migrate, versions.repair) == versions && current.issue(versions) == null &&
+                    current.environment.meta["policy"] == inventoryBefore.environment.meta["policy"]) { L.androiddev.tools.changed }
+                versions.arguments(expected, packageApi(), licensesAccepted).joinToString(" ")
+            } else null
+            val needed = steps.filterNot { it.versioned }.sumOf {
+                if (taskInstall != null && it == Component.CONTAINER) 0L else StorageSpace.parseSize(it.size)
+            } + (versions?.knownBytes ?: 0L)
+            StorageSpace.shortage(taskInstall?.let { File(it.path) } ?: appContext.filesDir,
+                needed + StorageSpace.MARGIN_BYTES, L.androiddev.tools.plan)?.let {
                 report(it, isError = true)
                 return@runTask
             }
             if (!_state.value.filesReady) fetchSetupFiles()
-            _state.update { it.copy(batch = components, batchIndex = 0) }
-            for ((i, c) in components.withIndex()) {
+            for ((i, c) in steps.withIndex()) {
+                checkTaskTarget()
                 _state.update { it.copy(installing = c, batchIndex = i) }
-                val label = if (components.size > 1) L.androiddev.manager.stepValueOfComponentscountLabel(i + 1, components.size, c.label) else c.label
-                if (!shellTask("$label…", c.step, 3600)) return@runTask
+                val label = L.androiddev.manager.stepValueOfComponentscountLabel(i + 1, steps.size, c.label)
+                val step = if (c.versioned) {
+                    check(packageApi() == 2 && args != null) { L.androiddev.tools.oldSetup }
+                    args
+                } else c.step
+                if (!shellTask("$label…", step, 3600)) return@runTask
                 refreshNow(force = true)
             }
-            report(if (components.size == 1) L.androiddev.manager.labelInstalled(components[0].label) else L.androiddev.manager.installedComponentscountParts(components.size))
+            if (versions != null) {
+                checkTaskTarget()
+                val env = AndroidToolInspector.environment(appContext, AndroidToolInspector.managedSource())
+                    ?: error(L.androiddev.tools.unavailable)
+                val incomplete = versions.packages.map { it.id }.filterNot { it in env.ready }
+                if (incomplete.isNotEmpty() || (versions.migrate && env.legacyOverride)) {
+                    report(L.androiddev.tools.checkFailed + " " + incomplete.joinToString(), isError = true)
+                    return@runTask
+                }
+                report(L.androiddev.tools.finished + " " + versions.packages.joinToString { it.id })
+            } else report(L.androiddev.manager.installedComponentscountParts(steps.size))
         }
     }
 
-    /** Creates (once) and builds a hello-world app of [framework] in ~/AndroidProjects, to check the setup works. */
-    fun testBuild(framework: Framework) = runTask("test-${framework.key}") {
-        if (shellTask(L.androiddev.manager.buildingALabelHelloWorldThe(framework.label), "test ${framework.key}", 3600)) {
+    /** Called only by the explicit confirmation for sample generation and its wrapper/dependency downloads. */
+    internal fun testBuild(framework: Framework, expected: ToolTarget) = runTask("test-${framework.key}") {
+        checkTaskTarget()
+        check(taskTarget == expected) { L.androiddev.tools.changed }
+        check(packageApi() == 2) { L.androiddev.tools.oldSetup }
+        if (shellTask(L.androiddev.manager.buildingALabelHelloWorldThe(framework.label), "test ${framework.key} --confirm-build", 3600)) {
             refreshNow(force = true)
             report(L.androiddev.manager.labelWorksTheTestApkIs(framework.label, _state.value.testApks[framework.key] ?: testApk(framework)))
         }
@@ -503,7 +635,7 @@ object AndroidDevManager {
     }
 
     fun stop() {
-        val chroot = ChrootSetup.install()
+        val chroot = taskInstall
         if (chroot != null) {
             scope.launch { ChrootSetup.stopScript(appContext, chroot, CHROOT_SHARE) }
         } else {
@@ -557,6 +689,10 @@ object AndroidDevManager {
 
     // ---------------- helpers ----------------
 
+    private fun checkTaskTarget() {
+        check(taskTarget != null && taskTarget == AndroidToolInspector.target()) { L.androiddev.tools.changed }
+    }
+
     private fun runTask(task: String, block: suspend () -> Unit) {
         if (job?.isActive == true) {
             report(L.androiddev.manager.somethingIsAlreadyRunningWaitFor, isError = true)
@@ -567,13 +703,16 @@ object AndroidDevManager {
             report(L.androiddev.manager.reasSetupIsRunningInThe, isError = true)
             return
         }
+        taskTarget = AndroidToolInspector.target()
+        taskInstall = ChrootSetup.install()
         job = scope.launch {
             _state.update {
                 it.copy(task = task, logTask = task, log = emptyList(), progress = null, message = null, isError = false,
-                    installing = null, batch = emptyList(), batchIndex = 0)
+                    installing = null, batch = emptyList(), reviewedPackages = emptyList(), migrating = false, batchIndex = 0)
             }
             acquireWakeLock()
             try {
+                if (task != "plugin") checkTaskTarget()
                 block()
             } catch (e: kotlinx.coroutines.CancellationException) {
                 throw e
@@ -583,6 +722,8 @@ object AndroidDevManager {
                 report(e.message ?: L.androiddev.manager.failed, isError = true)
             } finally {
                 releaseWakeLock()
+                taskInstall = null
+                taskTarget = null
                 pidFile.delete()
                 // also after Stop (the job is cancelled; reading the chroot's status still has to happen)
                 withContext(NonCancellable) { runCatching { refreshNow(force = true) } }
@@ -603,14 +744,17 @@ object AndroidDevManager {
 
     /** Runs `android-setup.sh <step>`, streaming its output into the log; false (and an error message) on failure. */
     private suspend fun shellTask(progress: String, step: String, timeoutSeconds: Long): Boolean {
+        checkTaskTarget()
         val script = File(shareDir, "android-setup.sh")
+        val args = step.split(' ').filter(String::isNotBlank)
         if (!script.exists()) throw IllegalStateException(L.androiddev.manager.theSetupFilesAreMissingTap)
-        ChrootSetup.install()?.let { return chrootTask(it, progress, step, timeoutSeconds) }
+        taskInstall?.let { return chrootTask(it, progress, step, timeoutSeconds) }
         relocateSetupFiles()
         _state.update { it.copy(progress = progress) }
         appendLog("$ bash android-setup.sh $step")
         // $$ is this shell, and exec keeps its PID for the script: Stop kills that process tree
-        val command = "echo \$\$ > '${pidFile.absolutePath}'; exec bash '${script.absolutePath}' $step < /dev/null"
+        val quotedArgs = args.joinToString(" ", transform = ChrootSetup::quote)
+        val command = "echo \$\$ > ${ChrootSetup.quote(pidFile.absolutePath)}; exec bash ${ChrootSetup.quote(script.absolutePath)} $quotedArgs < /dev/null"
         val result = LocalEnvironmentManager.executeCommand(
             command, appContext, timeoutSeconds = timeoutSeconds,
             customEnv = mapOf("DEBIAN_FRONTEND" to "noninteractive"),
@@ -629,6 +773,7 @@ object AndroidDevManager {
     private suspend fun chrootTask(install: ChrootInstall, progress: String, step: String, timeoutSeconds: Long): Boolean {
         if (!filesSupportChroot()) throw IllegalStateException(chrootFilesError())
         if (!copyFilesToChroot(install)) throw IllegalStateException(L.androiddev.manager.couldNotCopyTheSetupFiles2)
+        checkTaskTarget()
         _state.update { it.copy(progress = progress) }
         appendLog("$ bash android-setup.sh $step   (in the Ubuntu chroot, as root)")
         val r = ChrootSetup.runScript(appContext, install, CHROOT_SHARE, "android-setup.sh", step.split(' ').filter { it.isNotBlank() },

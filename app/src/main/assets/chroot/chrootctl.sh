@@ -58,6 +58,7 @@ CMD="$1"
 [ $# -gt 0 ] && shift
 ROOT=""; USER_NAME=""; AS_ROOT=0; CLEAN=0; CWD_B64=""; RUN_B64=""; DNS_ARG=""; TZ_ARG=""; BRIDGE_SRC=""
 TARGET=""; TERM_ARG="xterm-256color"; META_NAME=""; PID_ARG=""; EXTRA_PATH=""; EXEC_FILE=""
+QUICK=0
 while [ $# -gt 0 ]; do
     case "$1" in
         --root) ROOT="$2"; shift 2;;
@@ -66,6 +67,7 @@ while [ $# -gt 0 ]; do
         --clean) CLEAN=1; shift;;
         --cwd) CWD_B64="$2"; shift 2;;
         --cmd) RUN_B64="$2"; shift 2;;
+        --quick) QUICK=1; shift;;
         --dns) DNS_ARG="$2"; shift 2;;
         --tz) TZ_ARG="$2"; shift 2;;
         --bridge) BRIDGE_SRC="$2"; shift 2;;
@@ -87,6 +89,7 @@ check_root_path() {
     [ -n "$R" ] || die "no --root given"
     plain "$R" || die "unsupported characters in the path: $R"
     case "$R" in
+        "$BASE_DIR/droidspaces"|"$BASE_DIR/droidspaces/"*) die "reserved AntiGem container storage";;
         */../*|*/..|*/./*|*/.|*//*) die "the path must be normalized: $R";;
         /data/*) ;;
         *) die "the rootfs must be on /data: $R";;
@@ -265,7 +268,9 @@ sdcard_bind() {
     [ -n "$src" ] || return 0
     safe_target "$t"
     if ! is_mp "$t"; then
-        $MOUNT -o bind "$src" "$t" && [ "$SDCARD_RO" = 1 ] && $MOUNT -o remount,bind,ro "$t"
+        if $MOUNT -o bind "$src" "$t" && [ "$SDCARD_RO" = 1 ]; then
+            readonly_bind "$t"
+        fi
     fi
     return 0
 }
@@ -274,6 +279,66 @@ sdcard_source() {
     for s in /storage/emulated/0 /sdcard /data/media/0; do
         [ -d "$s" ] && { echo "$s"; return 0; }
     done
+}
+
+# Never leave a newly created read-only share writable if the remount fails.
+readonly_bind() {
+    $MOUNT -o remount,bind,ro "$1" && return 0
+    echo "cannot make $1 read-only, detaching it" >&2
+    $UMOUNT -l "$1" || die "cannot detach $1"
+}
+
+# Each entry is src|dst|ro or src|dst|rw. In Android's mksh an unescaped | in
+# a parameter expansion is pattern alternation. Parse once for mounts and backups.
+for_each_bind() (
+    [ -n "$BINDS" ] || return 0
+    bind_action=$1
+    old_ifs=$IFS; IFS=';'
+    set -f  # "Photos [2024]" is a literal folder name
+    set -- $BINDS
+    IFS=$old_ifs
+    for e in "$@"; do
+        case "$e" in *'|'*'|'*) ;; *) continue;; esac
+        bsrc=${e%%\|*}; brest=${e#*\|}
+        bdst=${brest%%\|*}; bmode=${brest#*\|}
+        case "$bmode" in ro|rw) ;; *) echo "skipping bind with invalid mode" >&2; continue;; esac
+        bsrc=${bsrc%/}; bdst=${bdst%/}
+        case "$bsrc" in /?*) ;; *) echo "skipping bind, not a folder path: $bsrc" >&2; continue;; esac
+        case "$bsrc" in *//*|*/..|*/../*|*/.|*/./*) echo "skipping non-normalized bind: $bsrc" >&2; continue;; esac
+        plain "$bdst" || { echo "skipping bind onto $bdst: unsupported characters" >&2; continue; }
+        case "$bdst" in /?*) ;; *) continue;; esac
+        case "$bdst" in *//*|*/..|*/../*|*/.|*/./*) continue;; esac
+        case "$bdst" in
+            /bin|/boot|/dev|/etc|/lib|/lib32|/lib64|/libx32|/proc|/run|/sbin|/sys|/usr|/var|/tmp|/home|/root|/mnt|/media|/opt|/srv|/sdcard|/storage|\
+            /bin/*|/boot/*|/dev/*|/etc/*|/lib/*|/lib32/*|/lib64/*|/libx32/*|/proc/*|/run/*|/sbin/*|/sys/*|/usr/*|/sdcard/*|/storage/*)
+                echo "skipping bind onto $bdst: a folder Ubuntu needs" >&2; continue;;
+        esac
+        "$bind_action" "$bsrc" "$bdst" "$bmode"
+    done
+    return 0
+)
+
+mount_shared_folder() {
+    bsrc=$1; bdst=$2; bmode=$3
+    [ -d "$bsrc" ] || { echo "skipping bind, missing: $bsrc" >&2; return 0; }
+    # a folder holding the rootfs would show the rootfs inside itself
+    case "$ROOT/" in "${bsrc%/}"/*) echo "skipping bind of $bsrc: the rootfs is inside it" >&2; return 0;; esac
+    # one bad folder (e.g. a symlink made in the home) skips that bind, not the whole start
+    if ! ( safe_target "$ROOT$bdst" ); then return 0; fi
+    if ! is_mp "$ROOT$bdst"; then
+        # recursive: a folder with mounts inside it (Android's /apex, a drive folder) comes with them. As a
+        # slave it receives the source's later mounts and never sends the chroot's out (global mode).
+        # Read-only covers the folder's own mount, not other mounts inside it.
+        if $MOUNT --rbind "$bsrc" "$ROOT$bdst" 2>/dev/null || $MOUNT -o rbind "$bsrc" "$ROOT$bdst"; then
+            $MOUNT --make-rslave "$ROOT$bdst" 2>/dev/null || $MOUNT -o rslave "$ROOT$bdst" 2>/dev/null
+            [ "$bmode" != ro ] || readonly_bind "$ROOT$bdst"
+        fi
+    fi
+}
+
+exclude_shared_folder() {
+    # Keep the empty mount point, even when the phone folder isn't currently accessible.
+    printf './%s/*\n' "${2#/}"
 }
 
 do_mounts() {
@@ -321,43 +386,7 @@ do_mounts() {
             sdcard_bind
         fi
     fi
-    # shared folders: "src|dst|ro;src|dst|rw" (the phone folder may have spaces; the path inside is plain)
-    if [ -n "$BINDS" ]; then
-        old_ifs=$IFS; IFS=';'
-        # no globbing: a folder named like "Photos [2024]" is a name, not a pattern
-        set -f
-        set -- $BINDS
-        set +f
-        IFS=$old_ifs
-        for e in "$@"; do
-            bsrc=${e%%|*}; brest=${e#*|}; bdst=${brest%%|*}; bmode=${brest#*|}
-            bsrc=${bsrc%/}; bdst=${bdst%/}
-            case "$bsrc" in /?*) ;; *) echo "skipping bind, not a folder path: $bsrc" >&2; continue;; esac
-            case "$bsrc" in */..|*/../*|*/.|*/./*) echo "skipping bind with . or ..: $bsrc" >&2; continue;; esac
-            plain "$bdst" || { echo "skipping bind onto $bdst: unsupported characters" >&2; continue; }
-            case "$bdst" in /?*) ;; *) continue;; esac
-            case "$bdst" in */..|*/../*|*/.|*/./*) continue;; esac
-            case "$bdst" in
-                /bin|/boot|/dev|/etc|/lib|/lib32|/lib64|/libx32|/proc|/run|/sbin|/sys|/usr|/var|/tmp|/home|/root|/mnt|/media|/opt|/srv|/sdcard|/storage|\
-                /bin/*|/boot/*|/dev/*|/etc/*|/lib/*|/lib32/*|/lib64/*|/libx32/*|/proc/*|/run/*|/sbin/*|/sys/*|/usr/*|/sdcard/*|/storage/*)
-                    echo "skipping bind onto $bdst: a folder Ubuntu needs" >&2; continue;;
-            esac
-            [ -e "$bsrc" ] || { echo "skipping bind, missing: $bsrc" >&2; continue; }
-            # a folder holding the rootfs would show the rootfs inside itself
-            case "$ROOT/" in "${bsrc%/}"/*) echo "skipping bind of $bsrc: the rootfs is inside it" >&2; continue;; esac
-            # one bad folder (e.g. a symlink made in the home) skips that bind, not the whole start
-            if ! ( safe_target "$ROOT$bdst" ); then continue; fi
-            if ! is_mp "$ROOT$bdst"; then
-                # recursive: a folder with mounts inside it (Android's /apex, a drive folder) comes with them. As a
-                # slave it receives the source's later mounts and never sends the chroot's out (global mode).
-                # Read-only covers the folder's own mount, not other mounts inside it.
-                if $MOUNT --rbind "$bsrc" "$ROOT$bdst" 2>/dev/null || $MOUNT -o rbind "$bsrc" "$ROOT$bdst"; then
-                    $MOUNT --make-rslave "$ROOT$bdst" 2>/dev/null || $MOUNT -o rslave "$ROOT$bdst" 2>/dev/null
-                    [ "$bmode" = ro ] && $MOUNT -o remount,bind,ro "$ROOT$bdst"
-                fi
-            fi
-        done
-    fi
+    for_each_bind mount_shared_folder || die "failed to set up shared folders"
     return 0
 }
 
@@ -486,21 +515,33 @@ b64d() { printf '%s' "$1" | $BASE64 -d 2>/dev/null; }
 # the script a session runs inside the chroot: environment, folder, command (removes itself first). Created with
 # O_EXCL (set -C) so a symlink left in /tmp cannot redirect this root write.
 write_exec_file() {  # $1 = uid, $2 = gid
-    [ -d "$ROOT/tmp" ] || mkdir -p "$ROOT/tmp"
-    chmod 1777 "$ROOT/tmp" 2>/dev/null
+    if [ "$CMD" != exec-running ]; then
+        [ -d "$ROOT/tmp" ] || mkdir -p "$ROOT/tmp"
+        chmod 1777 "$ROOT/tmp" 2>/dev/null
+    fi
     name=".antigem-exec.$$.$RANDOM"
     f="$ROOT/tmp/$name"
     rm -f "$f" 2>/dev/null
-    ( set -C; : > "$f" ) 2>/dev/null || die "cannot create $f"
+    ( umask 077; set -C; : > "$f" ) 2>/dev/null || die "cannot create $f"
     cwd=""
     [ -n "$CWD_B64" ] && cwd=$(b64d "$CWD_B64")
     # ls's colors, once per user (a marker in .antigem, made like the file above: never through a symlink): see below
     lsfix=0
-    if [ "$1" != 0 ] && [ -d "$META" ] && [ ! -e "$META/dircolors.$1" ] && [ ! -L "$META/dircolors.$1" ]; then
+    if [ "$CMD" != exec-running ] && [ "$1" != 0 ] && [ -d "$META" ] && [ ! -e "$META/dircolors.$1" ] && [ ! -L "$META/dircolors.$1" ]; then
         ( set -C; : > "$META/dircolors.$1" ) 2>/dev/null && lsfix=1
     fi
     {
         echo "rm -f /tmp/$name"
+        # A tab takes a private snapshot. The user shell reads it as data on fd 9.
+        # Only rows starting with a lowercase letter can pass the quoted delimiter.
+        table="${SELF%/files/chroot/chrootctl.sh}/no_backup/quick-bash-v1"
+        if [ "$QUICK" = 1 ] && [ "$1" != 0 ] && [ -f "$table" ] && [ ! -L "$table" ]; then
+            echo '__ag_open_table() {'
+            echo "exec 9<<'__ANTIGEM_QUICK_END'"
+            LC_ALL=C sed -n '/^[a-z]/p' "$table"
+            echo '__ANTIGEM_QUICK_END'
+            echo '}'
+        fi
         echo "export TERM=$(sq "$TERM_ARG") COLORTERM=truecolor"
         echo '[ -n "$LANG" ] || export LANG=C.UTF-8'
         # ls without the colored boxes behind some names (777 and sticky folders, setuid files...): unreadable in most
@@ -517,7 +558,9 @@ if [ ! -e "$HOME/.dircolors" ] && command -v dircolors >/dev/null 2>&1; then
 fi
 EOS
         fi
-        echo '[ -r "$HOME/.dircolors" ] && command -v dircolors >/dev/null 2>&1 && eval "$(dircolors -b "$HOME/.dircolors")"'
+        if [ "$CMD" != exec-running ]; then
+            echo '[ -r "$HOME/.dircolors" ] && command -v dircolors >/dev/null 2>&1 && eval "$(dircolors -b "$HOME/.dircolors")"'
+        fi
         if [ -n "$cwd" ]; then echo "cd -- $(sq "$cwd") 2>/dev/null || cd"; else echo "cd"; fi
         if [ -n "$RUN_B64" ]; then b64d "$RUN_B64"; echo; else echo 'exec "${SHELL:-/bin/bash}" -l'; fi
     } >> "$f"
@@ -716,7 +759,12 @@ cmd_dns() {  # the phone's network changed: its DNS servers into resolv.conf (a 
 
 cmd_exec() {
     read_conf
-    start_mounts
+    if [ "$CMD" = exec-running ]; then
+        # A settings refresh may observe the existing namespace only. ns_prefix checks the private holder.
+        if [ "$NS_MODE" != private ] && [ -z "$(mounts_quick)" ]; then die "the chroot is not started"; fi
+    else
+        start_mounts
+    fi
     pre=$(ns_prefix) || exit 1
     # A terminal (stdin is a tty): the root manager starts us in a session without a controlling terminal, and su -c
     # would start yet another one, so bash says "cannot set terminal process group" and has no job control (nor does
@@ -921,14 +969,7 @@ backup_tar() {
         echo "./var/cache/apt/archives/*.deb"
         echo "./var/cache/apt/*.bin"
         # shared folders (their mount points stay, empty)
-        if [ -n "$BINDS" ]; then
-            old_ifs=$IFS; IFS=';'
-            set -f
-            set -- $BINDS
-            set +f
-            IFS=$old_ifs
-            for e in "$@"; do bt=${e#*|}; bt=${bt%%|*}; bt=${bt%/}; plain "$bt" && [ -n "$bt" ] && echo ".$bt/*"; done
-        fi
+        for_each_bind exclude_shared_folder
         if [ "$CLEAN" = 1 ]; then
             echo "./.antigem"
             echo "./home/*"
@@ -1047,7 +1088,7 @@ case "$CMD" in
             put-meta) cmd_put_meta;;
             start) require_rootfs; cmd_start;;
             dns) require_rootfs; cmd_dns;;
-            exec) require_rootfs; cmd_exec;;
+            exec|exec-running) require_rootfs; cmd_exec;;
             bridge-start) require_rootfs; cmd_bridge_start;;
             bridge-stop) read_conf; bridge_stop; echo "bridge stopped";;
             bridge-log) exec $TAIL -n 400 -f "$RUN/bridge.log";;

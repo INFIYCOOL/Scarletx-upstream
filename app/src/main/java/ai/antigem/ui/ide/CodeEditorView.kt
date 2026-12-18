@@ -28,6 +28,7 @@ class CodeEditorView @JvmOverloads constructor(
     }
 
     private var currentFile = ""
+    private var symbolLanguage: SymbolLanguage? = null
     private var isSettingContentProgrammatically = false
 
     val editor = CodeEditor(context).apply {
@@ -151,7 +152,7 @@ class CodeEditorView @JvmOverloads constructor(
     init {
         addView(editor, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT))
 
-        // Disable auto-completion popup hints
+        // The user can opt into symbol suggestions from the editor menu.
         editor.getComponent(EditorAutoCompletion::class.java).isEnabled = false
         editor.searcher.setCyclicJumping(true)
 
@@ -194,13 +195,14 @@ class CodeEditorView @JvmOverloads constructor(
     fun lineCount(): Int = editor.lineCount.coerceAtLeast(1)
 
     /**
-     * Puts the cursor at the start of [line] (1-based; clamped to the file) and scrolls it into view. Only moves the
+     * Puts the cursor at [line] and [column] (1-based, clamped to the file) and scrolls it into view. Only moves the
      * cursor: the text isn't copied or set again.
      */
-    fun goToLine(line: Int) {
+    fun goToLine(line: Int, column: Int = 1) {
         try {
-            val target = (line - 1).coerceIn(0, lineCount() - 1)
-            editor.setSelection(target, 0)
+            val target = line.coerceIn(1, lineCount()) - 1
+            val offset = (column.coerceAtLeast(1) - 1).coerceAtMost(editor.text.getColumnCount(target))
+            editor.setSelection(target, offset)
             editor.ensureSelectionVisible()
         } catch (e: Exception) {
             Log.e(TAG, "goToLine error", e)
@@ -291,6 +293,12 @@ class CodeEditorView @JvmOverloads constructor(
         }
     }
 
+    internal fun setSuggestions(path: String, index: ai.antigem.data.ide.SymbolIndex?) {
+        val component = editor.getComponent(EditorAutoCompletion::class.java)
+        symbolLanguage?.source = index?.let { path to it }
+        if (component.isEnabled != (index != null)) component.isEnabled = index != null
+    }
+
     fun setFile(fileName: String, content: String) {
         Log.d(TAG, "setFile: requestFile=$fileName, currentFile=$currentFile, editorLength=${editor.text.length}")
         if (currentFile != fileName) {
@@ -301,7 +309,9 @@ class CodeEditorView @JvmOverloads constructor(
                 else -> UniversalCodeLanguage(ext)
             }
             Log.d(TAG, "setFile: setting language ${lang.javaClass.simpleName} for ext=$ext, contentLen=${content.length}")
-            editor.setEditorLanguage(lang)
+            val language = SymbolLanguage(lang)
+            symbolLanguage = language
+            editor.setEditorLanguage(language)
             isSettingContentProgrammatically = true
             try {
                 editor.setText(content)

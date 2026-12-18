@@ -106,6 +106,24 @@ fun X11DesktopScreen(cardBg: Color, cardBorder: BorderStroke, onOpenAdbConnect: 
                 cardBg, cardBorder,
                 badgeColor = if (state.appOk) QuotaGreen else Amber
             ) {
+                if (X11DesktopManager.devBuild) {
+                    if (app != null && !state.appOk) {
+                        Hint(L.settings.x11Desktop.devAppMismatch)
+                    } else {
+                        if (app != null) Mono("Termux:X11 Dev ${app.versionName.orEmpty()}")
+                        if (X11DesktopManager.devApkBundled) {
+                            SearchableSetting(SettingsSection.X11_DESKTOP, L.settings.x11Desktop.devAppBundled,
+                                hint = L.settings.x11Desktop.devAppHint, keywords = "x11 dev apk local") {
+                                Hint(L.settings.x11Desktop.devAppHint)
+                                Button(enabled = !busy, onClick = X11DesktopManager::installApp) {
+                                    Text(L.settings.x11Desktop.devAppBundled)
+                                }
+                            }
+                        } else if (app == null) Hint(L.settings.x11Desktop.devAppMissing)
+                    }
+                    TaskOutput(state, Task.APP)
+                    return@StepCard
+                }
                 when {
                     app == null -> {
                         Hint(L.settings.x11Desktop.antigemsOwnBuildOfTermuxX11)
@@ -157,6 +175,19 @@ fun X11DesktopScreen(cardBg: Color, cardBorder: BorderStroke, onOpenAdbConnect: 
             if (state.chroot) {
                 // the app starts the X server itself and shares its display with the chroot
                 Hint(L.settings.x11Desktop.notNeededInTheUbuntuChroot)
+                return@StepCard
+            }
+            if (X11DesktopManager.devBuild) {
+                if (X11DesktopManager.devCommandBundled) {
+                    SearchableSetting(SettingsSection.X11_DESKTOP, L.settings.x11Desktop.devCommandBundled,
+                        hint = L.settings.x11Desktop.devCommandHint, keywords = "x11 dev termux deb local") {
+                        Hint(L.settings.x11Desktop.devCommandHint)
+                        Button(enabled = !busy, onClick = X11DesktopManager::installCompanion) {
+                            Text(L.settings.x11Desktop.devCommandBundled)
+                        }
+                    }
+                } else if (!state.companionOk) Hint(L.settings.x11Desktop.devCommandMissing)
+                TaskOutput(state, Task.COMPANION)
                 return@StepCard
             }
             Hint(L.settings.x11Desktop.theTerminalPartTheTermuxX11(state.neededCompanion, if (app == null) L.settings.x11Desktop.theTermuxX11Above else L.settings.x11Desktop.theInstalledTermuxX11))
@@ -305,7 +336,7 @@ fun X11DesktopScreen(cardBg: Color, cardBorder: BorderStroke, onOpenAdbConnect: 
             }
         }
 
-        ManualSetupCard(state.desktop, cardBg, cardBorder)
+        if (!X11DesktopManager.devBuild) ManualSetupCard(state.desktop, cardBg, cardBorder)
     }
 }
 

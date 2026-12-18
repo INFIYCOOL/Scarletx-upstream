@@ -149,7 +149,10 @@ fun ReaScreen(
 
         // Step 2: the parts, installed one by one or several at once
         SearchableSetting(SettingsSection.REA, L.common.install, keywords = "jadx apktool ubuntu components") {
-            InstallStep(state, cardBg, cardBorder)
+            Column {
+                Hint(L.androiddev.tools.reaNote)
+                InstallStep(state, cardBg, cardBorder)
+            }
         }
 
         // Step 3: which tools agents see

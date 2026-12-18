@@ -57,6 +57,8 @@ enum class SidebarTab {
 @Composable
 fun ProjectSidebar(
     projects: List<ProjectItem>,
+    selectedTab: SidebarTab,
+    onSelectTab: (SidebarTab) -> Unit,
     activeProject: ProjectItem?,
     fileTree: IdeFileTreeState,
     activeFilePath: String?,
@@ -75,8 +77,7 @@ fun ProjectSidebar(
     onRefreshTree: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    var projectsDropdownExpanded by mutableStateOf(false)
-    var selectedTab by remember { mutableStateOf(SidebarTab.EXPLORER) }
+    var projectsDropdownExpanded by remember { mutableStateOf(false) }
     var showCreateFileDialog by remember { mutableStateOf<String?>(null) } // parentPath
     var isNewFolderMode by remember { mutableStateOf(false) }
     var newItemName by remember { mutableStateOf("") }
@@ -84,7 +85,8 @@ fun ProjectSidebar(
     var showDeleteDialog by remember { mutableStateOf<FileNode?>(null) }
     var showDetailsDialog by remember { mutableStateOf<FileNode?>(null) }
     val treeScope = rememberCoroutineScope()
-    val daemonStatus by ai.antigem.data.daemon.IdeDaemonManager.status.collectAsState()
+    val workspace = LocalIdeWorkspace.current
+    val daemonStatus by workspace.status.collectAsState()
     // bigger buttons and rows while TalkBack is on
     val talkBackOn = rememberTalkBackOn()
 
@@ -243,7 +245,7 @@ fun ProjectSidebar(
                 modifier = Modifier
                     .weight(1f)
                     .a11yMinTouchTarget(talkBackOn)
-                    .selectable(selected = selectedTab == SidebarTab.EXPLORER, role = Role.Tab) { selectedTab = SidebarTab.EXPLORER }
+                    .selectable(selected = selectedTab == SidebarTab.EXPLORER, role = Role.Tab) { onSelectTab(SidebarTab.EXPLORER) }
             ) {
                 Row(
                     modifier = Modifier.padding(vertical = 5.dp),
@@ -272,7 +274,7 @@ fun ProjectSidebar(
                 modifier = Modifier
                     .weight(1f)
                     .a11yMinTouchTarget(talkBackOn)
-                    .selectable(selected = selectedTab == SidebarTab.SOURCE_CONTROL, role = Role.Tab) { selectedTab = SidebarTab.SOURCE_CONTROL }
+                    .selectable(selected = selectedTab == SidebarTab.SOURCE_CONTROL, role = Role.Tab) { onSelectTab(SidebarTab.SOURCE_CONTROL) }
             ) {
                 Row(
                     modifier = Modifier.padding(vertical = 5.dp),
@@ -297,13 +299,15 @@ fun ProjectSidebar(
         }
 
         if (selectedTab == SidebarTab.SOURCE_CONTROL) {
-            GitSourceControlView(
-                activeProject = activeProject,
-                onOpenFileDiff = onOpenFileDiff,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .weight(1f)
-            )
+            // Project changes invalidate open dialogs, edits and in-flight requests to the old repository.
+            key(activeProject?.path, workspace.target) {
+                GitSourceControlView(
+                    activeProject = activeProject,
+                    onOpenFileDiff = onOpenFileDiff,
+                    onOpenTerminal = onOpenTerminal,
+                    modifier = Modifier.fillMaxWidth().weight(1f)
+                )
+            }
         } else {
             // --- 3. Explorer Action Bar (Refresh, New File, New Folder) ---
             Row(
@@ -427,7 +431,7 @@ fun ProjectSidebar(
                                 color = MaterialTheme.colorScheme.onSurface
                             )
                             Spacer(modifier = Modifier.height(4.dp))
-                            val ep = AuthPreferences.currentBridgeHttpUrl.removePrefix("http://").removePrefix("https://")
+                            val ep = workspace.guest?.container?.name ?: workspace.api.baseUrl.removePrefix("http://").removePrefix("https://")
                             Text(
                                 text = L.ide.projectSidebar.checkingEpAutoRetrying(ep),
                                 style = MaterialTheme.typography.bodySmall,
@@ -729,6 +733,7 @@ fun FileTreeNodeItem(
     /** TalkBack is on: a 48dp row and options button. */
     talkBackOn: Boolean = false
 ) {
+    val workspace = LocalIdeWorkspace.current
     val context = LocalContext.current
     val coroutineScope = rememberCoroutineScope()
     var menuExpanded by remember { mutableStateOf(false) }
@@ -900,7 +905,8 @@ fun FileTreeNodeItem(
                                     FileShareHelper.shareFile(
                                         context = context,
                                         filePath = node.path,
-                                        fileName = node.name
+                                        fileName = node.name,
+                                        workspace = workspace
                                     )
                                 }
                             }
@@ -982,7 +988,8 @@ object FileShareHelper {
     suspend fun shareFile(
         context: Context,
         filePath: String,
-        fileName: String
+        fileName: String,
+        workspace: ai.antigem.data.daemon.IdeWorkspace = ai.antigem.data.daemon.IdeDaemonManager
     ) = withContext(Dispatchers.IO) {
         try {
             val localFile = File(filePath)
@@ -995,11 +1002,11 @@ object FileShareHelper {
 
             val shareFile = File(cacheDir, fileName)
 
-            if (localFile.exists()) {
+            if (workspace.guest == null && localFile.exists()) {
                 localFile.copyTo(shareFile, overwrite = true)
             } else {
                 // a file only the bridge sees: streamed to the cache byte for byte (never read whole into memory)
-                val r = ai.antigem.data.files.FileExplorerApi.download(filePath, shareFile)
+                val r = workspace.files.download(filePath, shareFile)
                 if (!r.ok) throw java.io.IOException(r.error ?: "Download failed")
             }
 
