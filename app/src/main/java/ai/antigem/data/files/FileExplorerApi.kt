@@ -82,7 +82,8 @@ enum class ConflictPolicy(val wire: String) { RENAME("rename"), OVERWRITE("overw
  */
 object FileExplorerApi : WorkspaceFiles(ai.antigem.data.daemon.IdeApiClient)
 
-open class WorkspaceFiles internal constructor(private val editor: ai.antigem.data.daemon.EditorApi) {
+open class WorkspaceFiles internal constructor(private val editor: ai.antigem.data.daemon.EditorApi) : ExplorerSource {
+    override val side = ExplorerSide.BRIDGE
     private val isGuest get() = editor !== ai.antigem.data.daemon.IdeApiClient
     private val TAG = "FileExplorerApi"
     private val JSON = "application/json; charset=utf-8".toMediaType()
@@ -166,7 +167,7 @@ open class WorkspaceFiles internal constructor(private val editor: ai.antigem.da
     )
 
     /** Lists a folder. Returns the error text on failure. */
-    suspend fun list(dir: String): Result<ExplorerListing> {
+    override suspend fun list(dir: String): Result<ExplorerListing> {
         val q = if (dir.isBlank()) "" else "?dir=${enc(dir)}"
         val (code, o) = get("/api/fs/browse$q")
         if (code != 200 || o == null || !o.has("currentPath")) {
@@ -177,7 +178,7 @@ open class WorkspaceFiles internal constructor(private val editor: ai.antigem.da
         return Result.success(ExplorerListing(o.optString("currentPath"), o.optString("parentPath"), o.optString("homePath"), entries))
     }
 
-    suspend fun roots(): Pair<String, List<ExplorerRoot>> {
+    override suspend fun roots(): Pair<String, List<ExplorerRoot>> {
         val (code, o) = get("/api/fs/roots")
         if (code != 200 || o == null) return "" to emptyList()
         val arr = o.optJSONArray("roots") ?: JSONArray()
@@ -187,7 +188,7 @@ open class WorkspaceFiles internal constructor(private val editor: ai.antigem.da
         }
     }
 
-    suspend fun stat(path: String): Result<ExplorerStat> {
+    override suspend fun stat(path: String): Result<ExplorerStat> {
         val (code, o) = get("/api/fs/stat?path=${enc(path)}")
         if (code != 200 || o == null || !o.optBoolean("success")) return Result.failure(Exception(o?.err(code) ?: "Details unavailable"))
         return Result.success(
@@ -206,10 +207,10 @@ open class WorkspaceFiles internal constructor(private val editor: ai.antigem.da
         if (code == 200 && o?.optBoolean("success") == true) FsResult(true, o.optString("path").ifBlank { null }, count = o.optInt("files"))
         else FsResult(false, error = o?.err(code) ?: L.files.fileExplorerApi.failed)
 
-    suspend fun create(dir: String, name: String, isDir: Boolean): FsResult =
+    override suspend fun create(dir: String, name: String, isDir: Boolean): FsResult =
         post("/api/fs/new", JSONObject().put("dir", dir).put("name", name).put("isDir", isDir)).let { (c, o) -> simple(c, o) }
 
-    suspend fun rename(path: String, newName: String): FsResult =
+    override suspend fun rename(path: String, newName: String): FsResult =
         post("/api/fs/rename", JSONObject().put("path", path).put("newName", newName)).let { (c, o) -> simple(c, o) }
 
     suspend fun chmod(path: String, mode: String): FsResult =
@@ -225,25 +226,25 @@ open class WorkspaceFiles internal constructor(private val editor: ai.antigem.da
         return FsResult(failed == 0, error = firstError, failed = failed, count = results.length() - failed)
     }
 
-    suspend fun transfer(sources: List<String>, targetDir: String, move: Boolean, conflict: ConflictPolicy): FsResult =
+    override suspend fun transfer(sources: List<String>, targetDir: String, move: Boolean, conflict: ConflictPolicy): FsResult =
         post(
             "/api/fs/transfer",
             JSONObject().put("sources", JSONArray(sources)).put("targetDir", targetDir).put("move", move).put("conflict", conflict.wire)
         ).let { (c, o) -> batch(c, o, sources.size) }
 
-    suspend fun delete(paths: List<String>): FsResult =
+    override suspend fun delete(paths: List<String>): FsResult =
         post("/api/fs/delete", JSONObject().put("paths", JSONArray(paths))).let { (c, o) -> batch(c, o, paths.size) }
 
-    suspend fun compress(sources: List<String>, target: String): FsResult =
+    override suspend fun compress(sources: List<String>, target: String): FsResult =
         post("/api/fs/compress", JSONObject().put("sources", JSONArray(sources)).put("target", target)).let { (c, o) -> simple(c, o) }
 
-    suspend fun extract(path: String, targetDir: String? = null): FsResult {
+    override suspend fun extract(path: String, targetDir: String?): FsResult {
         val (c, o) = post("/api/fs/extract", JSONObject().put("path", path).put("targetDir", targetDir ?: ""))
         return if (c == 200 && o?.optBoolean("success") == true) FsResult(true, o.optString("targetDir"), count = o.optInt("files"))
         else FsResult(false, error = o?.err(c) ?: L.files.fileExplorerApi.extractFailed)
     }
 
-    suspend fun archiveEntries(path: String): Result<Pair<List<ArchiveEntry>, Boolean>> {
+    override suspend fun archiveEntries(path: String): Result<Pair<List<ArchiveEntry>, Boolean>> {
         val (code, o) = get("/api/fs/archive/list?path=${enc(path)}")
         if (code != 200 || o == null || !o.optBoolean("success")) return Result.failure(Exception(o?.err(code) ?: "Cannot read archive"))
         val arr = o.optJSONArray("entries") ?: JSONArray()
@@ -253,7 +254,7 @@ open class WorkspaceFiles internal constructor(private val editor: ai.antigem.da
         )
     }
 
-    suspend fun search(dir: String, query: String, includeHidden: Boolean): Result<Pair<List<ExplorerEntry>, Boolean>> {
+    override suspend fun search(dir: String, query: String, includeHidden: Boolean): Result<Pair<List<ExplorerEntry>, Boolean>> {
         val (code, o) = get("/api/fs/search?dir=${enc(dir)}&q=${enc(query)}&hidden=${if (includeHidden) 1 else 0}", transferClient)
         if (code != 200 || o == null || !o.optBoolean("success")) return Result.failure(Exception(o?.err(code) ?: "Search failed"))
         val arr = o.optJSONArray("items") ?: JSONArray()

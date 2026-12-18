@@ -245,6 +245,41 @@ func registerEditor(mux *http.ServeMux, h *handlers.Handler) {
 	mux.HandleFunc("/api/git/commit/content", h.GitCommitFileContentHandler)
 }
 
+// The Android PTY must keep stdin for the command. Deliver the script separately
+// over the authenticated guest pipe. Only its private name is passed through su.
+// This handler never runs anything and is not on the normal network listener.
+func guestRunFiles(home string) (http.HandlerFunc, func(), error) {
+	dir, err := os.MkdirTemp(home, ".antigem-jobs-")
+	if err != nil {
+		return nil, nil, err
+	}
+	cleanup := func() { _ = os.RemoveAll(dir) }
+	prepare := func(w http.ResponseWriter, r *http.Request) {
+		data, err := io.ReadAll(http.MaxBytesReader(w, r.Body, 256<<10))
+		if err != nil || len(data) == 0 || bytes.IndexByte(data, 0) >= 0 {
+			http.Error(w, "invalid script", http.StatusBadRequest)
+			return
+		}
+		f, err := os.CreateTemp(dir, "run-")
+		if err != nil {
+			http.Error(w, "cannot prepare run", http.StatusInternalServerError)
+			return
+		}
+		name := f.Name()
+		_, writeErr := f.Write(data)
+		if closeErr := f.Close(); writeErr != nil || closeErr != nil {
+			_ = os.Remove(name)
+			http.Error(w, "cannot write run", http.StatusInternalServerError)
+			return
+		}
+		// The guest shell unlinks the script once open. Expire unclaimed jobs as well.
+		time.AfterFunc(time.Minute, func() { _ = os.Remove(name) })
+		w.Header().Set("Cache-Control", "no-store")
+		_, _ = io.WriteString(w, filepath.Base(dir)+"/"+filepath.Base(name))
+	}
+	return prepare, cleanup, nil
+}
+
 // Serve one multiplexed HTTP/2 session over the already opened Droidspaces pipes.
 // No TCP, SSH, hub, terminal, bearer file, agent startup, or reuse of the phone's credentials.
 func guestIDE(input io.Reader, output io.Writer) error {
@@ -269,6 +304,12 @@ func guestIDE(input io.Reader, output io.Writer) error {
 	cfg.WorkspaceDir, cfg.ProjectsBaseDir = dir, dir
 	mux := http.NewServeMux()
 	registerEditor(mux, handlers.NewHandler(cfg, nil))
+	prepare, cleanup, err := guestRunFiles(cfg.HomeDir)
+	if err != nil {
+		return err
+	}
+	defer cleanup()
+	mux.HandleFunc("POST /api/workspace/prepare", prepare)
 	mux.HandleFunc("GET /api/health", func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
 		_ = guestProbe(strings.NewReader(challenge), w)

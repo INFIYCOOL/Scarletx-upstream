@@ -2,6 +2,53 @@
 
 Stand 17.12.2026 · [Übersicht](antigem-integration.md) · [Sicherung und Wiederherstellung](antigem-sichern.md) · [Gitea Actions](antigem-gitea.md)
 
+## Gemeinsame Workspace-Verwaltung auf standalone-dev
+
+**AntiGem-2.0.9-Workspaces.apk** · ARM64-Debug · `ai.antidev` · Version 2.0.9, Code 169 · Build aus `0257a0b8` · Sprachen `e675c4d`. Das Signaturzertifikat stimmt mit dem Sessions-Build überein. Vor dem manuellen Aktualisieren alle Arbeiten speichern und laufende Sitzungen beenden. [Lokalen Standard, aktiven Gast und einzelne Terminalfenster unterscheiden](antigem-container-und-pakete.md#use-this-und-manage-workspace-verstehen).
+
+| Prüfung am 17.12.2026 | Ergebnis |
+| --- | --- |
+| Automatisierte Tests | 157 ausgewählte Android-Unit-Tests in 30 Gruppen, 37 Python-Tests und Tests in 17 Go-Paketen bestanden. Die fünf neuen Tests prüfen die Zuordnung nach Pfad, Konto, Prozesskennung und Manifest sowie die Sperre bei aktiven Gast- oder Remote-Verbindungen. |
+| Virtueller Bildschirm | Separate Test-App auf dem Telefon bei 1080 × 2340 Pixeln und 295 dpi, rund 586 dp Breite. Die echten Zeilen und den Bestätigungsdialog auf Englisch und Deutsch mit zwei Chroots und zwei Containern bedient. Alle vier Zeilen lieferten das erwartete Ziel. Abbrechen behielt den Standard. Bei ungespeicherten IDE-Änderungen blieb die Bestätigung gesperrt. |
+| Umfang der Bedienprobe | [Testansicht](../app/src/uiSmoke/kotlin/ai/antigem/smoke/WorkspacePreview.kt) mit simulierten Aktionen. Den lokalen Standard nur im Arbeitsspeicher der Test-App gewechselt und anschließend den Gast wieder markiert. Kein echter Bridge-Stopp oder App-Neustart. Die Test-App wurde entfernt und das virtuelle Display geschlossen. |
+| Gerät, nur lesend | Beide Gastfreigaben verweisen auf `ubuntu-26.04/home/ubuntu/projects` mit Eigentümer 10459. Gast-PID vor und nach dem Test gleich. [Die Umgebungsprüfung](antigem-droidspaces-plan.md#nächster-schritt-für-die-installation-im-gast) meldete acht Werkzeugpakete im Chroot und null im Ubuntu-Gast. |
+| APK | Signatur, X11-Paar, Archiv, DEX, beide Bridge-Binaries, Engine und BusyBox geprüft. 12.119 englische und 1.716 deutsche Texte, darunter jeweils 173 für Droidspaces. Die Sprachdateien stimmen mit dem Gitea-Buildverweis überein. Die Testansicht fehlt wie vorgesehen in der Dev-APK. |
+| Datei | 97.809.213 Bytes · SHA-256 `6b61213226b9e4ba415de30445f551216fe5d7e0297ffb625c1f785d5696c83b` |
+
+**Nach der Installation** im Terminal neben dem Blitz **Manage workspace** öffnen. Beim bisherigen Ubuntu, beim laufenden Gast und beim gestoppten Debian jeweils **Manage** öffnen und wieder zurückgehen. Für diese Probe genügt das vorhandene Ubuntu. Ein echter Standardwechsel mit Neustart und eine zweite lokale Installation sind noch separat zu prüfen.
+
+## Sitzungsmenü auf standalone-dev
+
+**AntiGem-2.0.9-Sessions.apk** · ARM64-Debug · `ai.antidev` · Version 2.0.9, Code 169 · Build aus `88365d55` · Sprachen `324ecb6`. Das Zertifikat stimmt mit dem Workspace-Build überein. Vor dem manuellen Aktualisieren offene Arbeiten speichern und laufende Sitzungen beenden. [Die beiden Ubuntu-Systeme im Terminal auswählen](antigem-container-und-pakete.md#ein-fenster-im-anderen-ubuntu-öffnen).
+
+| Prüfung am 17.12.2026 | Ergebnis |
+| --- | --- |
+| Automatisierte Tests | 152 ausgewählte Android-Unit-Tests in 29 Gruppen bestanden. Fünf neue Tests prüfen die Zielauswahl bei wechselnden Arbeitsumgebungen, mehreren Chroots und Gästen, fehlenden Installationen, geänderten Konten, Termux und SSH. Außerdem 37 Python-Tests und Tests in 17 Go-Paketen bestanden. |
+| Menü auf dem Gerät | Separate Test-App auf dem virtuellen Display mit 1080 × 2340 Pixeln bei 295 dpi, rund 586 dp Breite. Menüansicht mit Beispielzielen auf Deutsch und Englisch bedient. Chroot bei aktivem Gast zweimal gewählt, dann Gast bei aktivem Chroot. Der Stern blieb jeweils auf der Arbeitsumgebung. Die Zeilen waren 100 Pixel hoch, Termux ohne Installation deaktiviert. |
+| Startparameter | In der Test-App zwei Chroot-Installationen simuliert. Die echte Funktion `ChrootManager.terminalArgs` wählte den vorgegebenen Pfad, das Konto und `--quick`. Das Standardziel blieb erhalten. Ein ausgetauschtes Konto wurde abgewiesen. |
+| Umfang der Bedienprobe | Die Test-App ersetzte die Aktionen für Shell-Start und Verwaltung durch eine Ergebnisanzeige. Kein Root-Befehl für einen Shell-Start, kein Wechsel im laufenden AntiGem. Test-App anschließend entfernt und virtuellen Bildschirm geschlossen. |
+| APK | Signatur, X11-Paar, Archiv, DEX, Engine, BusyBox und beide Bridge-Binaries kontrolliert. 12.108 englische und 1.705 deutsche Texte, darunter jeweils 162 für Droidspaces. Sprachdateien aus dem Gitea-Buildverweis mit den lokalen Fassungen verglichen. |
+| Datei | 93.821.757 Bytes · SHA-256 `3a587391a4c8f627c37a1cac1f52af3cd061ea140843a85491a7bd07168efeb5` |
+
+**Nach der Installation** bei aktivem Gast aus dem Menü neben dem Blitz zwei echte Chroot-Fenster öffnen. In beiden `cat /proc/1/comm` prüfen. Im Chroot dieses Geräts steht `init`, im Gast `systemd`. Einen Schnellbefehl im jeweiligen Fenster einfügen. In der Seitenleiste prüfen, dass das normale Plus weiter den Gast öffnet. Danach über **Arbeitsumgebung verwalten → Trennen** zurückkehren und kontrollieren, dass die bestehenden Fenster erhalten bleiben.
+
+## Gemeinsame Arbeitsumgebung auf standalone-dev
+
+**AntiGem-2.0.9-Workspace.apk** · ARM64-Debug · `ai.antidev` · Version 2.0.9, Code 169 · Build aus `5197874b` · Sprachen `bfc738d`. Das Zertifikat stimmt mit dem Gast-IDE-Build überein. Vor dem manuellen Aktualisieren offene Arbeiten speichern und laufende Sitzungen beenden. [Arbeitsumgebung auswählen und prüfen](antigem-container-und-pakete.md#die-gemeinsame-arbeitsumgebung-testen).
+
+| Prüfung am 17.12.2026 | Ergebnis |
+| --- | --- |
+| Automatisierte Tests | 147 ausgewählte Android-Unit-Tests in 28 Gruppen, davon 43 für Droidspaces. Außerdem 37 Python-Tests und Tests in 17 Go-Paketen bestanden. |
+| Gast auf dem Telefon | Eigenes unprivilegiertes Ubuntu 24.04 mit systemd, NAT, DNS, UID 1000 und separater schreibbarer Projektfreigabe. Der bereits laufende Gast behielt seine Prozess-ID. Testgast, Abbild, Archiv und Testverzeichnis anschließend entfernt. |
+| Dateizugriff | Kotlin-Client und Linux-Bridge des APK-Builds im Testgast geprüft. Anlegen, Kopieren, Umbenennen, Rechte, Dateiinformationen, Suche, ZIP, Entpacken, Lesen und Löschen funktionierten. Dazu Projektbaum, Git, 20 parallele Lesevorgänge und Schreibkonflikte bei lokalen und globalen Run-Profilen. |
+| Run und Terminal | Arbeitsordner, UID, systemd, private Variable und Rückgabewert 17 geprüft. Das einmalige Skript war danach entfernt. Wiederholung desselben Auftrags, falsche Prüfsumme und leeres Skript abgewiesen. Ein Debian-Paket über das Gastterminal gebaut und aus dem Testordner gelesen. Strg+C beendete einen laufenden Auftrag. |
+| Agenten und Ausfall | Ein Testprogramm anstelle des Codex-CLI bestätigte die interaktive Projekt-Shell. Das normale Terminal startete im Gast-Home. Keine Anmeldung bei einem Anbieter. Beim Abbruch der Gast-Bridge blieb der Client offline, bis die Verbindung erneut angefordert wurde. |
+| APK | Signatur, Kennung, X11-Paar, Archiv, DEX, Engine, BusyBox und beide Bridge-Binaries kontrolliert. 12.105 englische und 1.702 deutsche Texte, darunter jeweils 159 für Droidspaces. Sprachdateien aus dem Gitea-Buildverweis mit der lokalen Fassung verglichen. |
+| Datei | 93.821.757 Bytes · SHA-256 `dd03eed29da7d73dcde9f45823b4044bba23052d5225750b468e992b8e475558` |
+| Linux-Bridge im Gast und im APK-Archiv | SHA-256 `e23f68b84dc9863613e82e14febd4bfc45bb41f0cf6904e4f6805f57c3428dd5` |
+
+Offen bleiben die Bedienprobe der neuen Oberfläche auf dem Telefon, der Start mit einer echten Agentenanmeldung und ein vollständiger Android-Projektbuild im Gast. Die Test-APK wurde für die manuelle Installation bereitgestellt. `standalone` bleibt auf dem vorigen Gast-IDE-Stand.
+
 ## Gast-IDE auf standalone und standalone-dev
 
 **AntiGem-2.0.9-DS-IDE.apk** · ARM64-Debug · `ai.antidev` · Version 2.0.9, Code 169 · App `a142422d` · Sprachen `c645355`. Das Zertifikat stimmt mit dem vorigen Container-Build überein. Das Update wird manuell installiert. Vorher Arbeit speichern und die aktive Sitzung beenden.

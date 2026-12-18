@@ -2,7 +2,6 @@ package ai.antigem.ui.run
 
 import ai.antigem.data.androiddev.*
 import ai.antigem.data.ide.RunCommand
-import ai.antigem.data.ide.RunConfigManager
 import ai.antigem.data.preferences.AuthPreferences
 import ai.antigem.i18n.L
 import ai.antigem.ui.settings.DetailLine
@@ -25,7 +24,9 @@ private class PendingBuild(val command: RunCommand, val target: String, val laun
 @Composable
 internal fun rememberBuildReview(): (RunCommand?, () -> Unit) -> Unit {
     val context = LocalContext.current
-    val target = RunConfigManager.target
+    val workspace = ai.antigem.ui.ide.LocalIdeWorkspace.current
+    val guest = workspace.guest
+    val target = workspace.target
     var pending by remember(target) { mutableStateOf<PendingBuild?>(null) }
     val request = pending
     if (request != null) key(request) {
@@ -37,11 +38,15 @@ internal fun rememberBuildReview(): (RunCommand?, () -> Unit) -> Unit {
         val state by AndroidDevManager.state.collectAsState()
         LaunchedEffect(request) {
             try {
-                AndroidDevManager.init(context)
-                AndroidDevManager.refresh()
-                val model = AndroidToolInspector.project(request.command.folder)
+                val model = AndroidToolInspector.project(request.command.folder, workspace.profiles)
                 project = model
-                env = AndroidToolInspector.environment(context, EnvironmentSource.ADEV, model?.settings?.get("Gradle"))
+                env = if (guest != null) {
+                    (AndroidToolInspector.guestEnvironment(context, guest) as? EnvironmentReport.Ready)?.environment
+                } else {
+                    AndroidDevManager.init(context)
+                    AndroidDevManager.refresh()
+                    AndroidToolInspector.environment(context, EnvironmentSource.ADEV, model?.settings?.get("Gradle"))
+                }
             } catch (e: CancellationException) { throw e }
             catch (_: Exception) { env = null }
             finally { checking = false }
@@ -51,7 +56,7 @@ internal fun rememberBuildReview(): (RunCommand?, () -> Unit) -> Unit {
         val conflict = project?.settings?.get("local.properties · sdk.dir")?.trimEnd('/')?.let { it != snapshot?.sdk } == true
         val disabled = snapshot != null && AndroidBuildCheck.downloadDisabled(request.command.command, snapshot, project)
         val blocked = checking || snapshot == null || missing.isNotEmpty() || conflict ||
-            snapshot.legacyOverride || !disabled || state.busy
+            snapshot.legacyOverride || !disabled || (guest == null && state.busy) || !workspace.canRun
         if (packages) {
             PackageDialog(emptyList(), state, request.command.folder) { pending = null }
         } else AlertDialog(
@@ -65,21 +70,23 @@ internal fun rememberBuildReview(): (RunCommand?, () -> Unit) -> Unit {
                         if (missing.isNotEmpty()) DetailLine(t.hintRun, missing.joinToString("\n"), true)
                         if (conflict) ToolNote(t.conflict, true)
                         if (snapshot != null && !disabled) ToolNote(t.enableGuard, true)
-                        if (blocked) OutlinedButton(onClick = { packages = true }, enabled = !state.busy) { Text(t.openVersions) }
-                        ToolNote(t.runHint)
+                        if (blocked && guest != null) ToolNote(L.droidspaces.runTools, true)
+                        if (blocked && guest == null) OutlinedButton(onClick = { packages = true }, enabled = !state.busy) { Text(t.openVersions) }
+                        if (guest == null) ToolNote(t.runHint)
                         ToolProjectDetails(project, snapshot)
                     }
                 }
             },
             confirmButton = { Button(enabled = !blocked, onClick = {
                 pending = null
-                if (request.target == RunConfigManager.target && !AuthPreferences.currentRemoteMode) request.launch()
+                if (request.target == workspace.target && workspace.canRun) request.launch()
             }) { Text(t.continueBuild) } },
             dismissButton = { TextButton(onClick = { pending = null }) { Text(L.common.cancel) } }
         )
     }
     return { command, launch ->
-        if (command != null && !AuthPreferences.currentRemoteMode && AndroidBuildCheck.managed(command.command)) {
+        if (command != null && (guest != null || !AuthPreferences.currentRemoteMode) &&
+            (AndroidBuildCheck.managed(command.command) || guest != null && AndroidBuildCheck.managed("adev ${command.command}"))) {
             pending = PendingBuild(command, target, launch)
         } else launch()
     }

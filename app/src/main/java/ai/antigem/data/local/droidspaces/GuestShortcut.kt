@@ -8,6 +8,8 @@ internal class GuestShortcut {
 
     fun forget() { last = null }
 
+    fun known(activeTab: LinuxRuntime.Guest?) = activeTab ?: last
+
     fun remember(target: LinuxRuntime.Guest) {
         require(target.container.pid != null)
         last = target
@@ -17,7 +19,7 @@ internal class GuestShortcut {
     suspend fun resolve(client: Droidspaces, activeTab: LinuxRuntime.Guest? = null,
                         verifyEngine: suspend () -> Unit): LinuxRuntime.Guest? {
         // A tab switch does not open a new PTY, so the last opened guest may be a different one.
-        val known = activeTab ?: last
+        val known = known(activeTab)
         if (known != null) {
             if (client.stillRunning(known.container)) return known
             forget()

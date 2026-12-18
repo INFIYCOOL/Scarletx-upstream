@@ -59,6 +59,22 @@ open class IdeWorkspace internal constructor(
     }
     internal val target get() = guest?.key ?: ai.antigem.data.ide.RunConfigManager.target
     internal val files = if (guest == null) ai.antigem.data.files.FileExplorerApi else ai.antigem.data.files.WorkspaceFiles(api)
+    internal val scopeId = java.util.UUID.randomUUID().toString()
+    internal val explorerPrefs by lazy {
+        if (guest == null) ai.antigem.data.files.ExplorerPrefs
+        else ai.antigem.data.files.WorkspaceExplorerPrefs("file_explorer_$target")
+    }
+    internal val profiles by lazy {
+        if (guest == null) ai.antigem.data.ide.RunConfigManager else ai.antigem.data.ide.WorkspaceProfiles(this)
+    }
+    internal val canRun: Boolean
+        get() {
+            val active = ai.antigem.data.local.droidspaces.GuestIde.active.value
+            return if (guest == null) active == null && (!ai.antigem.data.preferences.AuthPreferences.currentRemoteMode ||
+                ai.antigem.data.preferences.AuthPreferences.remoteShell)
+            else active?.workspace === this && active.online
+        }
+
     internal fun guestState(connected: Boolean) {
         check(guest != null)
         _status.value = if (connected) DaemonStatus.RUNNING else DaemonStatus.ERROR

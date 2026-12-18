@@ -6,6 +6,8 @@ import ai.antigem.data.daemon.IdeWorkspace
 import ai.antigem.data.daemon.ProjectItem
 import ai.antigem.data.files.ExplorerEntry
 import ai.antigem.data.files.ExplorerListing
+import ai.antigem.data.local.LocalTerminalManager
+import ai.antigem.data.local.droidspaces.GuestAgent
 import ai.antigem.data.local.droidspaces.GuestIde
 import ai.antigem.data.local.droidspaces.GuestIdeSession
 import ai.antigem.i18n.L
@@ -31,8 +33,25 @@ import kotlinx.coroutines.launch
 
 internal val LocalIdeWorkspace = staticCompositionLocalOf<IdeWorkspace> { IdeDaemonManager }
 
+/** Key all remembered paths, in-flight requests and dialogs to the selected connection. */
 @Composable
-internal fun GuestIdeBar(session: GuestIdeSession) {
+internal fun WorkspaceSurface(content: @Composable (IdeWorkspace) -> Unit) {
+    val active by GuestIde.active.collectAsState()
+    val session = active
+    val workspace = session?.workspace ?: IdeDaemonManager
+    key(session) {
+        CompositionLocalProvider(LocalIdeWorkspace provides workspace) {
+            if (session == null) content(workspace)
+            else Column(Modifier.fillMaxSize().statusBarsPadding()) {
+                GuestIdeBar(session)
+                Box(Modifier.weight(1f).fillMaxWidth()) { content(workspace) }
+            }
+        }
+    }
+}
+
+@Composable
+internal fun GuestIdeBar(session: GuestIdeSession, onNavigateToTerminal: (() -> Unit)? = null, showDisconnectLabel: Boolean = false) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val t = L.droidspaces
@@ -51,6 +70,38 @@ internal fun GuestIdeBar(session: GuestIdeSession) {
                     else -> t.ideOffline
                 }, style = MaterialTheme.typography.bodySmall)
             }
+            if (online && onNavigateToTerminal != null) {
+                val project by session.workspace.activeProject.collectAsState()
+                val path = project?.path
+                var choosing by remember(path) { mutableStateOf(false) }
+                var starting by remember { mutableStateOf(false) }
+                TextButton(enabled = !path.isNullOrBlank() && !starting, onClick = { choosing = true }) {
+                    Text(t.agents)
+                }
+                if (choosing && path != null) AlertDialog(
+                    onDismissRequest = { choosing = false },
+                    title = { Text(t.agentStart) },
+                    text = {
+                        LazyColumn {
+                            item { Text(path, style = MaterialTheme.typography.titleSmall) }
+                            item { Text(t.agentHint, modifier = Modifier.padding(vertical = 8.dp)) }
+                            items(GuestAgent.entries) { agent ->
+                                OutlinedButton(modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp), onClick = {
+                                    choosing = false
+                                    starting = true
+                                    scope.launch {
+                                        try {
+                                            if (LocalTerminalManager.openGuestProject(context, session, path, agent))
+                                                onNavigateToTerminal()
+                                        } finally { starting = false }
+                                    }
+                                }) { Text(agent.binary) }
+                            }
+                        }
+                    },
+                    confirmButton = { TextButton(onClick = { choosing = false }) { Text(L.common.cancel) } }
+                )
+            }
             if (!online) TextButton(enabled = !connecting, onClick = {
                 connecting = true
                 scope.launch {
@@ -61,7 +112,9 @@ internal fun GuestIdeBar(session: GuestIdeSession) {
                     finally { connecting = false }
                 }
             }) { Text(t.ideRetry) }
-            IconButton(onClick = { closing = true }, enabled = !connecting) {
+            if (showDisconnectLabel) TextButton(onClick = { closing = true }, enabled = !connecting) {
+                Text(L.common.disconnect)
+            } else IconButton(onClick = { closing = true }, enabled = !connecting) {
                 Icon(Icons.Outlined.Close, t.ideDisconnect)
             }
         }
@@ -90,7 +143,8 @@ internal fun GuestProjectPicker(
     initial: String?,
     onDismiss: () -> Unit,
     onProject: (ProjectItem) -> Unit,
-    onFile: (ExplorerEntry) -> Unit
+    onFile: (ExplorerEntry) -> Unit,
+    folderOnly: Boolean = false
 ) {
     val home = "/home/${requireNotNull(workspace.guest).user.name}/projects"
     var path by remember { mutableStateOf(initial ?: home) }
@@ -123,7 +177,7 @@ internal fun GuestProjectPicker(
                     failed -> Text(L.droidspaces.ideDirectoryError, color = MaterialTheme.colorScheme.error)
                     current == null -> LinearProgressIndicator(Modifier.fillMaxWidth())
                     else -> LazyColumn(Modifier.heightIn(max = 440.dp), state = scroll) {
-                        items(current.entries, key = { it.path }) { entry ->
+                        items(if (folderOnly) current.entries.filter { it.isDir } else current.entries, key = { it.path }) { entry ->
                             Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).clickable {
                                 if (entry.isDir) path = entry.path else onFile(entry)
                             }, verticalAlignment = Alignment.CenterVertically) {

@@ -753,32 +753,33 @@ class MainActivity : ComponentActivity() {
                                         .hiddenWhileOffscreen(currentViewMode == AppViewMode.FILES && !showPageOverview)
                                 ) {
                                     if (hasEverOpenedFiles) {
-                                        ai.antigem.ui.files.FileExplorer(
-                                            stateKey = "screen",
-                                            // server / PC: a "This phone" tab too, to copy and move files between them
-                                            allowPhoneTab = true,
-                                            isVisible = currentViewMode == AppViewMode.FILES,
-                                            onClose = {
-                                                currentViewMode =
-                                                    if (previousViewMode == AppViewMode.FILES) AppViewMode.CHAT else previousViewMode
-                                            },
-                                            onOpenedInIde = {
-                                                previousViewMode = currentViewMode
-                                                currentViewMode = AppViewMode.IDE
-                                            },
-                                            onOpenFolderInIde = { folder ->
-                                                ai.antigem.data.files.IdeFileLauncher.openFolderAsProject(folder)
-                                                chatViewModel.onProjectChanged(folder)
-                                                previousViewMode = currentViewMode
-                                                currentViewMode = AppViewMode.IDE
-                                            },
-                                            onProjectCreated = { proj ->
-                                                ai.antigem.data.daemon.IdeDaemonManager.setActiveProject(proj)
-                                                chatViewModel.onProjectChanged(proj.path)
-                                                previousViewMode = currentViewMode
-                                                currentViewMode = AppViewMode.IDE
-                                            }
-                                        )
+                                        ai.antigem.ui.ide.WorkspaceSurface { workspace ->
+                                            ai.antigem.ui.files.FileExplorer(
+                                                stateKey = "screen",
+                                                allowPhoneTab = workspace.guest == null,
+                                                isVisible = currentViewMode == AppViewMode.FILES,
+                                                onClose = {
+                                                    currentViewMode =
+                                                        if (previousViewMode == AppViewMode.FILES) AppViewMode.CHAT else previousViewMode
+                                                },
+                                                onOpenedInIde = {
+                                                    previousViewMode = currentViewMode
+                                                    currentViewMode = AppViewMode.IDE
+                                                },
+                                                onOpenFolderInIde = { folder ->
+                                                    ai.antigem.data.files.IdeFileLauncher.openFolderAsProject(folder, workspace)
+                                                    if (workspace.guest == null) chatViewModel.onProjectChanged(folder)
+                                                    previousViewMode = currentViewMode
+                                                    currentViewMode = AppViewMode.IDE
+                                                },
+                                                onProjectCreated = { proj ->
+                                                    workspace.setActiveProject(proj)
+                                                    if (workspace.guest == null) chatViewModel.onProjectChanged(proj.path)
+                                                    previousViewMode = currentViewMode
+                                                    currentViewMode = AppViewMode.IDE
+                                                }
+                                            )
+                                        }
                                     }
                                 }
 

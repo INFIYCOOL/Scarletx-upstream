@@ -14,13 +14,17 @@ import java.io.File
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
-object RunConfigManager {
+object RunConfigManager : WorkspaceProfiles(null) {
     const val PROJECT_FILE = ".antigem/run.json"
     const val LEGACY_FILE = ".ide/launch.json"
     const val GLOBAL_FILE = ".antigem/global-run.json"
-    private const val MAX_PROFILE_BYTES = 2L * 1024 * 1024
+}
 
-    val target: String get() = LinuxRuntime.current().key
+open class WorkspaceProfiles internal constructor(private val workspace: ai.antigem.data.daemon.IdeWorkspace?) {
+    private val api get() = workspace?.api ?: IdeApiClient
+    private val MAX_PROFILE_BYTES = 2L * 1024 * 1024
+
+    val target: String get() = workspace?.guest?.key ?: LinuxRuntime.current().key
 
     private fun readLocal(path: String): ProfileRead {
         val file = File(path)
@@ -59,7 +63,7 @@ object RunConfigManager {
 
     private suspend fun readProjectFile(path: String): ProfileRead {
         if (target == "local") return readLocal(path)
-        return when (val r = IdeApiClient.readFileLimited(path, MAX_PROFILE_BYTES)) {
+        return when (val r = api.readFileLimited(path, MAX_PROFILE_BYTES)) {
             is FileReadOutcome.Ok -> if (r.result.category == "text") ProfileRead.Text(r.result.content) else ProfileRead.Unavailable
             is FileReadOutcome.Failed -> if (r.missing) ProfileRead.Missing else ProfileRead.Unavailable
             is FileReadOutcome.TooLarge -> ProfileRead.Unavailable
@@ -70,7 +74,7 @@ object RunConfigManager {
         if (target == "local") writeLocal(path, content, previous)
         else {
             // The bridge creates parent directories. A non-hash sentinel conflicts with ANY existing file.
-            IdeApiClient.saveFileDetailed(path, content,
+            api.saveFileDetailed(path, content,
                 expectedHash = previous?.let(::computeSha256) ?: "NEW") is FileSaveResult.Success
         }
     }
@@ -82,14 +86,17 @@ object RunConfigManager {
 
     internal suspend fun loadProject(folder: String): RunProfiles = withContext(Dispatchers.IO) {
         val root = folder.trimEnd('/')
-        projects.load("$root/$PROJECT_FILE", "$root/$LEGACY_FILE")
+        projects.load("$root/${RunConfigManager.PROJECT_FILE}", "$root/${RunConfigManager.LEGACY_FILE}")
     }
 
     internal suspend fun loadGlobal(context: Context): RunProfiles = withContext(Dispatchers.IO) {
-        globals.load(File(LocalEnvironmentManager.getHomeDir(context), GLOBAL_FILE).path)
+        val guest = workspace?.guest
+        if (guest != null) projects.load("/home/${guest.user.name}/${RunConfigManager.GLOBAL_FILE}")
+        else globals.load(File(LocalEnvironmentManager.getHomeDir(context), RunConfigManager.GLOBAL_FILE).path)
     }
 
     internal suspend fun save(snapshot: RunProfiles?, commands: List<RunConfiguration>): Boolean = withContext(Dispatchers.IO) {
+        if (workspace != null && (!workspace.canRun || snapshot?.target != target)) return@withContext false
         val store = if (snapshot?.target == "global") globals else projects
         store.save(snapshot, commands)
     }

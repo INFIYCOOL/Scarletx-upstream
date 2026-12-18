@@ -47,6 +47,7 @@ internal fun QuickCommandsDialog(
     startFavorites: Boolean = false,
     sessionFolder: (() -> String?)? = null,
     startSearch: String? = null,
+    allowGitChoices: Boolean = true,
     onClose: () -> Unit
 ) = key(target, folder, activeFile) {
     val context = LocalContext.current
@@ -165,7 +166,7 @@ internal fun QuickCommandsDialog(
                         editing != null -> CommandEditor(editing, book, project, writing,
                             onNewVariable = { nav.editVariable = QuickVariable("", project = it) },
                             onSave = { save(book.put(it)) { nav.editor = null } })
-                        preview != null -> CommandReview(preview, book, project, folder, activeFile, onInsert, onRun, guest,
+                        preview != null -> CommandReview(preview, book, project, folder, activeFile, onInsert, onRun, guest, allowGitChoices,
                             sessionFolder, writing, persist = { next, done -> save(next, done = done) },
                             onDirectChange = { enabled ->
                                 val updated = preview.copy(direct = enabled)
@@ -424,7 +425,7 @@ private fun VariableEditor(
 private fun ColumnScope.CommandReview(
     item: QuickCommand, book: QuickLibrary, project: String, folder: String, activeFile: String?,
     onInsert: ((String) -> Boolean)?, onRun: ((String, RunCommand) -> Boolean)?,
-    guest: Boolean,
+    guest: Boolean, allowGitChoices: Boolean,
     sessionFolder: (() -> String?)?, writing: Boolean, persist: (QuickLibrary, () -> Unit) -> Unit,
     onDirectChange: (Boolean) -> Unit, onEdit: () -> Unit, onUsed: () -> Unit, onClose: () -> Unit
 ) {
@@ -454,7 +455,7 @@ private fun ColumnScope.CommandReview(
         Text(item.name, style = MaterialTheme.typography.titleMedium)
         if (item.subtitle.isNotBlank()) Note(item.subtitle)
         if (file && activeFile != null) Note("${t.activeFile} · $activeFile")
-        if (!guest && parsed.names.any { it in QuickGitRefs.keys }) {
+        if (allowGitChoices && (!guest || !terminal) && parsed.names.any { it in QuickGitRefs.keys }) {
             QuickGitChoices(folder, sessionFolder, parsed.names, values) { key, value ->
                 values = values + (key to value)
             }
@@ -497,7 +498,7 @@ private fun ColumnScope.CommandReview(
             }
         }
         // Only a deliberate tap can change future Bash tabs. Never submit the preview to the live shell.
-        if (guest) Note(L.droidspaces.preview)
+        if (guest && terminal) Note(L.droidspaces.preview)
         else if (terminal && item.alias.isNotEmpty()) {
             if (QuickAliases.canRun(item)) {
                 Row(Modifier.fillMaxWidth().toggleable(item.direct, enabled = !writing, role = Role.Checkbox,

@@ -48,13 +48,10 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
-import ai.antigem.data.daemon.IdeDaemonManager
-import ai.antigem.data.ide.RunConfigManager
 import ai.antigem.data.ide.RunCommand
 import ai.antigem.data.ide.RunProfiles
 import ai.antigem.data.ide.ProfileError
 import ai.antigem.data.ide.RunConfiguration
-import ai.antigem.data.preferences.AuthPreferences
 import ai.antigem.data.run.RunEntry
 import ai.antigem.data.run.RunManager
 import ai.antigem.data.run.RunPanel
@@ -72,8 +69,8 @@ import kotlin.math.roundToInt
 import ai.antigem.i18n.L
 
 /** The last folder the Run panel worked in, and the recent ones, kept across app starts. */
-private class RunPanelPrefs(context: Context) {
-    private val prefs = context.getSharedPreferences("antigem_run_panel", Context.MODE_PRIVATE)
+private class RunPanelPrefs(context: Context, guestKey: String?) {
+    private val prefs = context.getSharedPreferences(guestKey?.let { "antigem_run_panel_$it" } ?: "antigem_run_panel", Context.MODE_PRIVATE)
     var folder: String?
         get() = prefs.getString("folder", null)
         set(value) { prefs.edit().putString("folder", value).apply() }
@@ -101,7 +98,9 @@ fun RunScreen(isVisible: Boolean, onClose: () -> Unit, onSendToChat: () -> Unit)
     BackHandler(enabled = isVisible) { onClose() }
     // results that finish while the screen is in front are seen already (no bubble for them later)
     LaunchedEffect(isVisible, runs) { if (isVisible) RunPanel.markSeen() }
-    RunScreenContent(isVisible = isVisible, runs = runs, onClose = onClose, onSendToChat = onSendToChat)
+    ai.antigem.ui.ide.WorkspaceSurface {
+        RunScreenContent(isVisible = isVisible, runs = runs, onClose = onClose, onSendToChat = onSendToChat)
+    }
 }
 
 /**
@@ -127,14 +126,16 @@ fun RunBubbleHost(isRunScreen: Boolean) {
 private fun RunScreenContent(isVisible: Boolean, runs: List<RunEntry>, onClose: () -> Unit, onSendToChat: () -> Unit) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    val prefs = remember { RunPanelPrefs(context) }
-    val activeProject by IdeDaemonManager.activeProject.collectAsState()
-    val ideProjects by IdeDaemonManager.projects.collectAsState()
+    val workspace = ai.antigem.ui.ide.LocalIdeWorkspace.current
+    val connection by workspace.status.collectAsState()
+    val prefs = remember { RunPanelPrefs(context, workspace.guest?.key) }
+    val activeProject by workspace.activeProject.collectAsState()
+    val ideProjects by workspace.projects.collectAsState()
 
     var folder by remember { mutableStateOf(prefs.folder ?: activeProject?.path ?: "") }
     var filter by remember { mutableStateOf(CommandFilter.PROJECT) }
     var refreshKey by remember { mutableIntStateOf(0) }
-    val runtime = RunConfigManager.target
+    val runtime = workspace.target
     var project by remember(folder, runtime) { mutableStateOf<RunProfiles?>(null) }
     var globalFile by remember { mutableStateOf<RunProfiles?>(null) }
     val projectConfigs = project?.commands.orEmpty()
@@ -149,15 +150,15 @@ private fun RunScreenContent(isVisible: Boolean, runs: List<RunEntry>, onClose: 
     var showRuns by remember { mutableStateOf(selectedRun != null) }
     LaunchedEffect(selectedRunId) { if (selectedRunId != null) showRuns = true }
 
-    // A PC that doesn't give the phone a shell: its folders can't be run in from here
-    val cannotRun = AuthPreferences.currentRemoteMode && !AuthPreferences.remoteShell
+    // Never use a different local or remote shell when the guest is offline.
+    val cannotRun = !workspace.canRun
 
-    LaunchedEffect(folder, runtime, refreshKey) {
+    LaunchedEffect(folder, runtime, refreshKey, connection.takeIf { workspace.guest != null }) {
         loading = true
         suggested = emptyList()
-        project = if (folder.isBlank()) null else RunConfigManager.loadProject(folder)
-        globalFile = RunConfigManager.loadGlobal(context)
-        if (folder.isNotBlank()) suggested = RunTemplates.detect(context, folder)
+        project = if (folder.isBlank()) null else workspace.profiles.loadProject(folder)
+        globalFile = workspace.profiles.loadGlobal(context)
+        if (folder.isNotBlank()) suggested = RunTemplates.detect(context, folder, workspace)
         loading = false
     }
     // Opening a folder with nothing saved yet: show what can be run in it
@@ -171,17 +172,21 @@ private fun RunScreenContent(isVisible: Boolean, runs: List<RunEntry>, onClose: 
     }
     val requestedFolder by RunPanel.requestedFolder.collectAsState()
     LaunchedEffect(requestedFolder) {
-        requestedFolder?.let { pickFolder(it); RunPanel.requestedFolder.value = null }
+        requestedFolder?.let { request ->
+            if (request.first == workspace.guest?.let { workspace.scopeId }) pickFolder(request.second)
+            RunPanel.requestedFolder.compareAndSet(request, null)
+        }
     }
 
     val reviewBuild = rememberBuildReview()
     var quick by remember(isVisible, folder, runtime) { mutableStateOf(false) }
     fun runHere(name: String, resolved: RunCommand): Boolean {
-        if (runtime != RunConfigManager.target || AuthPreferences.currentRemoteMode && !AuthPreferences.remoteShell) return false
+        if (runtime != workspace.target || !workspace.canRun) return false
         val path = folder
         reviewBuild(resolved) {
-            if (folder == path && runtime == RunConfigManager.target) {
-                val run = RunManager.start(context, name, resolved)
+            scope.launch {
+                if (folder != path || runtime != workspace.target) return@launch
+                val run = RunManager.startIn(context, workspace, name, resolved) ?: return@launch
                 if (path.isNotBlank()) prefs.remember(path)
                 RunPanel.selectedRunId.value = run.id
                 showRuns = true
@@ -200,7 +205,7 @@ private fun RunScreenContent(isVisible: Boolean, runs: List<RunEntry>, onClose: 
             return
         }
         val resolved = RunCommand.resolve(config, folder)
-        if (resolved == null || runtime != RunConfigManager.target) {
+        if (resolved == null || runtime != workspace.target) {
             ai.antigem.ui.components.AppToastHelper.showToast(L.run.screen.checkRunProfile, ai.antigem.ui.components.ChatToastType.ERROR)
             return
         }
@@ -236,17 +241,17 @@ private fun RunScreenContent(isVisible: Boolean, runs: List<RunEntry>, onClose: 
             val commands = to?.commands.orEmpty().filterNot {
                 (!move && it.name.equals(edit.originalName, ignoreCase = true)) || it.name.equals(config.name, ignoreCase = true)
             }
-            if (!RunConfigManager.save(to, commands + config)) return@updateProfiles false
+            if (!workspace.profiles.save(to, commands + config)) return@updateProfiles false
             filter = if (global) CommandFilter.GLOBAL else CommandFilter.PROJECT
             // A failed move leaves a copy in both places rather than losing the original.
-            !move || RunConfigManager.save(from, from?.commands.orEmpty().filterNot { it.name == edit.originalName })
+            !move || workspace.profiles.save(from, from?.commands.orEmpty().filterNot { it.name == edit.originalName })
         }
     }
 
     fun deleteCommand(config: RunConfiguration, global: Boolean) {
         updateProfiles { local, shared ->
             val from = if (global) shared else local
-            RunConfigManager.save(from, from?.commands.orEmpty().filterNot { it.name == config.name })
+            workspace.profiles.save(from, from?.commands.orEmpty().filterNot { it.name == config.name })
         }
     }
 
@@ -297,7 +302,7 @@ private fun RunScreenContent(isVisible: Boolean, runs: List<RunEntry>, onClose: 
                         onAddTemplate = { t ->
                             updateProfiles { local, _ ->
                                 val list = local?.commands.orEmpty().filterNot { it.name.equals(t.name, ignoreCase = true) }
-                                val ok = RunConfigManager.save(local, list + t.toConfig())
+                                val ok = workspace.profiles.save(local, list + t.toConfig())
                                 if (ok) ai.antigem.ui.components.AppToastHelper.showToast(L.run.screen.addedNameToTheProject(t.name))
                                 ok
                             }
@@ -321,7 +326,10 @@ private fun RunScreenContent(isVisible: Boolean, runs: List<RunEntry>, onClose: 
         )
     }
     if (showBrowser) {
-        WorkspaceFolderBrowserDialog(
+        if (workspace.guest != null) ai.antigem.ui.ide.GuestProjectPicker(
+            workspace, folder.ifBlank { null }, onDismiss = { showBrowser = false },
+            onProject = { pickFolder(it.path); showBrowser = false }, onFile = {}, folderOnly = true
+        ) else WorkspaceFolderBrowserDialog(
             initialPath = folder.ifBlank { null },
             onSelectFolder = { pickFolder(it.path); showBrowser = false },
             onDismiss = { showBrowser = false }
@@ -448,7 +456,7 @@ private fun CommandsView(
         }
 
         if (cannotRun) {
-            Banner(L.run.screen.thisPcDoesntLetThePhone2, AppColors.warning)
+            Banner(if (ai.antigem.ui.ide.LocalIdeWorkspace.current.guest == null) L.run.screen.thisPcDoesntLetThePhone2 else L.droidspaces.ideOffline, AppColors.warning)
         }
 
         val profileError = if (filter == CommandFilter.GLOBAL) globalError else projectError
@@ -790,6 +798,8 @@ private fun RunsView(
     onBackToCommands: () -> Unit
 ) {
     val context = LocalContext.current
+    val workspace = ai.antigem.ui.ide.LocalIdeWorkspace.current
+    val scope = rememberCoroutineScope()
     if (selected == null) {
         Box(Modifier.fillMaxSize().navigationBarsPadding(), contentAlignment = Alignment.Center) {
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
@@ -846,8 +856,8 @@ private fun RunsView(
                 }
             }
             val reviewBuild = rememberBuildReview()
-            IconButton(onClick = { reviewBuild(selected.profile) { RunManager.restart(context, selected.id) } },
-                enabled = selected.target == RunConfigManager.target && (!AuthPreferences.currentRemoteMode || AuthPreferences.remoteShell)) {
+            IconButton(onClick = { reviewBuild(selected.profile) { scope.launch { RunManager.restartIn(context, workspace, selected.id) } } },
+                enabled = selected.matches(workspace) && workspace.canRun) {
                 Icon(Icons.Filled.Refresh, L.run.screen.runAgain, tint = AppColors.editorText)
             }
         }

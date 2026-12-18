@@ -2,6 +2,9 @@ package ai.antigem.data.run
 
 import android.content.Context
 import android.util.Log
+import ai.antigem.data.daemon.IdeWorkspace
+import ai.antigem.data.local.droidspaces.GuestIde
+import ai.antigem.data.local.droidspaces.GuestRun
 import ai.antigem.data.ide.RunCommand
 import ai.antigem.data.ide.RunConfigManager
 import ai.antigem.data.local.LocalPtySession
@@ -43,8 +46,12 @@ data class RunEntry(
     /** Remote runs: the tmux session on the server the command runs in. */
     val tmuxName: String? = null,
     val target: String = RunConfigManager.target,
-    internal val profile: RunCommand? = null
-)
+    internal val profile: RunCommand? = null,
+    internal val workspaceId: String? = null
+) {
+    internal fun matches(workspace: IdeWorkspace) =
+        target == workspace.target && workspaceId == workspace.guest?.let { workspace.scopeId }
+}
 
 /**
  * Owns every run, independent of any screen: the Run panel, its minimized bubble and the IDE only show these. A run
@@ -99,6 +106,56 @@ object RunManager {
 
     fun start(context: Context, name: String, command: String, folder: String, origin: String = "panel") =
         startPrepared(context, name, command, folder, origin)
+
+    /** Every new job is bound to the workspace that reviewed its command, including after a suspend. */
+    internal suspend fun startIn(
+        context: Context, workspace: IdeWorkspace, name: String, profile: RunCommand, origin: String = "panel"
+    ): RunEntry? {
+        if (!workspace.canRun) return null
+        if (workspace.guest == null) return start(context, name, profile, origin)
+        return guestJob(context, workspace, name, profile, origin)
+    }
+
+    internal suspend fun restartIn(context: Context, workspace: IdeWorkspace, id: String) {
+        val old = find(id) ?: return
+        if (!old.matches(workspace) || !workspace.canRun) return
+        if (workspace.guest == null) restart(context, id)
+        else guestJob(context, workspace, old.name, old.profile ?: return, old.origin, old)
+    }
+
+    private suspend fun guestJob(
+        context: Context, workspace: IdeWorkspace, name: String, profile: RunCommand, origin: String,
+        old: RunEntry? = null
+    ): RunEntry? {
+        val active = GuestIde.active.value?.takeIf { it.workspace === workspace } ?: return null
+        val args = try {
+            GuestRun.prepare(active, profile)
+        } catch (e: kotlinx.coroutines.CancellationException) { throw e }
+        catch (_: Exception) {
+            android.widget.Toast.makeText(context, ai.antigem.i18n.L.droidspaces.runFailed, android.widget.Toast.LENGTH_LONG).show()
+            return null
+        }
+        if (!workspace.canRun || GuestIde.active.value !== active) return null
+        if (old != null) {
+            val current = find(old.id) ?: return null
+            if (current.session !== old.session) return null
+            watchers.remove(old.id)?.cancel()
+            if (current.status == RunStatus.RUNNING) kill(current)
+            stopRequested.remove(old.id)
+        }
+        appContext = context.applicationContext
+        val id = old?.id ?: UUID.randomUUID().toString()
+        val title = old?.name ?: "${active.label} · $name"
+        val session = LocalPtySession(
+            id = "run_$id", initialTitle = title, context = context.applicationContext, rawShellArgs = args,
+            execShellAfterCommand = false, showExitNotice = false, preparedForChroot = true
+        )
+        val entry = RunEntry(id, title, profile.command, profile.folder, session, origin = origin,
+            target = workspace.target, profile = profile, workspaceId = workspace.scopeId)
+        _runs.update { list -> if (old == null) list + entry else list.map { if (it.id == id) entry else it } }
+        watch(entry)
+        return entry
+    }
 
     internal suspend fun startHomeScript(context: Context, name: String, command: String, folder: String): RunEntry {
         val chroot = homeRuntimePreparation.withLock {
@@ -177,7 +234,7 @@ object RunManager {
 
     /** Read a limited scrollback window on the main thread. Rejoin wrapped paths on narrow screens. */
     internal fun diagnosticOutput(entry: RunEntry): String {
-        if (find(entry.id)?.session !== entry.session || entry.target != RunConfigManager.target) return ""
+        if (find(entry.id)?.session !== entry.session || !entry.matches(GuestIde.active.value?.workspace ?: ai.antigem.data.daemon.IdeDaemonManager)) return ""
         val terminal = entry.session.terminalSession.emulator ?: return ""
         return runCatching {
             val screen = terminal.screen
@@ -344,7 +401,7 @@ object RunPanel {
     val selectedRunId = MutableStateFlow<String?>(null)
 
     /** A folder the screen should switch to when it opens (the IDE opens it on its project). */
-    val requestedFolder = MutableStateFlow<String?>(null)
+    internal val requestedFolder = MutableStateFlow<Pair<String?, String>?>(null)
 
     /** Text for the chat's message box ("Send to chat"); the chat takes it and sets this back to null. */
     val chatHandoff = MutableStateFlow<String?>(null)
@@ -355,7 +412,7 @@ object RunPanel {
 
     fun show(runId: String? = null, folder: String? = null) {
         if (runId != null) selectedRunId.value = runId
-        if (!folder.isNullOrBlank()) requestedFolder.value = folder
+        if (!folder.isNullOrBlank()) requestedFolder.value = GuestIde.active.value?.workspace?.scopeId to folder
         _openRequests.tryEmit(Unit)
     }
 

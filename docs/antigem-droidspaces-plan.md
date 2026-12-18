@@ -4,6 +4,33 @@ Entwicklung `standalone-dev` · Freigabe `standalone` · [Gerätetest und Build]
 
 Die App verwaltet die Engine selbst. Terminal, IDE, Dateiansicht, Agenten und Builds sollen dieselbe ausgewählte Linux-Umgebung verwenden. Termux, Ubuntu-Chroot und bestehende Remote-Verbindungen bleiben erhalten. Die erste Gastdistribution ist Ubuntu 24.04 ARM64 mit systemd, eigenem Benutzer und NAT.
 
+## Gemeinsame Verwaltung aus dem Terminal
+
+**Umgesetzt auf `standalone-dev` am 17.12.2026.** [Bedienung und Bedeutung von „Use this“](antigem-container-und-pakete.md#use-this-und-manage-workspace-verstehen) · [gemeinsamer Dialog](../app/src/main/java/ai/antigem/ui/settings/WorkspaceManagerDialog.kt) · [Prüfung der Auswahl](../app/src/main/java/ai/antigem/data/local/WorkspaceSelection.kt) · [Teststand](antigem-teststand.md).
+
+1. **Zuständigkeiten.** Das Sitzungsmenü öffnet einzelne Fenster. „Arbeitsumgebung verwalten“ soll dagegen die lokalen Installationen und die Container gemeinsam zeigen. Die vorhandenen Karten, der Chroot-Manager, der Installationsdialog und die Gastverwaltung bleiben die Stellen für Details, Sicherung und Pakete. Beim Anzeigen nur den Bestand abfragen. Die Chroot-Liste bleibt auch bei einem Engine-Fehler benutzbar.
+2. **Lokaler Standard und aktive Arbeitsumgebung.** Die registrierten Chroots über ihren Pfad unterscheiden. Für den Gast den Namen und die Prozesskennung prüfen. Beim Trennen den bestehenden Dialog für offene Änderungen nutzen. Das Gastkonto, der lokale Standard und der Zustand „läuft“ haben unterschiedliche Bedeutungen.
+3. **Wechsel.** Im Terminal neue oder gefundene Systeme zunächst registrieren. Die eigentliche Wahl eines anderen lokalen Standards braucht eine Bestätigung mit Pfad, Konto, Projektfreigabe und Folgen für laufende Sitzungen. Bei aktiver Gast- oder Remote-Verbindung keine lokale Umschaltung im Hintergrund. Vor dem Wechsel das Ziel erneut prüfen. Eine alte lokale Bridge kann dieselben Ports belegen. Ausschließlich nach bestätigtem Wechsel die bisherige Chroot-Bridge beenden und AntiGem mit der neuen Auswahl wieder öffnen.
+4. **Prüfung.** Mehrere Installationen, gleiche Namen, Gastverbindung, veraltete Ziele und Abbruch mit Beispieldaten testen. Den produktiven Workspace, laufende Bridges und den Projektordner des Benutzers beim Test unverändert lassen. Anschließend wieder Schritt 6 verfolgen.
+
+## Sitzungsmenü und nächster Ausbau
+
+**Umgesetzt auf `standalone-dev` am 17.12.2026.** Die Punkte 1 bis 3 sind im [Sitzungsmenü](antigem-container-und-pakete.md#ein-fenster-im-anderen-ubuntu-öffnen) enthalten. Beide Einstiege verwenden [dieselbe Ansicht](../app/src/main/java/ai/antigem/ui/components/SessionDestinations.kt) und [dieselbe Zielauswahl](../app/src/main/java/ai/antigem/data/local/SessionTargets.kt). Die [Prüfergebnisse](antigem-teststand.md) unterscheiden Tests mit Beispielzielen von echten Shell-Starts auf dem Gerät.
+
+1. **Ein einzelnes Fenster auswählen.** Das Menü neben dem Blitz und die Seitenleiste bieten dieselben Ziele an. Das aktuelle Arbeitsziel ist markiert. Der Benutzer kann ein neues Fenster im AntiGem-Chroot, im Gast oder im eingerichteten Termux öffnen. Ein eingerichteter SSH-Zugang bleibt erreichbar. Die Liste verwendet bekannte Ziele und benötigt beim Öffnen keinen Root-Aufruf.
+2. **Start und Zuordnung.** Die gewählte Installation und das Konto an die neue PTY binden. Bestehende Tabs, die IDE, Run, Dateien, Chats und die Voreinstellungen bleiben beim Öffnen eines Tabs unverändert. Schnellbefehle müssen die Kennung des aufrufenden Fensters verwenden. Ein verschwundenes Ziel darf keinen Start in einem anderen System auslösen.
+3. **Arbeitsumgebung verwalten.** Aus dem Terminal die Containerverwaltung öffnen. Die aktive Verbindung dort trennen oder erneut herstellen können. Beim Trennen aus jedem Einstieg vor ungespeicherten IDE-Änderungen warnen.
+4. **Prüfung und Auslieferung.** Beide Richtungen zwischen Gast und Chroot, Termux, SSH, veraltete Ziele und die Zuordnung der Schnellbefehle prüfen. Englische und deutsche Texte, APK, Signatur und Sicherung kontrollieren. Die laufende App bleibt beim Test unangetastet.
+5. **Weitere Reihenfolge.** Nach der Sitzungswahl folgen die Gastinstallation der Build-Tools in Schritt 6, der separate Dienst für den grafischen Agenten-Chat und die übrigen Verwaltungsoptionen. Ein in einem Chroot-Tab gestarteter Codex-Prozess arbeitet bis zum Beenden dort, auch bei aktivem Gast-Workspace.
+
+## Gemeinsame Arbeitsumgebung nach der Gast-IDE
+
+1. **Auswahl und Lebensdauer.** Die geprüfte Sitzung aus Schritt 5 ist das gemeinsame Ziel für die Arbeitsansichten. Ein Klick in der Gastverwaltung aktiviert sie. Anzeige mit Benutzer und Name, expliziter Rückwechsel, bei Verbindungsverlust keine Ausweichbefehle. Die Wahl gilt für diesen App-Prozess. Bereits geöffnete Shells, laufende Chats und explizite Systemaufträge bleiben ihrem Ursprungsziel zugeordnet.
+2. **Dateien.** Den vorhandenen Dateimanager an dieselben Datei-, Projekt- und Editor-Clients binden. Merkliste, Verlauf, Dateiauswahl und Zwischenablage je Gast trennen. Die Freigabe des gesamten `~/projects` ist weiterhin schreibbar. Auch Änderungen im gemeinsamen `.git` sind von beiden Systemen aus sichtbar.
+3. **Run und Builds.** Profile und Projektmerkmale im gewählten System lesen. Vorschläge, Arbeitsordner, Prüfdialog und Wiederholung müssen dasselbe Ziel verwenden. Gastaufträge über die private Verbindung vorbereiten und mit normaler UID, geprüfter PID und Freigabe in einer eigenen PTY starten. Kein Befehlstext und keine Variablenwerte in Android-Root-Argumenten. Das Chroot behält seinen eigenen SDK-Installer.
+4. **Terminal und Agenten.** Das normale Plus folgt der Auswahl. Agentenzugriffe getrennt freigeben. Vorhandene Chats, Anmeldedaten, SSH-Schlüssel, Agenten-Hub und MCP-Server werden durch einen Wechsel nicht übertragen.
+5. **Prüfung.** Gleichnamige Pfade, Dateiaustausch, Profilkonflikte, Abbruch, Neuverbindung, Rückwechsel und CLI-Exitcodes prüfen. Für schreibende Gerätetests ausschließlich einen separaten Ubuntu-Gast mit eigener Projektfreigabe verwenden und anschließend entfernen. ARM64-APK, Übersetzungen, Sicherung und Wiederherstellung kontrollieren. Weitere Änderungen auf `standalone-dev`.
+
 ## Vorgehen für die dauerhafte IDE-Verbindung und den Zweigwechsel
 
 1. **Transport** · Die vorhandenen Datei-, Such- und Git-Routen in der Go-Bridge gemeinsam registrieren. Die Gastvariante nutzt HTTP/2 direkt über Ein- und Ausgabe von `droidspaces --stdin run` als normales Gastkonto. Keine TCP-Freigabe, keine Übernahme von SSH- oder MCP-Schlüsseln und kein Start des Hubs. Pro Verbindung einen neuen Schlüssel im privaten Datenstrom übermitteln.
@@ -23,7 +50,9 @@ Das [Verbinden und Trennen](antigem-container-und-pakete.md#die-ide-mit-einem-ga
 | [GuestIde](../app/src/main/java/ai/antigem/data/local/droidspaces/GuestIde.kt) und [IdeWorkspace](../app/src/main/java/ai/antigem/data/daemon/IdeDaemonManager.kt) | Genau eine Gastverbindung, eigene Projektliste und Tabs. Eine neue Verbindung zum selben Prozessziel ersetzt den geschlossenen Kanal. |
 | [IDE-Oberfläche](../app/src/main/java/ai/antigem/ui/ide/GuestIdeUi.kt) | Ziel und Verbindungsstatus anzeigen, Gastverzeichnisse öffnen und das Verwerfen ungespeicherter Änderungen bestätigen lassen. |
 
-Nächster Schritt ist die gemeinsame Zielauswahl. Vor der Übernahme von Agenten oder Build-Aufträgen muss deren jeweiliges Ziel explizit geprüft werden. Der gastgebundene Transport hat keinen Zugriff auf die RPC-Routen des Hubs.
+**Umgesetzt auf `standalone-dev`.** [Dateien, Run, neue Terminals und CLI-Agenten](antigem-container-und-pakete.md#die-gemeinsame-arbeitsumgebung-testen) folgen der ausdrücklich gewählten Gastverbindung. `WorkspaceSurface` trennt die Ansichten. `GuestRun` bereitet ein auf 256 KiB begrenztes Skript über die authentifizierte Verbindung vor. Das Gastkonto prüft die SHA-256-Summe vor Ausführung. Die Shell entfernt das Skript beim Start. Unbenutzte Dateien verfallen nach einer Minute oder beim Schließen der Bridge. Die Wiederholung prüft die ursprüngliche Sitzung.
+
+**Als Nächstes** die Einrichtung unter `/opt/antigem` für den Gast aus Schritt 6 umsetzen und an einem Android-Projekt prüfen. Für eigene Gast-Chats bleiben Berechtigungen und Lebenszyklus des Agenten-Diensts getrennt zu planen. Hub, App-Anmeldung und bestehende Chats bleiben beim bisherigen System.
 
 ## Voriger Stand der Canary-Version Containers
 
@@ -69,11 +98,11 @@ Auf dem Telefon sind die beiden Build-Umgebungen jetzt getrennt sichtbar. Der Ga
 
 ## 2. Gemeinsames Laufzeitziel
 
-**Teilweise umgesetzt.** [LinuxRuntime](../app/src/main/java/ai/antigem/data/local/LinuxRuntime.kt) liefert die vorhandenen Kennungen für Termux, Ubuntu-Chroot, Remote-Verbindungen und Gast-Tabs. Die Auswahl der bisherigen Backends bleibt bestehen. Ein Gast-Tab ändert das Ziel der IDE oder des Agenten nicht. Die globale Aktivierung benötigt noch den Transport aus Schritt 5 und Prüfungen von UID, PID, Projektfreigabe und Bridge.
+**Gemeinsame Arbeitsansichten umgesetzt.** [LinuxRuntime](../app/src/main/java/ai/antigem/data/local/LinuxRuntime.kt) liefert die Kennungen für Termux, Ubuntu-Chroot, Remote-Verbindungen und Gast-Tabs. Die Aktivierung in der Containerverwaltung prüft UID, PID, Freigabe und Bridge. Das Öffnen eines einzelnen Gast-Tabs bleibt unabhängig davon möglich.
 
 **Sitzungsanzeige.** Die Sitzungsansicht behält die Herkunft des Tabs neben einem dynamischen Titel. Der Eintrag für eine neue Sitzung nennt das Standardziel. In den Codex-Einstellungen ist das Ziel für Installation und Aktualisierung separat angegeben.
 
-**Nächste Änderung.** In `AuthPreferences.kt`, `LocalEnvironmentManager.kt`, `LocalServerManager.kt`, `LocalTerminalManager.kt`, `RunManager.kt` und `ServersSettingsScreen.kt` die bisherige Unterscheidung zwischen Termux und Chroot durch ein gemeinsames Ziel mit Backend, Installationskennung, Benutzer und Verbindung ersetzen. Bestehende Werte unverändert lesen. Neue Einstellungszeilen mit `SearchableSetting` erfassen. Offene Tabs behalten ihre Zielkennung. Eine neue Auswahl wird erst nach erfolgreicher Prüfung aktiv. Bei einem Fehler bleiben bisherige Einstellungen und laufende Prozesse erhalten.
+**Offen.** Eigene Gast-Chats mit expliziter Anmeldung, eigenem Verlauf und gesondertem Dienstzugriff. Bestehende Einstellungen und laufende Prozesse müssen beim Wechsel erhalten bleiben.
 
 **Prüfung.** Frische Installation und bestehende Profile laden. Ziel wechseln, App erneut öffnen, während eines Wechsels einen Start abbrechen und die Kennungen bereits offener Tabs kontrollieren. Ein fehlender Gast darf keinen Befehl im falschen System auslösen.
 
@@ -102,21 +131,37 @@ Der Besitzer des Quellordners kann eine ganz andere UID haben. Die Besitzerzuord
 
 **Interaktiver Login.** Nach dem Benutzerwechsel prüft der Bash-Start das steuernde Terminal. Wenn es fehlt und `/usr/bin/script` verfügbar ist, erhält die Shell ein eigenes Pseudoterminal. Im laufenden Gast wurden die ursprüngliche Warnung und die Korrektur mit Jobsteuerung, Schnellbefehlen und Terminalgröße geprüft.
 
-**Weitere Integration.** `Droidspaces.kt`, `LocalTerminalManager.kt` und die Containerverwaltung mit der Auswahl der aktiven Umgebung verbinden. Neustart und Fehlerbehandlung mit mehreren laufenden Sitzungen prüfen. Bereits gestartete Dienste überdauern das Schließen eines Tabs.
+**Arbeitsumgebung.** Das Terminal-Plus und der Projektstart prüfen die gewählte Sitzung. Ein Fehler im Gast löst keinen Ersatzstart aus. Bereits gestartete Dienste überdauern das Schließen eines Tabs.
 
 **Prüfung.** `cat /proc/1/comm`, `systemctl --failed`, `id`, `tty`, DNS, HTTPS, Strg+C, Größenänderung und mehrere Tabs prüfen. Veraltete PID und fehlende Benutzer müssen den Login stoppen.
 
 ## 5. IDE, Agenten und Bridge
 
-**Editor und Git umgesetzt.** Die zur App passende Linux-Binary aus `agy_ide_bridge/` läuft unter dem normalen Gastkonto in einem temporären Verzeichnis. Die IDE prüft Version, UID, Arbeitsverzeichnis und eine zufällige Anfragekennung. HTTP/2 über `--stdin run` benötigt auch unter NAT keinen zusätzlichen Netzwerkport. Die Schlüssel bleiben bei ihrem ursprünglichen Konto. Für Agenten und Rückverbindungen sind in `LocalServerManager.kt` und den Agenten-Backends noch getrennte Berechtigungen und Lebenszyklen erforderlich. Hub, MCP und ADB bleiben getrennt.
+**Editor, Git, Dateimanager, Run und Agenten im Gast-Terminal umgesetzt.** Die zur App passende Linux-Binary aus `agy_ide_bridge/` läuft unter dem normalen Gastkonto in einem temporären Verzeichnis. Die IDE prüft Version, UID, Arbeitsverzeichnis und eine zufällige Anfragekennung. HTTP/2 über `--stdin run` benötigt auch unter NAT keinen zusätzlichen Netzwerkport. Die Schlüssel bleiben bei ihrem ursprünglichen Konto. Für Agenten und Rückverbindungen sind in `LocalServerManager.kt` und den Agenten-Backends noch getrennte Berechtigungen und Lebenszyklen erforderlich. Hub, MCP und ADB bleiben getrennt.
 
 **Prüfung.** Dasselbe Projekt im Terminal und im Editor öffnen. Datei ändern, Git-Status lesen und einen Agenten den Pfad und seine UID ausgeben lassen. Dienstabbruch, Wiederverbindung und Rückwechsel prüfen.
 
 ## 6. Build-Werkzeuge
 
-**Getrennte Diagnose implementiert.** [BuildEnvironmentDialog.kt](../app/src/main/java/ai/antigem/ui/settings/BuildEnvironmentDialog.kt) bietet die lokale Umgebung und den Gast getrennt an. [AndroidToolInspector.kt](../app/src/main/java/ai/antigem/data/androiddev/AndroidToolInspector.kt) überträgt das Prüfskript über die Standardeingabe. Die Gastabfrage verwendet den laufenden Container und das verifizierte normale Konto. Eine fehlende Bridge blockiert die Shell-Prüfung nicht. Im Gast sind Installation, PATH-Änderungen und Projektzugriffe der IDE in dieser Ansicht noch gesperrt.
+**Getrennte Diagnose und Ausführung implementiert.** IDE und Run prüfen die Profile des ausgewählten Systems, lesen bekannte Projektdateien und führen Befehle als Gastkonto aus. Ein eigenes SDK im Gast bleibt Voraussetzung für Android-Builds. [BuildEnvironmentDialog.kt](../app/src/main/java/ai/antigem/ui/settings/BuildEnvironmentDialog.kt) bietet die lokale Umgebung und den Gast getrennt an. [AndroidToolInspector.kt](../app/src/main/java/ai/antigem/data/androiddev/AndroidToolInspector.kt) überträgt das Prüfskript über die Standardeingabe. Die Gastabfrage verwendet den laufenden Container und das verifizierte normale Konto. Eine fehlende Bridge blockiert die Shell-Prüfung nicht. Im Gast sind Installation, PATH-Änderungen und Projektzugriffe der IDE in dieser Ansicht noch gesperrt.
 
-`AndroidDevManager`, `AndroidProjectInspector`, `BuildProfileWriter`, `ChrootSetup` und die Skripte im Plugin `android-dev` auf die ausgewählte Linux-Umgebung ausrichten. SDK, NDK, CMake, JDK, Gradle und `adev` im Gast unter `/opt/antigem` einrichten. Installationsrechte von den normalen Projektprozessen trennen. Die Werkzeuge des Chroots bleiben unabhängig. Die Versionsauswahl und das Umgebungsmenü sollen im Gast dieselben Werte wie eine neue Shell liefern.
+### Nächster Schritt für die Installation im Gast
+
+**Ausgangslage am 17.12.2026.** Dieselbe [Umgebungsprüfung](../app/src/main/assets/android-tools/inspect.sh) lief lesend in der Chroot-Shell und über `--user=ubuntu --stdin run` im bereits laufenden Gast. Vor und nach der Gastabfrage wurde die Prozesskennung geprüft. Der zweite Gast `debian-13` blieb unberührt.
+
+| Prüfung | Lokaler Standard `ubuntu-26.04` | Gast `ubuntu-2404` |
+| --- | --- | --- |
+| System und Konto | Ubuntu 26.04.1 LTS, UID 10459 | Ubuntu 24.04.5 LTS, UID 1000, systemd |
+| SDK-Ordner, Kommandozeilenwerkzeuge und `adev` | vorhanden | fehlen |
+| Vom Prüfer gemeldete Werkzeugpakete | 8 | 0 |
+| AAPT2 aus dem System | 2.19-debian | fehlt |
+
+Im Gast sind `sudo`, `script`, `bash`, `apt-get`, `curl`, `tar` und `sha256sum` verfügbar. Der Test hat keine Passwortabfrage ausgelöst. Die Java-Kommandos und `unzip` müssen dort erst verfügbar werden. Bei der Ersteinrichtung deshalb den Schritt `base` aus dem vorhandenen Installationsskript vor dem Entpacken der Android-Werkzeuge einplanen. Den Paketstand nach der Einrichtung erneut als normaler Benutzer prüfen.
+
+1. **Ziel bei der Auswahl festhalten.** Im Paketdialog der Gastverwaltung Container, Prozesskennung, Konto und Projektfreigabe an die Werkzeugauswahl übergeben. Ein anderes Terminal darf den Auftrag nicht umleiten. [AndroidDevManager.runTask](../app/src/main/java/ai/antigem/data/androiddev/AndroidDevManager.kt) fragt derzeit beim Start `ChrootSetup.install()` ab. Auch der Zwischenspeicher für den Installationsstand braucht einen eigenen Schlüssel je Gast und Konto.
+2. **Plan am selben Ort nachprüfen.** Die Bestandsaufnahme in `installReviewed` verwendet bisher `AndroidToolInspector.managedSource()`. Auch die zweite Prüfung vor der Installation muss im ausgewählten Gast laufen. Versionsauswahl für SDK, NDK, CMake und JDK, Lizenzbestätigung und Speicherprüfung beibehalten. Bei einem Neustart des Gastes den alten Auftrag abbrechen.
+3. **Installation und Projektarbeit trennen.** Die geprüften Skripte aus dem Plugin `android-dev` für Ubuntu im Gast bereitstellen. Für Systemänderungen wie bei [GuestPackages](../app/src/main/java/ai/antigem/data/local/droidspaces/GuestPackages.kt) die interaktive sudo-Abfrage im Gast verwenden. Das Passwort bleibt im Terminal. Den gemeinsam beschreibbaren Projektordner als Quelle für privilegiert ausgeführte Installationsskripte ausschließen. SDK, NDK, CMake, JDK, Gradle und `adev` unter `/opt/antigem` im Gast einrichten. Projekterkennung, Profilschreiben und Builds als normales Gastkonto ausführen.
+4. **Rückmeldung prüfen.** Versionsauswahl, Umgebungsmenü, IDE und eine neue Gast-Shell sollen denselben Werkzeugstand melden. Am selben Projekt kontrollieren, dass die Werkzeuge und Startdateien im Chroot unverändert geblieben sind. Auch Abbruch, falsches sudo-Passwort, fehlenden Speicher und einen geänderten Gastprozess testen.
 
 **Prüfung.** `command -v adev`, `ANDROID_HOME`, `PATH`, Java und Gradle in Shell und IDE vergleichen. Kleine vorhandene Android-, Flutter- und React-Native-Projekte aus dem gemeinsamen Verzeichnis bauen.
 

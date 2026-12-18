@@ -60,16 +60,16 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
-import ai.antigem.data.daemon.IdeApiClient
 import ai.antigem.data.daemon.ProjectItem
-import ai.antigem.data.daemon.IdeDaemonManager
 import ai.antigem.data.files.*
 import ai.antigem.ui.components.MarkdownDocViewerModal
 import kotlinx.coroutines.launch
 import ai.antigem.i18n.L
 
 /** Files picked with Copy / Cut, shared by every explorer (copy in the Files screen, paste in a picker). */
-object ExplorerClipboard {
+object ExplorerClipboard : WorkspaceClipboard()
+
+open class WorkspaceClipboard {
     val entries = mutableStateListOf<ExplorerEntry>()
     var move by mutableStateOf(false)
     /** Which side they are on (this phone, or the bridge's machine): pasting on the other side copies across. */
@@ -181,27 +181,31 @@ fun FileExplorer(
     onConfirmFolderAt: ((String, ExplorerSide) -> Unit)? = null
 ) {
     val context = LocalContext.current
-    remember { ExplorerPrefs.init(context); PhoneSource.init(context) }
+    val workspace = ai.antigem.ui.ide.LocalIdeWorkspace.current
+    val prefs = workspace.explorerPrefs
+    val clip = remember(workspace) { if (workspace.guest == null) ExplorerClipboard else WorkspaceClipboard() }
+    fun sourceFor(which: ExplorerSide): ExplorerSource = if (which == ExplorerSide.PHONE) PhoneSource else workspace.files
+    remember { prefs.init(context); PhoneSource.init(context) }
     // the phone tab only makes sense while the bridge (and its files) is on another machine
-    val phoneTab = allowPhoneTab && ai.antigem.data.preferences.AuthPreferences.currentRemoteMode
+    val phoneTab = workspace.guest == null && allowPhoneTab && ai.antigem.data.preferences.AuthPreferences.currentRemoteMode
 
     // ----- tabs (the Files screen): each its own folder. Server / PC: always, starting with the bridge's machine and this
     // phone. Phone-only: turned on with the toolbar button. Pickers (dialogs) show the two sides as plain tabs instead.
     val multiTab = allowPhoneTab && !inDialog
     val tabsKey = stateKey + if (phoneTab) ":remote" else ":local"
-    var tabMode by remember { mutableStateOf(multiTab && (phoneTab || ExplorerPrefs.tabMode(stateKey))) }
+    var tabMode by remember { mutableStateOf(multiTab && (phoneTab || prefs.tabMode(stateKey))) }
     val tabs = remember { mutableStateListOf<ExplorerTabState>() }
     var activeTab by remember { mutableIntStateOf(0) }
     remember {
         if (multiTab) {
-            val (saved, active) = ExplorerPrefs.tabs(tabsKey)
+            val (saved, active) = prefs.tabs(tabsKey)
             saved.forEach { (sideName, p) ->
                 val sd = runCatching { ExplorerSide.valueOf(sideName) }.getOrNull()
                 if (sd != null && (phoneTab || sd == ExplorerSide.BRIDGE)) tabs.add(ExplorerTabState(nextTabId(), sd, p))
             }
             if (tabs.isEmpty()) {
-                tabs.add(ExplorerTabState(nextTabId(), ExplorerSide.BRIDGE, ExplorerPrefs.lastPath(stateKey) ?: "~"))
-                if (phoneTab) tabs.add(ExplorerTabState(nextTabId(), ExplorerSide.PHONE, ExplorerPrefs.lastPath("$stateKey:phone") ?: "~"))
+                tabs.add(ExplorerTabState(nextTabId(), ExplorerSide.BRIDGE, prefs.lastPath(stateKey) ?: "~"))
+                if (phoneTab) tabs.add(ExplorerTabState(nextTabId(), ExplorerSide.PHONE, prefs.lastPath("$stateKey:phone") ?: "~"))
             }
             activeTab = active.coerceIn(0, tabs.lastIndex)
             if (!tabMode && tabs.size > 1) { val keep = tabs[activeTab]; tabs.clear(); tabs.add(keep); activeTab = 0 }
@@ -211,19 +215,19 @@ fun FileExplorer(
     val showTabs = multiTab && tabMode
 
     var side by remember { mutableStateOf(if (multiTab && tabs.isNotEmpty()) tabs[activeTab].side else if (phoneTab) initialSide else ExplorerSide.BRIDGE) }
-    fun src(): ExplorerSource = ExplorerSource.of(side)
+    fun src(): ExplorerSource = sourceFor(side)
     fun keyOf(s: ExplorerSide) = if (s == ExplorerSide.PHONE) "$stateKey:phone" else stateKey
     val scope = rememberCoroutineScope()
     val focusManager = LocalFocusManager.current
     val snackbar = remember { SnackbarHostState() }
-    val settings by ExplorerPrefs.settings.collectAsState()
-    val projects by IdeDaemonManager.projects.collectAsState()
+    val settings by prefs.settings.collectAsState()
+    val projects by workspace.projects.collectAsState()
     // the IDE edits files on the bridge's machine: not this phone's (on the phone tab)
     val ideAvailable = onOpenedInIde != null && side == ExplorerSide.BRIDGE
 
     // ----- listing state -----
     var path by remember {
-        mutableStateOf(initialPath?.takeIf { it.isNotBlank() } ?: tabs.getOrNull(activeTab)?.path?.takeIf { multiTab } ?: ExplorerPrefs.lastPath(keyOf(side)) ?: "~")
+        mutableStateOf(initialPath?.takeIf { it.isNotBlank() } ?: tabs.getOrNull(activeTab)?.path?.takeIf { multiTab } ?: prefs.lastPath(keyOf(side)) ?: "~")
     }
     var home by remember { mutableStateOf("") }
     var entries by remember { mutableStateOf<List<ExplorerEntry>>(emptyList()) }
@@ -256,7 +260,7 @@ fun FileExplorer(
     var newIsDir by remember { mutableStateOf<Boolean?>(null) }
     var newProjectOpen by remember { mutableStateOf(false) }
     var actionsFor by remember { mutableStateOf<ExplorerEntry?>(null) }
-    val favorites by ExplorerPrefs.favorites.collectAsState()
+    val favorites by prefs.favorites.collectAsState()
     var openWithFor by remember { mutableStateOf<ExplorerEntry?>(null) }
     var deleteTargets by remember { mutableStateOf<List<ExplorerEntry>?>(null) }
     var renameTarget by remember { mutableStateOf<ExplorerEntry?>(null) }
@@ -288,12 +292,12 @@ fun FileExplorer(
             loadError = null
             loaded = true
             selected.clear()
-            ExplorerPrefs.setLastPath(keyOf(side), l.path)
+            prefs.setLastPath(keyOf(side), l.path)
             if (multiTab && activeTab in tabs.indices) {
                 tabs[activeTab] = tabs[activeTab].copy(side = side, path = l.path)
-                ExplorerPrefs.setTabs(tabsKey, tabs.map { it.side.name to it.path }, activeTab)
+                prefs.setTabs(tabsKey, tabs.map { it.side.name to it.path }, activeTab)
             }
-            ExplorerPrefs.addRecentFolder(l.path)
+            prefs.addRecentFolder(l.path)
         }.onFailure {
             if (!loaded) loadError = it.message else snack(it.message ?: L.files.fileExplorer.cannotOpenFolder)
         }
@@ -336,10 +340,10 @@ fun FileExplorer(
     /** Shows the other side, in the folder it showed last (the pickers' two tabs). */
     fun switchSide(to: ExplorerSide) {
         if (to == side || busy != null) return
-        show(to, ExplorerPrefs.lastPath(keyOf(to)) ?: "~")
+        show(to, prefs.lastPath(keyOf(to)) ?: "~")
     }
 
-    fun saveTabs() = ExplorerPrefs.setTabs(tabsKey, tabs.map { it.side.name to it.path }, activeTab)
+    fun saveTabs() = prefs.setTabs(tabsKey, tabs.map { it.side.name to it.path }, activeTab)
 
     fun openTab(i: Int) {
         if (i == activeTab || i !in tabs.indices) return
@@ -350,7 +354,7 @@ fun FileExplorer(
 
     /** A new tab on [on]: the folder on screen when it is the same side, else that side's last folder. */
     fun addTab(on: ExplorerSide) {
-        val folder = if (on == side) path else tabs.lastOrNull { it.side == on }?.path ?: ExplorerPrefs.lastPath(keyOf(on)) ?: "~"
+        val folder = if (on == side) path else tabs.lastOrNull { it.side == on }?.path ?: prefs.lastPath(keyOf(on)) ?: "~"
         tabs.add(ExplorerTabState(nextTabId(), on, folder))
         openTab(tabs.lastIndex)
     }
@@ -366,7 +370,7 @@ fun FileExplorer(
     /** Phone-only mode's toolbar button: tabs on, or back to one folder (the one on screen). */
     fun setTabsOn(on: Boolean) {
         tabMode = on
-        ExplorerPrefs.setTabMode(stateKey, on)
+        prefs.setTabMode(stateKey, on)
         if (!on && tabs.size > 1) {
             val keep = tabs.getOrNull(activeTab) ?: ExplorerTabState(nextTabId(), side, path)
             tabs.clear(); tabs.add(keep); activeTab = 0; saveTabs()
@@ -379,10 +383,11 @@ fun FileExplorer(
         return true
     }
 
-    LaunchedEffect(isVisible) {
+    val connection by workspace.status.collectAsState()
+    LaunchedEffect(isVisible, if (workspace.guest != null) connection else null) {
         if (!isVisible) return@LaunchedEffect
         // a pending "open this folder" request does the first load itself
-        if (!loaded && ExplorerNav.request.value?.first == stateKey) return@LaunchedEffect
+        if (workspace.guest == null && !loaded && ExplorerNav.request.value?.first == stateKey) return@LaunchedEffect
         if (!loaded) {
             if (!load(path, null) && path != "~") {
                 // the remembered folder is gone: start at home and say why
@@ -397,6 +402,7 @@ fun FileExplorer(
     // "Show in Files" and similar requests from elsewhere in the app
     val navRequest by ExplorerNav.request.collectAsState()
     LaunchedEffect(navRequest) {
+        if (workspace.guest != null) return@LaunchedEffect
         val (key, target) = navRequest ?: return@LaunchedEffect
         if (key != stateKey) return@LaunchedEffect
         ExplorerNav.consume()
@@ -437,7 +443,7 @@ fun FileExplorer(
         scope.launch {
             busy = "Preparing ${e.name}…"
             busyProgress = null
-            val uri = FileOpener.uriFor(context, e.path, e.size, local = side == ExplorerSide.PHONE) { busyProgress = it }
+            val uri = FileOpener.uriFor(context, e.path, e.size, local = side == ExplorerSide.PHONE, workspace = workspace) { busyProgress = it }
             busy = null
             uri.onSuccess { FileOpener.view(context, it, e.name, chooser)?.let(::snack) }
                 .onFailure { snack(it.message ?: L.files.fileExplorer.couldNotOpenName(e.name)) }
@@ -450,7 +456,7 @@ fun FileExplorer(
         scope.launch {
             busy = "Preparing ${e.name}…"
             busyProgress = null
-            val uri = FileOpener.uriFor(context, e.path, e.size, local = side == ExplorerSide.PHONE) { busyProgress = it }
+            val uri = FileOpener.uriFor(context, e.path, e.size, local = side == ExplorerSide.PHONE, workspace = workspace) { busyProgress = it }
             busy = null
             uri.onSuccess { FileOpener.share(context, listOf(it to e.name))?.let(::snack) }
                 .onFailure { snack(it.message ?: L.files.fileExplorer.couldNotShareName(e.name)) }
@@ -460,7 +466,7 @@ fun FileExplorer(
     fun openInIde(e: ExplorerEntry, force: Boolean = false) {
         scope.launch {
             busy = "Opening ${e.name}…"
-            val r = IdeFileLauncher.open(e.path, e.name, e.size, force)
+            val r = IdeFileLauncher.open(e.path, e.name, e.size, force, workspace = workspace)
             busy = null
             when (r) {
                 is IdeFileLauncher.Outcome.Opened -> onOpenedInIde?.invoke()
@@ -472,14 +478,14 @@ fun FileExplorer(
 
     fun preview(e: ExplorerEntry) {
         if (e.kind == FileKind.VIDEO) {
-            ai.antigem.ui.components.FullscreenVideo.play(context, e.path, e.name)
+            if (workspace.guest != null) openExternal(e) else ai.antigem.ui.components.FullscreenVideo.play(context, e.path, e.name)
         } else if (e.kind == FileKind.IMAGE) {
-            imageView = e
+            if (workspace.guest == null) imageView = e else openInIde(e)
         } else if (e.kind == FileKind.MARKDOWN) {
             scope.launch {
                 busy = "Opening ${e.name}…"
                 val content = if (side == ExplorerSide.PHONE) runCatching { kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { java.io.File(e.path).readText() } }.getOrNull()
-                    else IdeApiClient.readFile(e.path)
+                    else workspace.api.readFile(e.path)
                 busy = null
                 if (content == null) snack(L.files.fileExplorer.cannotReadName(e.name)) else markdownDoc = e.path to content
             }
@@ -502,7 +508,7 @@ fun FileExplorer(
             onPickFile != null -> onPickFile(e)
             onSave != null -> saveName = e.name
             else -> {
-                val remembered = ExplorerPrefs.rememberedChoice(FileKinds.extOf(e.name))
+                val remembered = prefs.rememberedChoice(FileKinds.extOf(e.name))
                 if (remembered != null && (remembered != OpenChoice.IDE || ideAvailable)) perform(e, remembered) else openWithFor = e
             }
         }
@@ -525,9 +531,10 @@ fun FileExplorer(
         if (items.isEmpty()) return
         scope.launch {
             val across = from != to
+            if (across && workspace.guest != null) return@launch
             if (policy == null) {
                 val destNames = if (dest == path && to == side) entries.map { it.name }.toSet()
-                else ExplorerSource.of(to).list(dest).getOrNull()?.entries?.map { it.name }?.toSet().orEmpty()
+                else sourceFor(to).list(dest).getOrNull()?.entries?.map { it.name }?.toSet().orEmpty()
                 val clashes = items.filter { it.name in destNames && (across || parentOf(it.path) != dest.trimEnd('/')) }
                 if (clashes.isNotEmpty()) {
                     conflict = PendingConflict(clashes.map { it.name }, move) { p -> conflict = null; transfer(items, dest, move, p, from, to) }
@@ -539,10 +546,10 @@ fun FileExplorer(
             val where = if (!across) "" else if (to == ExplorerSide.PHONE) L.files.fileExplorer.toThisPhone else " to ${bridgeTabName()}"
             runOp(if (move) "Moving $noun$where…" else "Copying $noun$where…", {
                 if (across) CrossTransfer.run(from, items, dest, move, policy ?: ConflictPolicy.RENAME) { busyProgress = it }
-                else ExplorerSource.of(to).transfer(items.map { it.path }, dest, move, policy ?: ConflictPolicy.RENAME)
+                else sourceFor(to).transfer(items.map { it.path }, dest, move, policy ?: ConflictPolicy.RENAME)
             }) { r ->
                 if (r.ok) {
-                    if (ExplorerClipboard.entries.map { it.path }.toSet() == items.map { it.path }.toSet()) ExplorerClipboard.clear()
+                    if (clip.entries.map { it.path }.toSet() == items.map { it.path }.toSet()) clip.clear()
                     val place = if (dest == path && to == side) "here" else "to ${dest.trimEnd('/').substringAfterLast('/')}"
                     snack("${if (move) "Moved" else "Copied"} $noun $place" + if (across) (if (to == ExplorerSide.PHONE) L.files.fileExplorer.onThisPhone else " on ${bridgeTabName()}") else "")
                 } else if (r.count > 0) {
@@ -557,7 +564,7 @@ fun FileExplorer(
         if (files.isEmpty()) { snack(L.files.fileExplorer.foldersCannotBeSharedCompressThem); return }
         scope.launch {
             busy = L.files.fileExplorer.preparingToShare
-            val uris = files.mapNotNull { f -> FileOpener.uriFor(context, f.path, f.size, local = side == ExplorerSide.PHONE).getOrNull()?.let { it to f.name } }
+            val uris = files.mapNotNull { f -> FileOpener.uriFor(context, f.path, f.size, local = side == ExplorerSide.PHONE, workspace = workspace).getOrNull()?.let { it to f.name } }
             busy = null
             if (uris.isEmpty()) snack(L.files.fileExplorer.couldNotPrepareFilesToShare) else FileOpener.share(context, uris)?.let(::snack)
         }
@@ -579,7 +586,7 @@ fun FileExplorer(
         searching && query.isNotBlank() -> shown.filter { it.name.contains(query.trim(), ignoreCase = true) }
         else -> shown
     }
-    val cutPaths = if (ExplorerClipboard.move) ExplorerClipboard.entries.map { it.path }.toSet() else emptySet()
+    val cutPaths = if (clip.move) clip.entries.map { it.path }.toSet() else emptySet()
     val crumbs = remember(path, home) { crumbsFor(path, home) }
     val folderName = crumbs.lastOrNull()?.label ?: path
     val existingNames = remember(entries) { entries.map { it.name }.toSet() }
@@ -621,8 +628,8 @@ fun FileExplorer(
                             allSelected = selected.size == visible.size && visible.isNotEmpty(),
                             onClear = { selected.clear() },
                             onSelectAll = { if (selected.size == visible.size) selected.clear() else visible.forEach { selected[it.path] = it } },
-                            onCopy = { ExplorerClipboard.set(selected.values.toList(), move = false, side); selected.clear(); snack(if (phoneTab) L.files.fileExplorer.copiedOpenAFolderEitherTab else L.files.fileExplorer.copiedOpenAFolderAndTap) },
-                            onCut = { ExplorerClipboard.set(selected.values.toList(), move = true, side); selected.clear(); snack(if (phoneTab) L.files.fileExplorer.cutOpenAFolderEitherTab else L.files.fileExplorer.cutOpenAFolderAndTap) },
+                            onCopy = { clip.set(selected.values.toList(), move = false, side); selected.clear(); snack(if (phoneTab) L.files.fileExplorer.copiedOpenAFolderEitherTab else L.files.fileExplorer.copiedOpenAFolderAndTap) },
+                            onCut = { clip.set(selected.values.toList(), move = true, side); selected.clear(); snack(if (phoneTab) L.files.fileExplorer.cutOpenAFolderEitherTab else L.files.fileExplorer.cutOpenAFolderAndTap) },
                             onDelete = { deleteTargets = selected.values.toList() },
                             menuOpen = selMenuOpen,
                             onMenu = { selMenuOpen = it },
@@ -690,7 +697,7 @@ fun FileExplorer(
                                         tint = if (tabMode) MaterialTheme.colorScheme.primary else LocalContentColor.current)
                                 }
                             }
-                            IconButton(onClick = { ExplorerPrefs.update { it.copy(grid = !it.grid) } }) {
+                            IconButton(onClick = { prefs.update { it.copy(grid = !it.grid) } }) {
                                 Icon(if (settings.grid) Icons.AutoMirrored.Outlined.ViewList else Icons.Outlined.GridView, contentDescription = if (settings.grid) L.files.fileExplorer.listView else L.files.fileExplorer.gridView)
                             }
                             Box {
@@ -704,7 +711,7 @@ fun FileExplorer(
                                         text = { Text(L.files.fileExplorer.showHiddenFiles) },
                                         leadingIcon = { Icon(if (settings.showHidden) Icons.Outlined.Visibility else Icons.Outlined.VisibilityOff, null) },
                                         trailingIcon = { Checkbox(checked = settings.showHidden, onCheckedChange = null) },
-                                        onClick = { ExplorerPrefs.update { it.copy(showHidden = !it.showHidden) } },
+                                        onClick = { prefs.update { it.copy(showHidden = !it.showHidden) } },
                                         // TalkBack: "Show hidden files, checkbox, checked" (the Checkbox has no click of its own)
                                         modifier = Modifier.semantics { this.role = Role.Checkbox; toggleableState = ToggleableState(settings.showHidden) }
                                     )
@@ -786,18 +793,18 @@ fun FileExplorer(
                         }
                     }
                 }
-                if (showClipboard && ExplorerClipboard.entries.isNotEmpty() && !selecting) {
+                if (showClipboard && clip.entries.isNotEmpty() && !selecting) {
                     // files from the other tab can be pasted here only where that tab exists (and not into a picker)
-                    val clipSide = ExplorerClipboard.side
+                    val clipSide = clip.side
                     val pasteable = clipSide == side || phoneTab
                     ClipboardBar(
-                        count = ExplorerClipboard.entries.size,
-                        firstName = ExplorerClipboard.entries.first().name,
-                        move = ExplorerClipboard.move,
+                        count = clip.entries.size,
+                        firstName = clip.entries.first().name,
+                        move = clip.move,
                         enabled = busy == null && loaded && pasteable,
                         fromLabel = if (clipSide == side) null else if (clipSide == ExplorerSide.PHONE) L.files.fileExplorer.fromThisPhone else "from ${bridgeTabName()}",
-                        onPaste = { transfer(ExplorerClipboard.entries.toList(), path, ExplorerClipboard.move, null, from = clipSide, to = side) },
-                        onCancel = { ExplorerClipboard.clear() }
+                        onPaste = { transfer(clip.entries.toList(), path, clip.move, null, from = clipSide, to = side) },
+                        onCancel = { clip.clear() }
                     )
                 }
                 if (onSave != null && !selecting) {
@@ -993,7 +1000,7 @@ fun FileExplorer(
 
     if (placesOpen) {
         PlacesSheet(
-            roots = roots, projects = projects, recent = ExplorerPrefs.recentFolders(), currentPath = path,
+            roots = roots, projects = projects, recent = prefs.recentFolders(), currentPath = path,
             onPick = { placesOpen = false; go(it) }, onDismiss = { placesOpen = false },
             favorites = favorites.filter { it.side == side },
             onPickFavorite = { f ->
@@ -1004,17 +1011,17 @@ fun FileExplorer(
                     openEntry(ExplorerEntry(name = f.name, path = f.path, isDir = false))
                 }
             },
-            onRemoveFavorite = { f -> ExplorerPrefs.removeFavorite(f) }
+            onRemoveFavorite = { f -> prefs.removeFavorite(f) }
         )
     }
 
     if (viewOptionsOpen) {
-        var remembered by remember { mutableIntStateOf(ExplorerPrefs.rememberedExtensions().size) }
+        var remembered by remember { mutableIntStateOf(prefs.rememberedExtensions().size) }
         ViewOptionsSheet(
             settings = settings,
-            onChange = { ExplorerPrefs.update(it) },
+            onChange = { prefs.update(it) },
             rememberedCount = remembered,
-            onForgetChoices = { ExplorerPrefs.forgetChoices(); remembered = 0; snack(L.files.fileExplorer.alwaysOpenWithChoicesCleared) },
+            onForgetChoices = { prefs.forgetChoices(); remembered = 0; snack(L.files.fileExplorer.alwaysOpenWithChoicesCleared) },
             onDismiss = { viewOptionsOpen = false }
         )
     }
@@ -1061,7 +1068,7 @@ fun FileExplorer(
     if (newProjectOpen && onProjectCreated != null) {
         NewProjectDialog(
             onCreate = { name, template ->
-                val created = IdeApiClient.createProject(name = name, template = template, path = path)
+                val created = workspace.api.createProject(name = name, template = template, path = path)
                 if (created != null) {
                     newProjectOpen = false
                     onProjectCreated(created)
@@ -1083,8 +1090,8 @@ fun FileExplorer(
             onOpenInIde = { close(); openInIde(e) },
             onOpenFolderInIde = { close(); onOpenFolderInIde?.invoke(e.path) },
             onShare = { close(); shareEntries(listOf(e)) },
-            onCopy = { close(); ExplorerClipboard.set(listOf(e), move = false, side); snack(if (phoneTab) L.files.fileExplorer.copiedOpenAFolderEitherTab else L.files.fileExplorer.copiedOpenAFolderAndTap) },
-            onCut = { close(); ExplorerClipboard.set(listOf(e), move = true, side); snack(if (phoneTab) L.files.fileExplorer.cutOpenAFolderEitherTab else L.files.fileExplorer.cutOpenAFolderAndTap) },
+            onCopy = { close(); clip.set(listOf(e), move = false, side); snack(if (phoneTab) L.files.fileExplorer.copiedOpenAFolderEitherTab else L.files.fileExplorer.copiedOpenAFolderAndTap) },
+            onCut = { close(); clip.set(listOf(e), move = true, side); snack(if (phoneTab) L.files.fileExplorer.cutOpenAFolderEitherTab else L.files.fileExplorer.cutOpenAFolderAndTap) },
             onCopyTo = { close(); destRequest = DestRequest(DestOp.COPY, listOf(e), side) },
             onMoveTo = { close(); destRequest = DestRequest(DestOp.MOVE, listOf(e), side) },
             onRename = { close(); renameTarget = e },
@@ -1099,7 +1106,7 @@ fun FileExplorer(
             isFavorite = favorites.any { it.side == side && it.path == e.path },
             onToggleFavorite = {
                 close()
-                val starred = ExplorerPrefs.toggleFavorite(side, e.path, e.isDir)
+                val starred = prefs.toggleFavorite(side, e.path, e.isDir)
                 snack(if (starred) L.files.fileExplorer.addedNameToFavorites(e.name) else L.files.fileExplorer.removedNameFromFavorites(e.name))
             }
         )
@@ -1116,7 +1123,7 @@ fun FileExplorer(
             onChoose = { choice, rememberIt ->
                 openWithFor = null
                 if (rememberIt) {
-                    ExplorerPrefs.rememberChoice(FileKinds.extOf(e.name), choice)
+                    prefs.rememberChoice(FileKinds.extOf(e.name), choice)
                     snack(".${FileKinds.extOf(e.name)} files now open with: ${choice.label}. Change it in Sort & view.")
                 }
                 perform(e, choice)
@@ -1134,10 +1141,10 @@ fun FileExplorer(
                 val noun = if (targets.size == 1) "\"${targets.first().name}\"" else "${targets.size} items"
                 runOp("Deleting $noun…", { src().delete(targets.map { it.path }) }) { r ->
                     // close editor tabs of deleted files, including files inside deleted folders
-                    val gone = IdeDaemonManager.openTabs.value.map { it.path }
+                    val gone = workspace.openTabs.value.map { it.path }
                         .filter { tab -> targets.any { t -> tab == t.path || (t.isDir && tab.startsWith(t.path.trimEnd('/') + "/")) } }
-                    gone.forEach { IdeDaemonManager.closeTab(it) }
-                    ExplorerClipboard.entries.removeAll { c -> targets.any { c.path == it.path || c.path.startsWith(it.path + "/") } }
+                    gone.forEach { workspace.closeTab(it) }
+                    clip.entries.removeAll { c -> targets.any { c.path == it.path || c.path.startsWith(it.path + "/") } }
                     if (r.ok) snack(L.files.fileExplorer.deletedNoun(noun))
                     else if (r.count > 0) snack(L.files.fileExplorer.deletedRcountFailedFailedError(r.count, r.failed, r.error))
                 }
@@ -1159,7 +1166,7 @@ fun FileExplorer(
                     if (r.ok) {
                         renameTarget = null
                         val newPath = r.path ?: "${parentOf(e.path)}/$name"
-                        if (!e.isDir) IdeDaemonManager.renameTab(e.path, newPath, name)
+                        if (!e.isDir) workspace.renameTab(e.path, newPath, name)
                         reload()
                         snack(L.files.fileExplorer.renamedToName(name))
                         null

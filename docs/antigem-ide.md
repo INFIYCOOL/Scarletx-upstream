@@ -6,7 +6,7 @@ Für diese Schritte den **Entwicklungsbuild mit der zugehörigen Bridge** verwen
 
 ## IDE im Droidspaces-Gast
 
-Unter **Where agents run → Droidspaces-Engine** den laufenden Gast auswählen und **IDE mit diesem Container verbinden** antippen. In der IDE zeigt die Kopfzeile das Konto und den Containernamen. Zum Wechsel und zum Umgang mit offenen Entwürfen siehe [Gast-IDE](antigem-container-und-pakete.md#die-ide-mit-einem-gast-verbinden). Die Anleitung zu Run-Profilen und dem SSH-Agenten im bisherigen Ubuntu gilt weiterhin für die Standardumgebung. Im Gast verwendet Git das Gastkonto.
+Unter **Where agents run → Droidspaces-Engine** den laufenden Gast auswählen und **Als Arbeitsumgebung verwenden** antippen. In der IDE zeigt die Kopfzeile das Konto und den Containernamen. Zum Wechsel und zum Umgang mit offenen Entwürfen siehe [Gast-IDE](antigem-container-und-pakete.md#die-ide-mit-einem-gast-verbinden). Dateien, Run, neue Terminalfenster und der Agentenstart im Projekt verwenden jetzt denselben Gast. Git verwendet die Schlüssel des Gastkontos. [Gemeinsame Dateien und getrennte Konten](antigem-container-und-pakete.md#was-die-beiden-ubuntu-systeme-teilen) erklären den Unterschied.
 
 ## Projekt öffnen und durchsuchen
 
@@ -109,7 +109,7 @@ Der Scan liefert Namen und Fundstellen. Er startet keine Projektbefehle. Die Bri
 
 ## Dasselbe Profil in IDE und Run nutzen
 
-IDE und Run lesen `.antigem/run.json` relativ zum Projekt. Im Chroot und auf einem verbundenen Rechner laufen die Dateizugriffe über die aktive Bridge. Geräteweite Befehle in `.antigem/global-run.json` gehören zum lokalen AntiGem-Home. Eine vorhandene `.ide/launch.json` dient als Rückfall, wenn die neue Datei nachweislich fehlt. Das Bearbeiten eines gültigen alten Profils kann eine Kopie am neuen Ort anlegen. Die alte Datei bleibt erhalten. Bei fehlerhaftem JSON zuerst die vorhandene Datei reparieren. Bei einem Konflikt neu laden und die Änderungen vergleichen.
+IDE und Run lesen `.antigem/run.json` relativ zum Projekt. Im Gast, im Chroot und auf einem verbundenen Rechner laufen die Dateizugriffe über die aktive Bridge. Globale Befehle in `.antigem/global-run.json` gehören im Gast zum jeweiligen Gastkonto und sonst zum lokalen AntiGem-Home. Eine vorhandene `.ide/launch.json` dient als Rückfall, wenn die neue Datei nachweislich fehlt. Das Bearbeiten eines gültigen alten Profils kann eine Kopie am neuen Ort anlegen. Die alte Datei bleibt erhalten. Bei fehlerhaftem JSON zuerst die vorhandene Datei reparieren. Bei einem Konflikt neu laden und die Änderungen vergleichen.
 
 Das folgende Beispiel gehört in einen **leeren Testordner mit `Demo.kt`**. Bereits angelegte Profile erhalten und bei Bedarf nur die Einträge aus `configurations` übernehmen. Der erste Befehl gibt den Projektpfad aus. Der zweite simuliert eine Warnung, damit sich die Navigation ohne SDK-Download ausprobieren lässt.
 

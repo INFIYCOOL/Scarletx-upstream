@@ -25,17 +25,21 @@ object FileOpener {
 
     /** A content:// URI for [path], downloading it first if needed. */
     /** [onPhone]: a file of this phone's own storage (the Files screen's phone tab), never fetched from the bridge. */
-    suspend fun uriFor(context: Context, path: String, size: Long = -1, local: Boolean = false, onProgress: (Float) -> Unit = {}): Result<Uri> {
+    suspend fun uriFor(context: Context, path: String, size: Long = -1, local: Boolean = false,
+                       workspace: ai.antigem.data.daemon.IdeWorkspace = ai.antigem.data.daemon.IdeDaemonManager,
+                       onProgress: (Float) -> Unit = {}): Result<Uri> {
         val onPhone = local
         val local = File(path)
-        val file = if (onPhone || FileExplorerApi.isLocallyReadable(path)) {
+        val file = if (onPhone || workspace.files.isLocallyReadable(path)) {
             local
         } else {
             trimCache(context)
-            val dir = File(cacheDir(context), Integer.toHexString(path.hashCode())).apply { mkdirs() }
+            val cacheKey = if (workspace.guest == null) Integer.toHexString(path.hashCode())
+                else java.util.UUID.randomUUID().toString()
+            val dir = File(cacheDir(context), cacheKey).apply { mkdirs() }
             val dest = File(dir, local.name.ifBlank { "file" })
             if (dest.exists() && size >= 0 && dest.length() == size) CacheJanitor.touch(dest) else {
-                val res = FileExplorerApi.download(path, dest) { done, total ->
+                val res = workspace.files.download(path, dest) { done, total ->
                     val t = if (total > 0) total else size
                     if (t > 0) onProgress((done.toFloat() / t).coerceIn(0f, 1f))
                 }
