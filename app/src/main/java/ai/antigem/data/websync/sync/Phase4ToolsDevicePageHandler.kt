@@ -3878,7 +3878,8 @@ class Phase4ToolsDevicePageHandler(
         override fun androidDevTestBuild(key: String) {
             AndroidDevManager.init(application)
             val fw = AndroidDevManager.Framework.entries.firstOrNull { it.key == key } ?: return
-            AndroidDevManager.testBuild(fw)
+            val target = AndroidToolInspector.target() ?: return
+            AndroidDevManager.testBuild(fw, target)
         }
         override fun androidDevRunDoctor() {
             AndroidDevManager.init(application)
