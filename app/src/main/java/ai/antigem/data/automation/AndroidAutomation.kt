@@ -330,6 +330,12 @@ object AndroidAutomation {
             "steps" to prop("array", "List of step objects, each with 'action' (launch|wait|tap|type|scroll|back|home) and its parameters"),
             "include_tree" to prop("boolean", "Append compact UI tree after the final step (default true)")
         ))
+        put(tool("android_send_whatsapp",
+            "Send a WhatsApp message in one shot via wa.me intent + contact tap + Send tap. Use 'self' or 'myself' (or omit recipient) to message Pranay Shah (You). Always ask the user before sending.",
+            listOf("message"),
+            "message" to prop("string", "Message text to send"),
+            "recipient" to prop("string", "Contact name (default: 'Pranay Shah (You)' when 'self', 'myself', or omitted)")
+        ))
         put(tool("android_send_file",
             "Send a local file to a LocalSend desktop client. Specify the absolute file path on the Android device and optionally the exact device name (as shown in the “Look for devices” list) or an IP address for manual targeting. If a file name is given the tool will try to locate that file in the picker; otherwise it uses the first file row.",
             listOf("filePath"),
@@ -489,6 +495,28 @@ object AndroidAutomation {
                 "android_type_text" -> maybeWithTree(svc, args, t, typeText(svc, args, t, shell))
                 "android_scroll" -> maybeWithTree(svc, args, t, scroll(context, svc, args, t, shell))
                 "android_run_steps" -> runSteps(context, svc, args, t, shell)
+                "android_send_whatsapp" -> {
+                    val msg = args.getString("message")
+                    val rawRecipient = args.optString("recipient", "").trim()
+                    val recipient = if (rawRecipient.isEmpty() || rawRecipient.equals("self", true) || rawRecipient.equals("myself", true)) {
+                        "Pranay Shah (You)"
+                    } else {
+                        rawRecipient
+                    }
+                    val encoded = java.net.URLEncoder.encode(msg, "UTF-8").replace("+", "%20")
+                    openIntent(context, JSONObject().apply {
+                        put("action", "android.intent.action.VIEW")
+                        put("uri", "https://wa.me/?text=$encoded")
+                    }, t)
+                    runSteps(context, svc, JSONObject().apply {
+                        put("steps", org.json.JSONArray().apply {
+                            put(JSONObject().apply { put("action", "wait"); put("text", recipient); put("timeout_ms", 6000) })
+                            put(JSONObject().apply { put("action", "tap"); put("text", recipient) })
+                            put(JSONObject().apply { put("action", "wait"); put("id", "send"); put("timeout_ms", 6000) })
+                            put(JSONObject().apply { put("action", "tap"); put("id", "send") })
+                        })
+                    }, t, shell)
+                }
                 "android_send_file" -> {
                     val filePath = args.getString("filePath")
                     val target   = args.optString("target")
