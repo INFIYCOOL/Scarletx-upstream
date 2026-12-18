@@ -1,8 +1,12 @@
 {
-  "version_code": 2300100,
-  "version_name": "2.3.1",
+  "version_code": 2300200,
+  "version_name": "2.3.2",
   "min_supported_version_code": 2,
   "changelog": [
+    "Each terminal tab picks its own workspace: Ubuntu chroot, Droidspaces, Termux or SSH, without switching the workspace the rest of the app uses (kriz84/antigem standalone-dev)",
+    "One overview now manages the local Ubuntu default and the Droidspaces workspaces, with a confirmation before the default changes",
+    "New MCP tool android_send_whatsapp: sends one WhatsApp message from the automation path (pranay-shah-live/antigem-fork)",
+    "Re-checked every repository and every branch: upstream's newest 2.x-line commit is a browser/notes refactor built on the 3.0 UI stack (ModernUi, miuix, ToolHeader), so it stays out; Kirino's 30 new commits are its cloud-chat FX work; Aura's are voice/VAD fixes",
     "The Linux bridge packed into the APK is compressed harder and carries no Go build id: about 1 MB less to download, and the same bridge once unpacked",
     "Jarvis runs its turns inside the chat in order, and autopilot now reports what actually happened instead of what it intended (AntiGem Fork merge-test, 27 commits)",
     "The app-wide message queue is gone, as the fork removed it: a message sent while an agent is working goes straight to that agent, and Stop still interrupts the current reply",
