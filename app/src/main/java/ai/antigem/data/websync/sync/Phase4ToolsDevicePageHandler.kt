@@ -8,6 +8,7 @@ import ai.antigem.data.adb.DeviceAccess
 import ai.antigem.data.adb.RootShell
 import ai.antigem.data.adb.ShizukuShell
 import ai.antigem.data.androiddev.AndroidDevManager
+import ai.antigem.data.androiddev.AndroidToolInspector
 import ai.antigem.data.automation.AndroidAutomation
 import ai.antigem.data.files.AntiGemDocumentsProvider
 import ai.antigem.data.github.GitHubManager
@@ -3865,12 +3866,14 @@ class Phase4ToolsDevicePageHandler(
         override fun androidDevInstallFramework(key: String) {
             AndroidDevManager.init(application)
             val fw = AndroidDevManager.Framework.entries.firstOrNull { it.key == key } ?: return
-            AndroidDevManager.installAll(AndroidDevManager.plan(AndroidDevManager.componentsFor(fw)))
+            val target = AndroidToolInspector.target() ?: return
+            AndroidDevManager.installReviewed(target, AndroidDevManager.plan(AndroidDevManager.componentsFor(fw)))
         }
         override fun androidDevInstallComponent(step: String) {
             AndroidDevManager.init(application)
             val comp = AndroidDevManager.Component.entries.firstOrNull { it.step == step } ?: return
-            AndroidDevManager.install(comp)
+            val target = AndroidToolInspector.target() ?: return
+            AndroidDevManager.installReviewed(target, listOf(comp))
         }
         override fun androidDevTestBuild(key: String) {
             AndroidDevManager.init(application)
