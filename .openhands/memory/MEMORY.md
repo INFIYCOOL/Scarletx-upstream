@@ -48,3 +48,29 @@ Repo `INFIYCOOL/Scarletx-upstream` (main). One app from five AntiGem editions, c
   `atxtahmid/antigem` headless OAuth → system browser (`headless_auth_required.auth_url`; the
   generated proto classes use snake_case property names). Table of the rest lives in README.
 - App label is `Antigem Unofficial` (main/debug/beta strings.xml); repo rename still 403.
+
+## Fork tree, to the third level (2026-12-18)
+- Walked `antigem/antigem` forks recursively (`/repos/{o}/{r}/forks`, cache in JSON, skip repos
+  whose `pushed_at` predates the parent): 280 level-1, **5 level-2, 0 level-3**, 286 total.
+  Level-2 that carry commits: `kutasekkoziolkah/Aura-NextGen-2` (4, Octomind agent, Aura
+  `com.example.gemini` layout) and `goraidebasish110-droid/antigem` (8, pre-rename layout). Neither
+  portable. `vortexai588-ops/antigem` is now **404** (deleted); its ported fixes live in this tree.
+- Merged into main: `pranay-shah-live/antigem-fork` **merge-test** (27 commits, Jarvis in-chat
+  pipeline; it *removes* the app-wide message queue) and `kriz84/antigem` (138 commits, guest IDE
+  over HTTP/2 on guest stdio). Both branch off the same base as this tree, so conflicts were tiny
+  (1 and 2 files).
+- `kriz84` replaced `AndroidDevManager.installAll/install` with `installReviewed(target, steps)` and
+  `testBuild(fw, target)`; `AndroidToolInspector.target()` supplies the target. WebSync's
+  `Phase4ToolsDevicePageHandler` had to follow — that was the only compile break.
+- Official `v3.0.0-alpha.2` (tag fetchable only by SHA; `upstream` remote is a stale local path
+  `/workspace/src/upstream`): 19 commits / 297 files of settings-UI rework, **52 conflicts** with
+  this tree → not merged.
+
+## Build knobs (2026-12-18)
+- Release APK 2.2.0 31,988,310 B → 2.3.0 **31,350,043 B**: `packaging.resources.excludes +=
+  "org/bouncycastle/pqc/**"` (1.1 MB of unused Picnic test vectors; only Argon2 is used) and
+  `android.r8.optimizedResourceShrinking=true`. Also `org.gradle.parallel=true`, JitPack removed.
+- Bridge assets: `xz -6` instead of `-3`, `go build -ldflags="-s -w -buildid="` (2.3.1).
+- APK composition (2.2.0): dex 12.6 MB, both bridges 10.1 MB, glibc 1.2 MB, BC pqc 1.1 MB,
+  am.apk 0.68 MB, edition-skills 1.6 MB, web-sync 1.5 MB. dex is the floor without R8 repackaging.
+- `/tmp` is wiped between some commands — keep downloads in `~/work`.
