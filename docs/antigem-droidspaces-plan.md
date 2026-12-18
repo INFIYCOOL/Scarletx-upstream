@@ -52,7 +52,7 @@ Das [Verbinden und Trennen](antigem-container-und-pakete.md#die-ide-mit-einem-ga
 
 **Umgesetzt auf `standalone-dev`.** [Dateien, Run, neue Terminals und CLI-Agenten](antigem-container-und-pakete.md#die-gemeinsame-arbeitsumgebung-testen) folgen der ausdrücklich gewählten Gastverbindung. `WorkspaceSurface` trennt die Ansichten. `GuestRun` bereitet ein auf 256 KiB begrenztes Skript über die authentifizierte Verbindung vor. Das Gastkonto prüft die SHA-256-Summe vor Ausführung. Die Shell entfernt das Skript beim Start. Unbenutzte Dateien verfallen nach einer Minute oder beim Schließen der Bridge. Die Wiederholung prüft die ursprüngliche Sitzung.
 
-**Als Nächstes** die Einrichtung unter `/opt/antigem` für den Gast aus Schritt 6 umsetzen und an einem Android-Projekt prüfen. Für eigene Gast-Chats bleiben Berechtigungen und Lebenszyklus des Agenten-Diensts getrennt zu planen. Hub, App-Anmeldung und bestehende Chats bleiben beim bisherigen System.
+**Schritt 6** hat jetzt eine [eigene Gastverwaltung für Build-Werkzeuge](antigem-container-und-pakete.md#build-werkzeuge). Der vollständige Test an einem Android-Projekt steht aus. Für eigene Gast-Chats bleiben Berechtigungen und Lebenszyklus des Agenten-Diensts getrennt zu planen. Hub, App-Anmeldung und bestehende Chats bleiben beim bisherigen System.
 
 ## Voriger Stand der Canary-Version Containers
 
@@ -145,9 +145,18 @@ Der Besitzer des Quellordners kann eine ganz andere UID haben. Die Besitzerzuord
 
 **Getrennte Diagnose und Ausführung implementiert.** IDE und Run prüfen die Profile des ausgewählten Systems, lesen bekannte Projektdateien und führen Befehle als Gastkonto aus. Ein eigenes SDK im Gast bleibt Voraussetzung für Android-Builds. [BuildEnvironmentDialog.kt](../app/src/main/java/ai/antigem/ui/settings/BuildEnvironmentDialog.kt) bietet die lokale Umgebung und den Gast getrennt an. [AndroidToolInspector.kt](../app/src/main/java/ai/antigem/data/androiddev/AndroidToolInspector.kt) überträgt das Prüfskript über die Standardeingabe. Die Gastabfrage verwendet den laufenden Container und das verifizierte normale Konto. Eine fehlende Bridge blockiert die Shell-Prüfung nicht. Im Gast sind Installation, PATH-Änderungen und Projektzugriffe der IDE in dieser Ansicht noch gesperrt.
 
-### Nächster Schritt für die Installation im Gast
+<a id="nächster-schritt-für-die-installation-im-gast"></a>
 
-**Umsetzung ab 18.12.2026.** Einstieg über die Paketverwaltung des jeweiligen Ubuntu-Gastes. Die Versionsliste und die Lizenzansicht bleiben gemeinsam. Gastaufträge erhalten ein eigenes Ziel mit Konto, PID und Freigabe und werden nach der Bestätigung neu geprüft. Das private Terminal fordert das sudo-Passwort an. Nur die in der APK enthaltenen Skripte und die bestätigte Auswahl dürfen in den Installationsauftrag. Anschließend den Bestand erneut aus dem Gast lesen. Debian behält vorerst die APT-Verwaltung und die Diagnose. Prüfung in einem separaten Gast, ohne Änderungen an den eingerichteten Systemen.
+### Installation im Ubuntu-Gast
+
+**In `standalone-dev` am 18.12.2026 umgesetzt.** [Gastverwaltung](../app/src/main/java/ai/antigem/ui/settings/GuestToolsDialog.kt) · [Prüfung und Ausführung](../app/src/main/java/ai/antigem/data/local/droidspaces/GuestTools.kt) · [Gerätetest](antigem-teststand.md).
+
+1. Das ausgewählte Ubuntu, PID, Konto und Projektfreigabe gehören zum geöffneten Dialog. Bei aktiver Gast-IDE bietet **Android Development** zuerst den Gast an. Die lokale Verwaltung lässt sich getrennt öffnen. Ein Wechsel der Einstellungsansicht ändert den aktiven Workspace nicht.
+2. Nur der Android-Angebotskatalog und der Auswahldialog sind gemeinsam. Der Dialog liest den Bestand und die verfügbaren JDKs aus dem Gast. Die Projektanalyse läuft nur über eine passende, verbundene Gast-Bridge. Vor der Bestätigung zeigt die App alle ausgewählten IDs, weitere Schritte, die zugehörigen Lizenztexte und den geschätzten Mindestbedarf einschließlich Reserve.
+3. Der Gastauftrag prüft Auswahl, Benutzer, Gastprozess, Freigabe und Platz erneut. Die APK liefert die Skripte und ein Skript für die bestätigten Schritte. Die App überträgt das Archiv als normaler Benutzer. Nach der interaktiven sudo-Abfrage prüft die Einrichtung die begrenzte Kopie per SHA-256 in einem privaten Verzeichnis und entpackt sie dort. Eine Sperre in `/run` verhindert gleichzeitige Werkzeugeinrichtungen im selben Gast. In der Skriptschnittstelle wählt `ANTIGEM_RUNTIME=chroot` die direkte Ubuntu-Installation innerhalb des laufenden Gastes.
+4. Nach dem Schließen des privaten Terminals liest die App die Werkzeugliste erneut als normaler Benutzer. Im separaten Gast wurden Grundpakete, `adev`, `adev-new` sowie JDK 17 und 21 installiert. Die Gast-Bridge hat das Testprogramm mit Java 17 übersetzt und ausgeführt. Beide JDKs konnten die Klassendatei ausführen. Abbruch, falsches Passwort, beschädigtes Archiv und geänderte PID wurden am Gerät geprüft. Platzmangel und Lizenzprüfung wurden mit Testdaten geprüft.
+
+**Noch zu prüfen und umzusetzen.** Nach ausdrücklicher Versions- und Lizenzauswahl ein kleines Android-Projekt mit SDK und Gradle-Wrapper bauen. Danach NDK/CMake, Flutter und React Native separat prüfen. Vor persistenten PATH-Änderungen den Profileditor und seine Schreibprüfung an das Gastkonto binden. Debian behält zunächst APT und die Leseansicht.
 
 **Ausgangslage am 17.12.2026.** Dieselbe [Umgebungsprüfung](../app/src/main/assets/android-tools/inspect.sh) lief lesend in der Chroot-Shell und über `--user=ubuntu --stdin run` im bereits laufenden Gast. Vor und nach der Gastabfrage wurde die Prozesskennung geprüft. Der zweite Gast `debian-13` blieb unberührt.
 
@@ -158,14 +167,7 @@ Der Besitzer des Quellordners kann eine ganz andere UID haben. Die Besitzerzuord
 | Vom Prüfer gemeldete Werkzeugpakete | 8 | 0 |
 | AAPT2 aus dem System | 2.19-debian | fehlt |
 
-Im Gast sind `sudo`, `script`, `bash`, `apt-get`, `curl`, `tar` und `sha256sum` verfügbar. Der Test hat keine Passwortabfrage ausgelöst. Die Java-Kommandos und `unzip` müssen dort erst verfügbar werden. Bei der Ersteinrichtung deshalb den Schritt `base` aus dem vorhandenen Installationsskript vor dem Entpacken der Android-Werkzeuge einplanen. Den Paketstand nach der Einrichtung erneut als normaler Benutzer prüfen.
-
-1. **Ziel bei der Auswahl festhalten.** Im Paketdialog der Gastverwaltung Container, Prozesskennung, Konto und Projektfreigabe an die Werkzeugauswahl übergeben. Ein anderes Terminal darf den Auftrag nicht umleiten. [AndroidDevManager.runTask](../app/src/main/java/ai/antigem/data/androiddev/AndroidDevManager.kt) fragt derzeit beim Start `ChrootSetup.install()` ab. Auch der Zwischenspeicher für den Installationsstand braucht einen eigenen Schlüssel je Gast und Konto.
-2. **Plan am selben Ort nachprüfen.** Die Bestandsaufnahme in `installReviewed` verwendet bisher `AndroidToolInspector.managedSource()`. Auch die zweite Prüfung vor der Installation muss im ausgewählten Gast laufen. Versionsauswahl für SDK, NDK, CMake und JDK, Lizenzbestätigung und Speicherprüfung beibehalten. Bei einem Neustart des Gastes den alten Auftrag abbrechen.
-3. **Installation und Projektarbeit trennen.** Die geprüften Skripte aus dem Plugin `android-dev` für Ubuntu im Gast bereitstellen. Für Systemänderungen wie bei [GuestPackages](../app/src/main/java/ai/antigem/data/local/droidspaces/GuestPackages.kt) die interaktive sudo-Abfrage im Gast verwenden. Das Passwort bleibt im Terminal. Den gemeinsam beschreibbaren Projektordner als Quelle für privilegiert ausgeführte Installationsskripte ausschließen. SDK, NDK, CMake, JDK, Gradle und `adev` unter `/opt/antigem` im Gast einrichten. Projekterkennung, Profilschreiben und Builds als normales Gastkonto ausführen.
-4. **Rückmeldung prüfen.** Versionsauswahl, Umgebungsmenü, IDE und eine neue Gast-Shell sollen denselben Werkzeugstand melden. Am selben Projekt kontrollieren, dass die Werkzeuge und Startdateien im Chroot unverändert geblieben sind. Auch Abbruch, falsches sudo-Passwort, fehlenden Speicher und einen geänderten Gastprozess testen.
-
-**Prüfung.** `command -v adev`, `ANDROID_HOME`, `PATH`, Java und Gradle in Shell und IDE vergleichen. Kleine vorhandene Android-, Flutter- und React-Native-Projekte aus dem gemeinsamen Verzeichnis bauen.
+Für ein frisches Ubuntu lädt **Ubuntu vorbereiten und APT aktualisieren** den Paketindex und installiert die Grundpakete einschließlich `unzip`. Ohne Index kann die JDK-Liste leer sein.
 
 ## 7. Dateien und Android-Dienste
 

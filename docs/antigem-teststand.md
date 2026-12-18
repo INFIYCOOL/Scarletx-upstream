@@ -1,6 +1,23 @@
 # AntiGem Dev ausprobieren und den Build prüfen
 
-Stand 17.12.2026 · [Übersicht](antigem-integration.md) · [Sicherung und Wiederherstellung](antigem-sichern.md) · [Gitea Actions](antigem-gitea.md)
+Stand 18.12.2026 · [Übersicht](antigem-integration.md) · [Sicherung und Wiederherstellung](antigem-sichern.md) · [Gitea Actions](antigem-gitea.md)
+
+## Gastwerkzeuge und Codex auf standalone-dev
+
+**AntiGem-2.0.9-GuestTools.apk** · ARM64-Debug · `ai.antidev` · Version 2.0.9, Code 169 · Build aus `dcf15a7c` · Sprachen `668c07e`. Das Zertifikat stimmt mit dem Workspaces-Build überein. Vor dem manuellen Aktualisieren alle Arbeiten speichern und laufende Sitzungen beenden. [Ubuntu-Gast einrichten](antigem-container-und-pakete.md#build-werkzeuge) · [Codex in Bash und im Chat](antigem-befehle-und-ssh.md#codex-im-terminal).
+
+| Prüfung am 18.12.2026 | Ergebnis |
+| --- | --- |
+| Automatisierte Tests | 163 ausgewählte Android-Unit-Tests in 31 Gruppen, darunter 47 für Droidspaces und 24 für Schnellbefehle. 37 Python-Tests und Tests in 17 Go-Paketen bestanden. |
+| Separater Gerätetest | Ubuntu 24.04.5 mit systemd, UID 1000, NAT, unprivilegiertem Betrieb, eigenem 16-GiB-Abbild und eigener Projektfreigabe. Die aus dem App-Code erzeugten Aufträge installierten `adev`, `adev-new`, die Grundpakete und OpenJDK 17 und 21. Der APT-Index bot 8, 11, 17, 21 und 25 an. |
+| Gast-IDE | Über die echte Bridge und das Run-Terminal ein kleines Java-Programm mit JDK 17 kompiliert und ausgeführt. Die Klasse war im Testordner lesbar und lief auch mit JDK 21. Das lokale Ubuntu meldete weiter acht Werkzeugpakete. Der vorhandene Gast behielt seine PID. Der Testgast wurde gestoppt und entfernt. |
+| Fehlerfälle | Beschädigte Übertragung und veraltete PID vor der Passwortabfrage abgewiesen. Drei falsche Eingaben und Strg+C brachen den Auftrag ohne die angeforderte Installation ab. Die Prüfung nach dem nächsten erfolgreichen Lauf fand beide JDKs und keine temporären Gastarchive. Platzmangel und fehlende Lizenzzustimmung mit Testdaten geprüft. |
+| Virtueller Bildschirm | separate Vorschau-App, 1080 × 2340 Pixel bei 295 dpi, rund 586 dp Breite. Englische Ansicht mit SDK 35 und 36 sowie deutsche Ansicht mit NDK 27 und 29. Ziel, Schritte, Speicher und Lizenzanzeige geprüft. Feste Testdaten mit gesperrter Installation. Die Bildschirmprobe und der echte Installationslauf waren getrennte Tests. |
+| Codex | 20 CLI-Vorlagen und 33 Chatbefehle mit eigenen deutschen und englischen Beschreibungen. Beide Bash-Startvarianten mit `/codex resume` und `/codex-chat plan` geprüft. Vorschau für `codex resume --last`, eine Frage mit Anführungszeichen und `/plan` an die simulierte Terminaleingabe übergeben. In der IDE war die Chatvorlage nur kopier- und bearbeitbar. Die Suche nach „Antwort kopieren“ fand `/copy`. Die Test-App wurde entfernt und das Display geschlossen. |
+| APK | Signatur, X11-Paar, Archiv, DEX, beide Bridge-Binaries, sechs Setup-Dateien, Engine und BusyBox geprüft. 12.191 englische und 1.788 deutsche Texte, darunter jeweils 189 für Droidspaces und 339 für Schnellbefehle. Die Test-Aktivität fehlt in der Dev-APK. |
+| Datei | 97.809.213 Bytes · SHA-256 `072b04a5178602ad7126275e3c06c21c3025a6ed5db5e3ba1b40d3dfbebe91a2` |
+
+**Offen** bleiben die Installation lizenzpflichtiger Android-Pakete und vollständige Android-, Flutter- und React-Native-Builds im Gast. Es wurden keine Android-Lizenzen stellvertretend akzeptiert. Die Chatvorlagen wurden keinem laufenden Codex-Chat zugeschickt.
 
 ## Gemeinsame Workspace-Verwaltung auf standalone-dev
 

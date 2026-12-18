@@ -1,6 +1,6 @@
 # Mehrere Linux-Container und Pakete in AntiGem
 
-17.12.2026 · `standalone` und `standalone-dev` auf Basis von 2.0.9 Final · [Gerätetest](antigem-teststand.md) · [Roadmap](antigem-droidspaces-plan.md)
+18.12.2026 · `standalone-dev` auf Basis von 2.0.9 Final · [Gerätetest](antigem-teststand.md) · [Roadmap](antigem-droidspaces-plan.md)
 
 **Dein vorhandenes Ubuntu bleibt erhalten.** Unter **Where agents run → Droidspaces-Engine** hat jeder Gast eine eigene Zeile. Der Name ist entscheidend, denn zwei Instanzen derselben Ubuntu-Version können gleichzeitig laufen. Die App benötigt die separate Droidspaces-APK nicht.
 
@@ -87,7 +87,7 @@ Unter **Where agents run → gewünschte Installation → Verwalten → Pakete u
 | --- | --- |
 | Linux | Grundlagen, Git und SSH, Archive, Dateiverwaltung, Netzwerkdiagnose, eigene APT-Paketnamen und Updates |
 | Entwicklung | Compiler, Python, Node.js, Go, Rust, Clang und Ninja |
-| Android | APT-Pakete wie adb und fastboot, die Build-Umgebung und im aktiven Chroot die Android-Einrichtung mit Versionsauswahl und Werkzeugprüfung |
+| Android | APT-Pakete wie adb und fastboot, die Build-Umgebung und im aktiven Chroot sowie verwalteten Ubuntu-Gästen die Android-Einrichtung mit Versionsauswahl und Werkzeugprüfung |
 | Docker | Docker Engine, Compose und Podman mit Hilfsprogrammen |
 
 Die Auswahl bleibt beim Wechsel der Gruppen erhalten. Vor dem Start die zusammengefasste Liste prüfen. Paketquellen und Versionen hängen vom jeweiligen System ab. Die App kann Pakete zur Installation anfordern. Für laufende Containerdienste im Gast müssen auch Kernel, cgroups, Speicher- und Netzwerktreiber passen. Paketskripte können Dienste starten. Die Auswahl ändert die Isolationsstufe des Gasts nicht.
@@ -166,6 +166,14 @@ Zum Vergleichen kannst du Codex in jedem Fenster bitten, `pwd`, `cat /etc/os-rel
 
 ### Build-Werkzeuge
 
-Vorschläge und Projektprofile kommen aus der gewählten Umgebung. Die Prüfung verwalteter Android-Befehle verwendet die Werkzeuge im Gast. Ein Verweis in `local.properties` kann nur in einem der Systeme gültig sein. Der vollständige Installer mit Versionsauswahl für SDK, NDK, CMake und Flutter bleibt vorerst beim bisherigen Ubuntu. Der separate Chroot-Installer kann fehlende Gastpakete nicht beheben.
+**Im aktiven DS-Workspace** zeigt **Settings → Android Development** den Gast mit Konto und PID. **Lokale Werkzeuge** öffnet die bisherige lokale Verwaltung. Oben lässt sich zum Gast zurückkehren. Diese Auswahl ändert den Workspace nicht. Über **Arbeitsumgebung verwalten → Gast → Verwalten → Pakete und Werkzeuge → Android** lässt sich auch ein anderer laufender Ubuntu-Gast einrichten. Die IDE kann bei einer blockierten Build-Prüfung dieselbe Gastverwaltung anbieten. Nach der Einrichtung den Build erneut selbst starten.
+
+1. Den Gast starten und das **sudo-Passwort** für sein Ubuntu-Konto einrichten. **Android einrichten, Versionen und Werkzeuge prüfen** öffnen und den Namen des Gastes kontrollieren.
+2. **Ubuntu vorbereiten und APT aktualisieren** wählen. Die Grundpakete enthalten unter anderem Git, Python, zip und unzip. Der aktualisierte Paketindex liefert die JDK-Versionen. Nach dem Abschluss das private Terminal schließen. Die App prüft die Werkzeuge noch einmal als Gastbenutzer.
+3. **Build-Werkzeuge und Versionen** öffnen. Bei Bedarf den Android-Katalog laden. Für ein leeres SDK die angebotenen Kommandozeilenwerkzeuge und ein passendes JDK ab 17 mit auswählen. Die Projektvorgaben bestimmen die Plattform, Build-Tools und gegebenenfalls NDK und CMake. Mehrere Versionen sind möglich. Eine verbundene Gast-IDE liefert nur die Anforderungen des eigenen Projekts.
+4. **Installation prüfen** zeigt Pakete, Abhängigkeiten, Speicher und Lizenzen. Nach **Auswahl installieren** das Passwort ausschließlich bei der sudo-Abfrage eingeben. Die Werkzeugeinrichtung installiert ihre APT-Abhängigkeiten nach der Bestätigung automatisch. Das Terminal bis zum Ende geöffnet lassen. Bei einer geänderten Prozesskennung, einem anderen Konto oder einer geänderten Freigabe den Gast erneut öffnen und die Auswahl prüfen.
+5. In einem neuen Gast-Tab mit `command -v javac`, `java -version`, `command -v adev` und `printf '%s\n' "$ANDROID_HOME"` prüfen. OpenJDK liegt unter `/usr/lib/jvm`. Das SDK liegt im Gast unter `/opt/antigem/android-sdk`. Ein vorhandenes `adev` benötigt für Builds zusätzlich das SDK. Das gemeinsam genutzte `~/projects` enthält den Quellcode. Ein absoluter Pfad in `local.properties` kann nur in einem der Systeme gültig sein.
+
+**Optionale Werkzeuge.** Node.js lädt nvm nach. Flutter verwendet den Stable-Kanal und benötigt Java und die SDK-Kommandozeilenwerkzeuge. Die zusätzliche Unterstützung für Release-Builds erfordert Flutter. Debian behält die APT-Auswahl und die Diagnose. Die Gastansicht der Build-Umgebung ist weiterhin nur zum Lesen gedacht. Der Editor für dauerhafte PATH-Änderungen bleibt beim lokalen System.
 
 Die HTML-Vorschau, die direkte Einbindung der App-Chats und weitere Optionen für Mounts, Sicherungen, Netzwerk, Ressourcen und Desktop sind im [Neun-Schritte-Plan](antigem-droidspaces-plan.md) eingeordnet.

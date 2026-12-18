@@ -1,6 +1,8 @@
 # Android-Werkzeuge prüfen und Versionen für ein Projekt auswählen
 
-[Zurück zur Integrationsanalyse](antigem-integration.md) · [Warum im Ubuntu-Chroot ein anderes aapt2 nötig ist](antigem-ubuntu-arm64-build-tools.md) · Stand 13.12.2026
+[Zurück zur Integrationsanalyse](antigem-integration.md) · [Warum im Ubuntu-Chroot ein anderes aapt2 nötig ist](antigem-ubuntu-arm64-build-tools.md) · Stand 18.12.2026
+
+**Droidspaces auf `standalone-dev`.** Für [die Einrichtung im Ubuntu-Gast](antigem-container-und-pakete.md#build-werkzeuge) die Zeile mit Gastname, Benutzer und PID prüfen. Der Paketkatalog ist gemeinsam. Der vorhandene Werkzeugstand, die Passworteingabe und das SDK gehören zum ausgewählten Gast. Die folgenden Hinweise zu Termux und zum lokalen Chroot gelten weiter für die lokale Auswahl.
 
 **Schnelleinstieg für bestehende Apps.** In `standalone-dev` das Projekt auswählen, dann **Settings → Android Development** öffnen. [Build environment](#umgebung-und-path-im-entwicklungsbuild) zeigt unter anderem `ANDROID_HOME` und den Suchpfad. [Choose tool versions](#versionen-auswählen) vergleicht die Projektvorgaben mit dem installierten Bestand. Erst der bestätigte Plan installiert Pakete. Die passenden Setup-Skripte für Beta 5 liegen in `antigem_plugins` auf `toolchain-dev` (1.2.7).
 
