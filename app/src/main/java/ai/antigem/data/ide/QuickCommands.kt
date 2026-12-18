@@ -20,11 +20,14 @@ internal data class QuickCategory(
             QuickCategory("files", "", QuickIcon.Folder), QuickCategory("qnap", "", QuickIcon.Server),
             QuickCategory("docker", "", QuickIcon.Cloud)
         )
+        val codex = listOf(
+            QuickCategory("codex", "", QuickIcon.Code), QuickCategory("codex-chat", "", QuickIcon.Star)
+        )
         val defaults = listOf(
             QuickCategory("git", "", QuickIcon.Git), QuickCategory("gitea", "", QuickIcon.Server),
             QuickCategory("ssh", "", QuickIcon.Key), QuickCategory("android", "", QuickIcon.Android),
             QuickCategory("linux", "", QuickIcon.Terminal), QuickCategory("personal", "", QuickIcon.Folder)
-        ) + additions
+        ) + additions + codex
         fun forId(id: String) = when (id) {
             "status", "log", "diff", "staged", "branches", "switch", "add", "commit", "fetch",
             "pull", "push", "upstream", "merge", "remote-fetch" -> "git"
@@ -50,7 +53,9 @@ internal data class QuickCommand(
     val icon: QuickIcon? = null,
     val alias: String = "",
     val direct: Boolean = false
-)
+) {
+    val chatOnly get() = category == "codex-chat" || id.startsWith("codex-chat-") && body.startsWith("/")
+}
 
 @Serializable
 internal data class QuickVariable(
@@ -99,7 +104,7 @@ internal data class QuickLibrary(
             QuickCommand("gradle", "Gradle", "./gradlew tasks"),
             QuickCommand("pwd", "pwd", "pwd"),
             QuickCommand("ls", "ls", "ls -la")
-        ) + extraDefaults + additionalQuickExamples
+        ) + extraDefaults + additionalQuickExamples + codexExamples
         val examplesById = defaults.associateBy { it.id }
 
         fun scope(target: String, path: String): String {

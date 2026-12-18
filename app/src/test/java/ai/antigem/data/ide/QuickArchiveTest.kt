@@ -20,12 +20,12 @@ class QuickArchiveTest {
         val original = QuickLibrary.defaults.first { it.id == "status" }.copy(body = "git status --short", pinned = true)
         val custom = cmd.copy(category = "personal")
         val previous = QuickLibrary(commands = listOf(original, custom), recent = listOf(custom.id),
-            categories = QuickCategory.defaults - QuickCategory.additions)
+            categories = QuickCategory.defaults - QuickCategory.additions - QuickCategory.codex)
         val oldJson = QuickArchive.export(QuickLibrary(), QuickFormat.JSON, false).decodeToString()
         val json = kotlinx.serialization.json.Json { encodeDefaults = true }
         val menu = json.encodeToString(QuickLibrary.serializer(), previous)
         val migrated = QuickArchive.localBook(menu.encodeToByteArray())
-        assertEquals(listOf(original, custom) + additionalQuickExamples, migrated.commands)
+        assertEquals(listOf(original, custom) + additionalQuickExamples + codexExamples, migrated.commands)
         assertEquals(previous.recent, migrated.recent)
         assertEquals(QuickCategory.defaults.toSet(), migrated.categories.toSet())
         val removed = migrated.remove(additionalQuickExamples.first())
@@ -33,6 +33,31 @@ class QuickArchiveTest {
         assertFalse(removed.commands.any { it.id == "log" })
         val oldExport = oldJson.substringBefore("\"menu\":") + "\"menu\":" + menu + "}"
         assertEquals(migrated, QuickArchive.read(oldExport.byteInputStream()))
+    }
+
+    @Test fun codexUpgradeKeepsExistingShortcutsAndDoesNotRestoreDeletedExamples() {
+        val own = cmd.copy(alias = "codex", category = "personal")
+        val old = QuickLibrary(commands = listOf(own), categories = QuickCategory.defaults - QuickCategory.codex,
+            customOrder = true, recent = listOf(own.id))
+        val json = kotlinx.serialization.json.Json { encodeDefaults = true }
+        val book = QuickArchive.localBook(json.encodeToString(QuickLibrary.serializer(), old).encodeToByteArray())
+        assertEquals(listOf(own) + codexExamples, book.commands)
+        assertEquals(old.recent, book.recent)
+        assertEquals(own.id, QuickSearch.parse("/codex", book)?.command)
+        assertEquals("codex-chat", QuickSearch.parse("/codex-chat plan", book)?.category)
+        val deleted = book.remove(codexExamples.last())
+        assertEquals(deleted, QuickArchive.localBook(QuickArchive.localBytes(deleted)))
+    }
+
+    @Test fun codexChatCommandsAreForInsertionOnly() {
+        val book = QuickLibrary()
+        assertEquals(QuickSearch("codex", "resume"), QuickSearch.parse("/codex resume", book))
+        val chat = book.commands.filter { it.chatOnly }
+        assertTrue(chat.any { it.body == "/plan" })
+        assertTrue(chat.all { it.body.startsWith("/") && !QuickAliases.canRun(it.copy(alias = "shortcut")) })
+        assertTrue(book.commands.filter { it.category == "codex" }.all { it.body.startsWith("codex") })
+        assertNull(QuickSearch.parse("/plan", book))
+        assertFalse(QuickAliases.table(book).contains("/plan"))
     }
 
     @Test fun catalogUsesUniqueIdsAndEveryTemplateRendersOneLine() {

@@ -54,6 +54,7 @@ Edit `scripts/changelog_dev.json` and run `python3 scripts/changelog_dev.py` to 
 - Explain Use this, the local default, the active workspace, per-tab choices and how a second Ubuntu affects existing guest project shares.
 - Document a read-only comparison of the Ubuntu 26.04 chroot and the running Ubuntu 24.04 guest with the bundled build environment inspector.
 - Record the signed Workspaces APK, the isolated confirmation and navigation checks, and read-only checks of the guest project shares and tool inventory.
+- Add 20 Codex CLI templates and 33 separate Codex Chat shortcuts with searchable descriptions, insertion or copy only for chat, and a one-time migration that preserves custom aliases, order and deletions.
 
 ## 2.0.9-beta.7
 

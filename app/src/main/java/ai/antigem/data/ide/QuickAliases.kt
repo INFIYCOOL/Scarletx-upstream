@@ -2,7 +2,8 @@ package ai.antigem.data.ide
 
 /** A single namespace keeps a command from silently replacing a category or the global search. */
 internal object QuickAliases {
-    val builtins = listOf("git", "gitea", "ssh", "android", "linux", "personal", "files", "qnap", "docker")
+    val builtins = listOf("git", "gitea", "ssh", "android", "linux", "personal", "files", "qnap", "docker",
+        "codex", "codex-chat")
     fun defaultFor(id: String) = if (id in builtins) id else ""
 
     private val syntax = Regex("[a-z][a-z0-9_-]{0,31}")
@@ -23,7 +24,7 @@ internal object QuickAliases {
         .replace("ü", "ue").replace("ß", "ss").replace(Regex("[^a-z0-9]+"), "_")
         .trim('_').take(32).takeIf(::valid).orEmpty()
 
-    fun canRun(item: QuickCommand): Boolean = valid(item.alias) && item.project.isEmpty() &&
+    fun canRun(item: QuickCommand): Boolean = !item.chatOnly && valid(item.alias) && item.project.isEmpty() &&
         item.body.isNotBlank() && item.body.length <= 4095 && item.body.none(Char::isISOControl) &&
         "@[\$" !in item.body && "\${" !in item.body && !item.body.trimStart().startsWith("/" + item.alias + " ") &&
         item.body.trim() != "/" + item.alias

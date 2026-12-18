@@ -60,16 +60,23 @@ internal object QuickArchive {
         return upgrade(book, legacy = "categories" !in obj).also(::checkBook)
     }
 
-    // The three fixed categories first shipped together. Their presence marks a migrated library.
-    // Add only new examples, preserving edited, pinned and deliberately deleted older entries.
+    // Each release group is migrated independently. Never revive deleted commands from older groups.
     private fun upgrade(book: QuickLibrary, legacy: Boolean = false): QuickLibrary {
-        val missing = QuickCategory.additions.filter { c -> book.categories.none { it.id == c.id } }
-        if (!legacy && missing.isEmpty()) return book
-        require(legacy || missing.size == QuickCategory.additions.size)
-        val candidates = if (legacy) QuickLibrary.extraDefaults + additionalQuickExamples else additionalQuickExamples
-        val present = book.commands.mapTo(mutableSetOf()) { it.id }
-        return book.copy(categories = book.categories + missing,
-            commands = book.commands + candidates.filter { it.id !in present })
+        var result = book
+        fun add(group: List<QuickCategory>, items: List<QuickCommand>) {
+            val missing = group.filter { c -> result.categories.none { it.id == c.id } }
+            if (!legacy && missing.isEmpty()) return
+            require(legacy || missing.size == group.size)
+            val present = result.commands.mapTo(mutableSetOf()) { it.id }
+            val categories = missing.map { c ->
+                if (QuickAliases.available(result, c.shortcut)) c else c.copy(shortcut = "")
+            }
+            result = result.copy(categories = result.categories + categories,
+                commands = result.commands + items.filter { it.id !in present })
+        }
+        add(QuickCategory.additions, if (legacy) QuickLibrary.extraDefaults + additionalQuickExamples else additionalQuickExamples)
+        add(QuickCategory.codex, codexExamples)
+        return result
     }
 
     fun export(book: QuickLibrary, format: QuickFormat, includeValues: Boolean): ByteArray {

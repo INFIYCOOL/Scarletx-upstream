@@ -79,6 +79,8 @@ internal val QuickCategory.title: String
             "files" -> L.quick.fileCategory
             "qnap" -> "QNAP"
             "docker" -> "Docker"
+            "codex" -> "Codex CLI"
+            "codex-chat" -> "Codex Chat"
             else -> L.quick.personalCategory
         }
     }
