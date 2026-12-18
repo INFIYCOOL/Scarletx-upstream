@@ -25,7 +25,10 @@ object JevMcpSeeder {
 
     private const val PREFS = "jev_mcp_seed"
 
-    private fun url() = "http://127.0.0.1:${AndroidLocalBridgeServer.DEFAULT_PORT}/jev"
+    private fun url(): String {
+        val port = AndroidLocalBridgeServer.instance?.boundPort ?: AndroidLocalBridgeServer.DEFAULT_PORT
+        return "http://127.0.0.1:$port/jev"
+    }
 
     /**
      * Adds jev to any harness that lacks it and was never seeded. Safe to call on every start.

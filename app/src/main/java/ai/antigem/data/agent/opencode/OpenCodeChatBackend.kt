@@ -1414,31 +1414,10 @@ class OpenCodeChatBackend(
     }
 
     fun approveTool(toolCall: ToolCall) = permissionForTool(toolCall.id) {
-        // Jev tools execute natively — no bridge round-trip
-        if (trajectoryEngine.isJevTool(toolCall.name)) {
-            backendScope.launch(worker) {
-                try {
-                    val args = org.json.JSONObject(toolCall.command.ifBlank { "{}" })
-                    val result = trajectoryEngine.executeJevTool(toolCall.name, args)
-                    transcript.addLocalAssistant(it, result.toString(2))
-                    emitNow()
-                } catch (e: Exception) {
-                    _toasts.tryEmit("Jev tool ${toolCall.name} failed: ${e.message}")
-                }
-            }
-        } else {
-            replyPermission(it, "once")
-        }
+        replyPermission(it, "once")
     }
     fun rejectTool(toolCall: ToolCall, reason: String?) = permissionForTool(toolCall.id) {
-        if (trajectoryEngine.isJevTool(toolCall.name)) {
-            backendScope.launch(worker) {
-                transcript.addLocalAssistant(it, "Jev tool ${toolCall.name} rejected: ${reason ?: "user rejected"}")
-                emitNow()
-            }
-        } else {
-            replyPermission(it, "reject", reason)
-        }
+        replyPermission(it, "reject", reason)
     }
 
     private fun permissionForTool(toolCallId: String, action: (String) -> Unit) {
