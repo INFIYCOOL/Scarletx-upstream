@@ -18,8 +18,9 @@ on:
   push:
     branches: [ main, master ]
 
+# a dispatch must not cancel the push build of the same branch: they are different variants
 concurrency:
-  group: unified-${{ github.ref }}
+  group: unified-${{ github.ref }}-${{ inputs.variant || 'push' }}
   cancel-in-progress: true
 
 permissions:
