@@ -167,7 +167,7 @@ internal fun DroidspacesDialog(
     }
     packageTarget?.let { target ->
         val managed = Droidspaces.setupAccount(target, status?.projects)
-        if (managed != null) LinuxPackagesDialog(LinuxRuntime.Guest(target.container, managed),
+        if (managed != null) LinuxPackagesDialog(LinuxRuntime.Guest(target.container, managed), share = status?.projects,
             onGuestRequest = { request ->
                 perform(t.opening) {
                     val current = engine.status()
@@ -485,25 +485,28 @@ internal fun DroidspacesDialog(
 }
 
 @Composable
-private fun SudoTerminal(session: LocalPtySession, packageGuest: String? = null, onClose: () -> Unit) {
+internal fun SudoTerminal(session: LocalPtySession, packageGuest: String? = null, tools: Boolean = false, onClose: () -> Unit) {
     val t = L.droidspaces
     val exited by session.isExited.collectAsState()
     var abort by remember { mutableStateOf(false) }
     fun close() {
         if (packageGuest != null && !exited) abort = true else onClose()
     }
-    DisposableEffect(session) { onDispose { session.close() } }
+    DisposableEffect(session) { onDispose { if (!tools) session.close() } }
     Dialog(onDismissRequest = ::close, properties = DialogProperties(
         usePlatformDefaultWidth = false, dismissOnClickOutside = false, securePolicy = SecureFlagPolicy.SecureOn
     )) {
         Surface(Modifier.fillMaxWidth(.96f).fillMaxHeight(.9f), shape = RoundedCornerShape(18.dp)) {
             Column(Modifier.fillMaxSize().imePadding().padding(12.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(if (packageGuest != null) "${t.packages} · $packageGuest" else t.sudoSetup,
+                    Text(if (tools) packageGuest.orEmpty() else if (packageGuest != null) "${t.packages} · $packageGuest" else t.sudoSetup,
                         Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
                     TextButton(onClick = ::close) { Text(if (exited) L.common.close else L.common.cancel) }
                 }
                 Text(when {
+                    tools && !exited -> t.toolPrompt
+                    tools && session.terminalSession.exitStatus == 0 -> t.toolDone
+                    tools -> t.toolFailed
                     packageGuest != null && !exited -> t.sudoReview
                     packageGuest != null && session.terminalSession.exitStatus == 0 -> t.aptReady
                     packageGuest != null -> t.aptFailed
@@ -519,7 +522,7 @@ private fun SudoTerminal(session: LocalPtySession, packageGuest: String? = null,
         }
     }
     if (abort && !exited) AlertDialog(onDismissRequest = { abort = false },
-        title = { Text(t.packages) }, text = { Text(t.aptAbort) },
+        title = { Text(t.packages) }, text = { Text(if (tools) t.toolAbort else t.aptAbort) },
         confirmButton = { TextButton(onClick = onClose) { Text(L.common.stop) } },
         dismissButton = { TextButton(onClick = { abort = false }) { Text(L.common.cancel) } })
 }

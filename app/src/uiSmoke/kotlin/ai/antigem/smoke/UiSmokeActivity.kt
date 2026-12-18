@@ -3,6 +3,9 @@ package ai.antigem.smoke
 import ai.antigem.data.androiddev.*
 import ai.antigem.data.androiddev.AndroidDevManager.Component
 import ai.antigem.data.daemon.ProjectItem
+import ai.antigem.data.local.LinuxRuntime
+import ai.antigem.data.local.droidspaces.*
+import ai.antigem.ui.settings.GuestToolsDialog
 import ai.antigem.i18n.LanguageManager
 import ai.antigem.theme.ThemeManager
 import ai.antigem.ui.ide.WorkspaceAction
@@ -58,6 +61,7 @@ private fun inventory(): ToolInventory {
     val target = ToolTarget("Ubuntu 26.04 · UI test", "/opt/antigem/android-sdk", true)
     val sdk = target.sdk
     val inventory = listOf(
+        "META\tuser\tubuntu", "META\tos\tUbuntu 24.04.5 LTS", "META\tfreeKiB\t12582912",
         "META\tarch\taarch64", "META\tsdk\t$sdk", "META\tsdkDirectory\tpresent", "META\tcommandLine\tready",
         "META\tsystemCmake\t4.2.3", "META\tprofile\t.profile", "META\tprofileDigest\tnone", "VAR\tHOME\tdir\t/home/demo",
         "PKG\tjdk;21\t21\t/jdk21\t/bin/javac\tpresent", "PKG\tjdk;17\t17\t/jdk17\t/bin/javac\tpresent",
@@ -108,6 +112,12 @@ private fun SmokePages(onTheme: () -> Unit, onLanguage: () -> Unit) {
             if (page.isNotBlank()) TextButton(onClick = home) { Text("Home") }
             when (page) {
                 "Workspaces" -> WorkspacePreview(onLanguage)
+                "DS Tools" -> {
+                    val guest = LinuxRuntime.Guest(Droidspaces.Container("test-2404", 312, profile = GuestSystem.NOBLE),
+                        GuestSystem.NOBLE.account)
+                    val tools = GuestTools(guest, ProjectsShare("/data/local/antigem/test", "ubuntu", 10459))
+                    GuestToolsDialog(tools, ToolInventory(tools.target, data.environment, data.catalog, null), home)
+                }
                 "IDE" -> {
                     WorkspaceHome(ProjectItem("Project", folder), WorkspaceAction.entries, select,
                         Modifier.fillMaxWidth().weight(1f))
@@ -140,7 +150,7 @@ private fun SmokePages(onTheme: () -> Unit, onLanguage: () -> Unit) {
                         TextButton(onClick = onTheme) { Text("Dark / Light") }
                         TextButton(onClick = onLanguage) { Text("EN / DE · ${LanguageManager.currentId}") }
                     }
-                    for (label in listOf("Workspaces", "NDK", "SDK", "JDK", "Tools", "PATH", "Progress", "Commands", "Run", "IDE")) {
+                    for (label in listOf("Workspaces", "DS Tools", "Commands", "Run", "NDK", "SDK", "JDK", "Tools", "PATH", "Progress", "IDE")) {
                         OutlinedButton(onClick = { page = label; result = "" }, modifier = Modifier.fillMaxWidth()) { Text(label) }
                     }
                 }

@@ -65,6 +65,13 @@ emit META sdk "$sdk"
 [ ! -d "$sdk" ] || emit META sdkDirectory present
 [ ! -x "${sdk%/*}/tools/flutter/bin/flutter" ] || emit META flutter present
 [ ! -x "${sdk%/*}/tools/node/bin/node" ] || emit META node present
+if [ -x /usr/bin/adb ] && [ -x /usr/bin/fastboot ]; then emit META adb present; fi
+if [ -x /usr/bin/qemu-x86_64 ] && [ -d /usr/x86_64-linux-gnu ] && [ -x "${sdk%/*}/tools/flutter/bin/flutter" ]; then
+    emit META flutter-release present
+fi
+if [ -x /usr/bin/git ] && [ -x /usr/bin/curl ] && [ -x /usr/bin/unzip ] && [ -x /usr/bin/zip ] &&
+    [ -x /usr/bin/python3 ] && [ -x /usr/bin/xz ] && [ -x /usr/bin/objdump ] && [ -x /usr/bin/file ] &&
+    [ -x /usr/bin/ps ] && [ -s /etc/ssl/certs/ca-certificates.crt ]; then emit META base present; fi
 if [ -x /usr/bin/cmake ]; then
     version=$(timeout 2 /usr/bin/cmake --version 2>/dev/null | sed -n '1s/^cmake version \([0-9.]*\).*/\1/p')
     [ -z "$version" ] || emit META systemCmake "$version"

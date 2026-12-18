@@ -258,7 +258,7 @@ internal fun BuildEnvironmentDialog(pinnedGuest: LinuxRuntime.Guest? = null, for
             TextButton(onClick = { tick++ }, enabled = !loading && !noShell, modifier = Modifier.searchableSetting(
                 SettingsSection.ANDROID_DEV, L.common.refresh, keywords = "build environment")) { Text(L.common.refresh) }
         }
-        if (guest) ToolNote("${t.guestReadOnly} ${chroot?.name ?: L.common.termux}")
+        if (guest) ToolNote(t.guestReadOnly)
         else ToolChips(sources, source, { when (it) {
             EnvironmentSource.SHELL -> if (ChrootSetup.install() == null) L.common.termux else t.shell
             EnvironmentSource.PROOT -> t.container

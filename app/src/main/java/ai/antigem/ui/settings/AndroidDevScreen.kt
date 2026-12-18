@@ -29,6 +29,9 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import ai.antigem.data.adb.AdbConnectManager
 import ai.antigem.data.local.LinuxRuntime
+import ai.antigem.data.local.droidspaces.GuestIde
+import ai.antigem.data.local.droidspaces.GuestTools
+import ai.antigem.data.preferences.AuthPreferences
 import ai.antigem.data.local.chroot.ChrootInstall
 import ai.antigem.data.local.chroot.ChrootSetup
 import ai.antigem.data.androiddev.AndroidDevManager
@@ -61,6 +64,34 @@ fun AndroidDevScreen(
 ) {
     val context = LocalContext.current
     val current = ChrootSetup.install()
+    val session by GuestIde.active.collectAsState()
+    val workspace = session?.takeIf { manageOnly == null && !AuthPreferences.currentRemoteMode }
+    var phone by remember(workspace, current) { mutableStateOf(false) }
+    if (workspace != null && !phone) {
+        val t = L.droidspaces
+        val guest = workspace.target
+        var show by remember(workspace) { mutableStateOf(false) }
+        var inspect by remember(workspace) { mutableStateOf(false) }
+        val supported = guest.container.managed?.id == "ubuntu"
+        if (show && supported) GuestToolsDialog(GuestTools(guest, workspace.share)) { show = false }
+        if (inspect) BuildEnvironmentDialog(guest) { inspect = false }
+        Column(Modifier.fillMaxSize().bouncyVerticalScroll(rememberScrollState()).padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            DetailLine(L.androiddev.tools.active, "${workspace.label} · PID ${guest.container.pid}")
+            if (supported) Button(onClick = { show = true }, modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp)) {
+                Text(t.androidTools)
+            } else ToolNote(t.guestAndroid)
+            OutlinedButton(onClick = { inspect = true }, modifier = Modifier.fillMaxWidth()) {
+                Text(L.androiddev.tools.environment)
+            }
+            HorizontalDivider()
+            ToolNote(t.toolSwitch)
+            OutlinedButton(onClick = { phone = true }, modifier = Modifier.fillMaxWidth()) {
+                Text("${t.toolLocal} · ${current?.name ?: L.common.termux}")
+            }
+        }
+        return
+    }
     if (manageOnly != null && manageOnly != current) {
         ToolNote(L.droidspaces.activeOnly, true)
         return
@@ -117,7 +148,7 @@ fun AndroidDevScreen(
                 t.all, t.required, t.offered, L.common.installed, t.filters, t.catalogInfo, t.showUnsupported, t.categories
             ))) requested = emptyList()
     }
-    if (environment) BuildEnvironmentDialog(forceLocal = manageOnly != null) { environment = false }
+    if (environment) BuildEnvironmentDialog(forceLocal = manageOnly != null || phone) { environment = false }
     requested?.let { parts ->
         if (parts.isEmpty() || parts.any { it.versioned }) {
             PackageDialog(parts, state) { requested = null }
@@ -155,6 +186,10 @@ fun AndroidDevScreen(
         Modifier.fillMaxSize().bouncyVerticalScroll(rememberScrollState()).padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
+        if (workspace != null) {
+            Text("${L.droidspaces.toolLocal} · ${current?.name ?: L.common.termux}", style = MaterialTheme.typography.titleSmall)
+            OutlinedButton(onClick = { phone = false }, modifier = Modifier.fillMaxWidth()) { Text(workspace.label) }
+        }
         if (isInstallTask(state.task)) {
             InstallationProgress(state, cardBg, cardBorder)
             return@Column

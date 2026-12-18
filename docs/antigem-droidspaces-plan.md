@@ -147,6 +147,8 @@ Der Besitzer des Quellordners kann eine ganz andere UID haben. Die Besitzerzuord
 
 ### Nächster Schritt für die Installation im Gast
 
+**Umsetzung ab 18.12.2026.** Einstieg über die Paketverwaltung des jeweiligen Ubuntu-Gastes. Die Versionsliste und die Lizenzansicht bleiben gemeinsam. Gastaufträge erhalten ein eigenes Ziel mit Konto, PID und Freigabe und werden nach der Bestätigung neu geprüft. Das private Terminal fordert das sudo-Passwort an. Nur die in der APK enthaltenen Skripte und die bestätigte Auswahl dürfen in den Installationsauftrag. Anschließend den Bestand erneut aus dem Gast lesen. Debian behält vorerst die APT-Verwaltung und die Diagnose. Prüfung in einem separaten Gast, ohne Änderungen an den eingerichteten Systemen.
+
 **Ausgangslage am 17.12.2026.** Dieselbe [Umgebungsprüfung](../app/src/main/assets/android-tools/inspect.sh) lief lesend in der Chroot-Shell und über `--user=ubuntu --stdin run` im bereits laufenden Gast. Vor und nach der Gastabfrage wurde die Prozesskennung geprüft. Der zweite Gast `debian-13` blieb unberührt.
 
 | Prüfung | Lokaler Standard `ubuntu-26.04` | Gast `ubuntu-2404` |

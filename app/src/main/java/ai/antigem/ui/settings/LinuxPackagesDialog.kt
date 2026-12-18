@@ -7,6 +7,8 @@ import ai.antigem.data.local.chroot.ChrootPackageBundle
 import ai.antigem.data.local.chroot.ChrootScripts
 import ai.antigem.data.local.chroot.ChrootSetup
 import ai.antigem.data.local.droidspaces.LinuxPackages
+import ai.antigem.data.local.droidspaces.GuestTools
+import ai.antigem.data.local.droidspaces.ProjectsShare
 import ai.antigem.data.preferences.AuthPreferences
 import ai.antigem.i18n.L
 import androidx.compose.foundation.BorderStroke
@@ -54,6 +56,7 @@ private fun bundles(guest: LinuxRuntime.Guest?): List<Bundle> = buildList {
 /** Always receives an explicit target. The Android installer can only run for its active chroot. */
 @Composable
 internal fun LinuxPackagesDialog(target: LinuxRuntime, startAndroid: Boolean = false,
+                                 share: ProjectsShare? = null,
                                  onGuestRequest: ((LinuxPackages) -> Unit)? = null, onClose: () -> Unit) {
     val context = LocalContext.current
     val guest = target as? LinuxRuntime.Guest
@@ -77,6 +80,8 @@ internal fun LinuxPackagesDialog(target: LinuxRuntime, startAndroid: Boolean = f
     val active by ChrootManager.activePath.collectAsState()
     val available = guest != null || (chroot in installs && task?.running != true && !dev.busy)
     val androidTarget = chroot != null && active == chroot.path && ChrootSetup.install() == chroot
+    val guestTools = if (guest != null && guest.container.managed?.id == "ubuntu" && share != null &&
+        !AuthPreferences.currentRemoteMode) GuestTools(guest, share) else null
     val picks = selected.map { choices[it] }
     val names = (picks.flatMap { it.packages } + extra.split(Regex("[\\s,]+")).filter(String::isNotEmpty)).distinct()
     val node = picks.any { it.nodeSource }
@@ -91,7 +96,7 @@ internal fun LinuxPackagesDialog(target: LinuxRuntime, startAndroid: Boolean = f
         Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(key(group) { rememberScrollState() }),
             verticalArrangement = Arrangement.spacedBy(10.dp)) {
             if (group == PackageGroup.ANDROID) {
-                if (androidTarget) {
+                if (androidTarget || guestTools != null) {
                     Button(onClick = { android = true }, modifier = Modifier.fillMaxWidth().heightIn(min = 50.dp)) {
                         Text(t.androidTools)
                     }
@@ -132,6 +137,7 @@ internal fun LinuxPackagesDialog(target: LinuxRuntime, startAndroid: Boolean = f
         Button(enabled = valid && count > 0 && available, modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp),
             onClick = { review = LinuxPackages(names, nodeSource = node) }) { Text("${t.reviewPackages} ($count)") }
     }
+    if (android && guestTools != null) GuestToolsDialog(guestTools) { android = false }
     if (android && androidTarget && chroot != null) ToolDialog(t.androidTools, { android = false }) {
         Text(subtitle, color = MaterialTheme.colorScheme.primary)
         AndroidDevScreen(MaterialTheme.colorScheme.surface, BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),

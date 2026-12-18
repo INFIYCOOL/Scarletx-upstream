@@ -55,7 +55,7 @@ internal class ToolEnvironment private constructor(
         private val display = Regex(""":[0-9]{1,5}(?:\.[0-9]{1,5})?""")
         private val metaKeys = setOf("arch", "cwd", "user", "os", "sdk", "gradle", "freeKiB", "policy",
             "commandLine", "cliRevision", "wrapper", "launcher", "sdkDownload", "javaDownload", "systemAapt2",
-            "systemCmake", "profile", "profileDigest", "sdkDirectory", "flutter", "node")
+            "systemCmake", "profile", "profileDigest", "sdkDirectory", "flutter", "node", "base", "adb", "flutter-release")
         private val propertyKeys = setOf("android.builder.sdkDownload", "org.gradle.java.home",
             "org.gradle.java.installations.auto-download", "android.aapt2FromMavenOverride", "org.gradle.vfs.watch")
 

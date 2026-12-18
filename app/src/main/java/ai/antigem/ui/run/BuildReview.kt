@@ -2,6 +2,9 @@ package ai.antigem.ui.run
 
 import ai.antigem.data.androiddev.*
 import ai.antigem.data.ide.RunCommand
+import ai.antigem.data.local.droidspaces.GuestIde
+import ai.antigem.data.local.droidspaces.GuestTools
+import ai.antigem.ui.settings.GuestToolsDialog
 import ai.antigem.data.preferences.AuthPreferences
 import ai.antigem.i18n.L
 import ai.antigem.ui.settings.DetailLine
@@ -57,7 +60,11 @@ internal fun rememberBuildReview(): (RunCommand?, () -> Unit) -> Unit {
         val disabled = snapshot != null && AndroidBuildCheck.downloadDisabled(request.command.command, snapshot, project)
         val blocked = checking || snapshot == null || missing.isNotEmpty() || conflict ||
             snapshot.legacyOverride || !disabled || (guest == null && state.busy) || !workspace.canRun
-        if (packages) {
+        val session = GuestIde.active.collectAsState().value?.takeIf { it.workspace === workspace &&
+            it.target == guest && it.target.container.managed?.id == "ubuntu" && !AuthPreferences.currentRemoteMode }
+        if (packages && guest != null && session != null) {
+            GuestToolsDialog(GuestTools(guest, session.share)) { pending = null }
+        } else if (packages && guest == null) {
             PackageDialog(emptyList(), state, request.command.folder) { pending = null }
         } else AlertDialog(
             onDismissRequest = { pending = null },
@@ -71,6 +78,9 @@ internal fun rememberBuildReview(): (RunCommand?, () -> Unit) -> Unit {
                         if (conflict) ToolNote(t.conflict, true)
                         if (snapshot != null && !disabled) ToolNote(t.enableGuard, true)
                         if (blocked && guest != null) ToolNote(L.droidspaces.runTools, true)
+                        if (blocked && session != null) OutlinedButton(onClick = { packages = true }) {
+                            Text("${L.droidspaces.androidTools} · ${session.target.container.name}")
+                        }
                         if (blocked && guest == null) OutlinedButton(onClick = { packages = true }, enabled = !state.busy) { Text(t.openVersions) }
                         if (guest == null) ToolNote(t.runHint)
                         ToolProjectDetails(project, snapshot)
