@@ -68,6 +68,8 @@ Edit `scripts/changelog_dev.json` and run `python3 scripts/changelog_dev.py` to 
 - Move APT, build versions, REA setup and ADB installation or repair into the package centre. Keep connection settings and container management separate and point build diagnostics to the shared entry.
 - Bundle android-dev 1.2.8 and update the Gitea pins for the new package screen, target-aware setup messages, and the English and German language files.
 - Keep the selected installation visible in setup and confirmation. Preserve the Termux and server ADB installers, separate local ADB repair from pairing, and describe system CMake, APT and storage correctly on Debian.
+- Translate the remaining German package groups, progress and ADB controls. Test the real shell probe with empty package lists, incomplete LLVM sets and Java runtimes without a compiler.
+- Update the installation guides with the new settings path, Debian prerequisites and the distinction between an installation destination and the current workspace.
 
 ## 2.0.9-beta.7
 

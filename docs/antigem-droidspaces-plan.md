@@ -67,7 +67,7 @@ Die Containerkarte ist auf dem Gerät bestätigt. Das Abschlussziel bleibt eine 
 
 1. **Schritte 2 und 5 zuerst absichern.** Ein Ziel besteht aus Containername, aktueller PID und Gastkonto. Bei einer erneuten Auswahl Identität und Arbeitsbereich prüfen. Die Linux-Bridge der APK als normaler Benutzer über `--stdin run` im ausgewählten Gast prüfen. Der erste Test muss ohne Listener, Schlüsselübernahme oder Änderung der laufenden IDE funktionieren. Vor der globalen Umschaltung bleiben authentifizierte Dauerverbindung, Rückkanäle und Wiederanlauf zu testen.
 2. **Schritte 3 und 4 auf mehrere Installationen erweitern.** Den [offiziellen Katalog](https://raw.githubusercontent.com/Droidspaces/Droidspaces-rootfs-builder/refs/heads/main/rootfs.json), den [Linux-Containers-Spiegel](https://raw.githubusercontent.com/Droidspaces/linuxcontainers-mirror/refs/heads/main/rootfs.json) und eigene benannte HTTPS-Quellen laden. Die [Anleitung im dev-Branch](https://github.com/ravindu644/Droidspaces-OSS/blob/236271139743997141a1cf079a6b6eff5b879152/Documentation/Usage-Android-App.md) beschreibt beide Quellen. Architektur, Größe, SHA-256 und das System im Archiv prüfen. Eindeutige Namen verwenden, bestehende Container unangetastet lassen und auch bei mehreren laufenden Systemen keine Ersatzumgebung wählen.
-3. **Schritt 6 pro Installation bündeln.** Das neue Bild „Manage Linux“ zeigt bereits Mounts, Speicher, Sicherung, Pakete, Benutzer, Prozesse und Reparatur. Die Seite ist lang. Unter „Verwalten“ deshalb eine kompakte Karte „Pakete und Werkzeuge“ mit Ziel, Benutzer und eigenen Unterseiten vorsehen. „Android Development“ bleibt der Ort für Projektanforderungen, Beispiel-Builds und IDE-Einstellungen. Installieren und Prüfen führen zum selben zielgebundenen Dialog. Das bisherige „Check the tools“ startet `AndroidDevManager.runDoctor()` für die Android-Werkzeuge, keine allgemeine Linux-Diagnose.
+3. **Schritt 6 pro Installation bündeln.** [Pakete und Werkzeuge](antigem-container-und-pakete.md#pakete-und-werkzeuge) erhält einen gemeinsamen Einstieg mit expliziter Systemwahl. Die Verwaltung behält Mounts, Speicher, Sicherung, Benutzer, Prozesse und Reparatur.
 
 | Gruppe | Geplante Inhalte |
 | --- | --- |
@@ -143,10 +143,10 @@ Der Besitzer des Quellordners kann eine ganz andere UID haben. Die Besitzerzuord
 
 ## 6. Build-Werkzeuge
 
-### Erweiterung vom 18.12.2026 · Gemeinsame Paketverwaltung
+### Gemeinsame Paketverwaltung in standalone-dev seit 18.12.2026
 
 1. **Ziel wählen.** Der bisherige Eintrag für Android-Entwicklung wird zu „Pakete und Werkzeuge“. Er listet die registrierten AntiGem-Installationen und die verwalteten Droidspaces-Gäste. Ein angehaltener Gast braucht eine Startbestätigung. Termux behält seine Einrichtung, wenn es das lokale System ist. Die Auswahl verändert weder Linux-Standard noch Workspace oder Shells.
-2. **Einmal anbieten.** Linux, Entwicklung, Android und Container bleiben getrennte Gruppen. Die Versionsauswahl für JDK, SDK, NDK und CMake ist direkt beim Ziel sichtbar. Die alten Installationsschaltflächen in der Systemverwaltung entfallen. Die IDE verweist bei fehlenden Werkzeugen auf die zentrale Verwaltung. Die Ersteinrichtung eines neuen Systems und die Verwaltung von Agenten oder Plugins bleiben eigenständig.
+2. **Einmal anbieten.** Linux, Entwicklung, Android und Container bleiben getrennte Gruppen. Der Einstieg zur Versionsauswahl für JDK, SDK, NDK und CMake ist direkt beim Ziel sichtbar. Die alten Installationsschaltflächen in der Systemverwaltung entfallen. Die IDE verweist bei fehlenden Werkzeugen auf die zentrale Verwaltung. Die Ersteinrichtung eines neuen Systems und die Verwaltung von Agenten oder Plugins bleiben eigenständig.
 3. **Ziel festhalten.** Für lokale Standardwerkzeuge bleibt die bekannte Einrichtung einschließlich Test-Builds erhalten. Andere Chroots verwenden ihren eigenen Pfad und Benutzer mit der gebündelten Einrichtung. Vor jeder Installation Identität und Bestand erneut prüfen. Kein Rückgriff auf das Standardsystem bei Fehlern.
 4. **Debian und Ubuntu.** Das verwaltete Profil bestimmt Konto und Betriebssystemversion. Die Werkzeuge aus dem APT-Index des Ziels ermitteln. Die Gastinstallation bleibt an PID, Konto, Projektfreigabe und interaktives sudo gebunden.
 5. **Nachweis.** Auswahl, Zielwechsel, Versionsprüfung und Abbruch testen. Die Debian-Einrichtung in einem separaten Gast mit eigener Freigabe prüfen und ihn entfernen. Die Oberfläche mit Testdaten separat prüfen, die fertige APK zur manuellen Installation bereitstellen.
@@ -155,16 +155,18 @@ Der Besitzer des Quellordners kann eine ganz andere UID haben. Die Besitzerzuord
 
 <a id="nächster-schritt-für-die-installation-im-gast"></a>
 
-### Installation im Ubuntu-Gast
+<a id="installation-im-ubuntu-gast"></a>
+
+### Installation im Ubuntu- oder Debian-Gast
 
 **In `standalone-dev` am 18.12.2026 umgesetzt.** [Gastverwaltung](../app/src/main/java/ai/antigem/ui/settings/GuestToolsDialog.kt) · [Prüfung und Ausführung](../app/src/main/java/ai/antigem/data/local/droidspaces/GuestTools.kt) · [Gerätetest](antigem-teststand.md).
 
-1. Das ausgewählte Ubuntu, PID, Konto und Projektfreigabe gehören zum geöffneten Dialog. Bei aktiver Gast-IDE bietet **Android Development** zuerst den Gast an. Die lokale Verwaltung lässt sich getrennt öffnen. Ein Wechsel der Einstellungsansicht ändert den aktiven Workspace nicht.
+1. [Pakete und Werkzeuge](../app/src/main/java/ai/antigem/ui/settings/PackageCenter.kt) wählt einen Gast oder eine lokale Installation. [PackageGuests](../app/src/main/java/ai/antigem/data/local/droidspaces/PackageGuests.kt) bindet Gast, PID, Konto und Freigabe an den Dialog. Ein Wechsel der Einstellungsansicht ändert den aktiven Workspace nicht. [ChrootTools](../app/src/main/java/ai/antigem/data/local/droidspaces/ChrootTools.kt) setzt einen registrierten Benutzer und den eigenen Pfad für weitere Chroots voraus.
 2. Nur der Android-Angebotskatalog und der Auswahldialog sind gemeinsam. Der Dialog liest den Bestand und die verfügbaren JDKs aus dem Gast. Die Projektanalyse läuft nur über eine passende, verbundene Gast-Bridge. Vor der Bestätigung zeigt die App alle ausgewählten IDs, weitere Schritte, die zugehörigen Lizenztexte und den geschätzten Mindestbedarf einschließlich Reserve.
-3. Der Gastauftrag prüft Auswahl, Benutzer, Gastprozess, Freigabe und Platz erneut. Die APK liefert die Skripte und ein Skript für die bestätigten Schritte. Die App überträgt das Archiv als normaler Benutzer. Nach der interaktiven sudo-Abfrage prüft die Einrichtung die begrenzte Kopie per SHA-256 in einem privaten Verzeichnis und entpackt sie dort. Eine Sperre in `/run` verhindert gleichzeitige Werkzeugeinrichtungen im selben Gast. In der Skriptschnittstelle wählt `ANTIGEM_RUNTIME=chroot` die direkte Ubuntu-Installation innerhalb des laufenden Gastes.
+3. Der Gastauftrag prüft Auswahl, Benutzer, Gastprozess, Freigabe und Platz erneut. Die APK liefert die Skripte und ein Skript für die bestätigten Schritte. Die App überträgt das Archiv als normaler Benutzer. Nach der interaktiven sudo-Abfrage prüft die Einrichtung die begrenzte Kopie per SHA-256 in einem privaten Verzeichnis und entpackt sie dort. Eine Sperre in `/run` verhindert gleichzeitige Werkzeugeinrichtungen im selben Gast. In der Skriptschnittstelle wählt `ANTIGEM_RUNTIME=chroot` die direkte Linux-Installation innerhalb des laufenden Gastes.
 4. Nach dem Schließen des privaten Terminals liest die App die Werkzeugliste erneut als normaler Benutzer. Im separaten Gast wurden Grundpakete, `adev`, `adev-new` sowie JDK 17 und 21 installiert. Die Gast-Bridge hat das Testprogramm mit Java 17 übersetzt und ausgeführt. Beide JDKs konnten die Klassendatei ausführen. Abbruch, falsches Passwort, beschädigtes Archiv und geänderte PID wurden am Gerät geprüft. Platzmangel und Lizenzprüfung wurden mit Testdaten geprüft.
 
-**Noch zu prüfen und umzusetzen.** Nach ausdrücklicher Versions- und Lizenzauswahl ein kleines Android-Projekt mit SDK und Gradle-Wrapper bauen. Danach NDK/CMake, Flutter und React Native separat prüfen. Vor persistenten PATH-Änderungen den Profileditor und seine Schreibprüfung an das Gastkonto binden. Debian behält zunächst APT und die Leseansicht.
+**Noch zu prüfen und umzusetzen.** Nach ausdrücklicher Versions- und Lizenzauswahl ein kleines Android-Projekt mit SDK und Gradle-Wrapper bauen. Danach NDK/CMake, Flutter und React Native separat prüfen. Vor persistenten PATH-Änderungen den Profileditor und seine Schreibprüfung an das Gastkonto binden. Die Debian-Prüfung mit Java und APT ist im Teststand dokumentiert.
 
 **Ausgangslage am 17.12.2026.** Dieselbe [Umgebungsprüfung](../app/src/main/assets/android-tools/inspect.sh) lief lesend in der Chroot-Shell und über `--user=ubuntu --stdin run` im bereits laufenden Gast. Vor und nach der Gastabfrage wurde die Prozesskennung geprüft. Der zweite Gast `debian-13` blieb unberührt.
 
@@ -175,7 +177,7 @@ Der Besitzer des Quellordners kann eine ganz andere UID haben. Die Besitzerzuord
 | Vom Prüfer gemeldete Werkzeugpakete | 8 | 0 |
 | AAPT2 aus dem System | 2.19-debian | fehlt |
 
-Für ein frisches Ubuntu lädt **Ubuntu vorbereiten und APT aktualisieren** den Paketindex und installiert die Grundpakete einschließlich `unzip`. Ohne Index kann die JDK-Liste leer sein.
+Für frische Systeme lädt **System vorbereiten und APT aktualisieren** den Paketindex und installiert die Grundpakete einschließlich `unzip`. Ohne Index kann die JDK-Liste leer sein.
 
 ## 7. Dateien und Android-Dienste
 

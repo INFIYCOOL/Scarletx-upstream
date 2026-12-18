@@ -1,6 +1,6 @@
 # AntiGem und Termux IDE Wine – Stand für die weitere Entwicklung
 
-Stand 17.12.2026. **AntiGem hat bereits eine IDE.** Entwicklung auf `standalone-dev`, Freigabe auf `standalone`. Die bisherige Canary-Arbeit einschließlich der [Gast-IDE](antigem-container-und-pakete.md#die-ide-mit-einem-gast-verbinden) ist in beiden App-Zweigen enthalten. Die Nachbarprojekte behalten ihre eigenen Entwicklungszweige.
+Stand 18.12.2026. **AntiGem hat bereits eine IDE.** Entwicklung auf `standalone-dev`, Freigabe auf `standalone`. Die bisherige Canary-Arbeit einschließlich der [Gast-IDE](antigem-container-und-pakete.md#die-ide-mit-einem-gast-verbinden) ist in beiden App-Zweigen enthalten. Die Nachbarprojekte behalten ihre eigenen Entwicklungszweige.
 
 - [Canary auf 2.0.9 Final und die v3-Alpha](antigem-2.0.9-und-v3.md) mit Branch-Vergleich, Hinweisen zur gemeinsamen Ubuntu-Installation und Kandidaten für spätere Übernahmen.
 - [Arbeitsstand sichern](antigem-sichern.md) und die Entwicklung nach einer Unterbrechung fortsetzen.
@@ -21,8 +21,8 @@ Stand 17.12.2026. **AntiGem hat bereits eine IDE.** Entwicklung auf `standalone-
 | Arbeitskopie | Untersuchte Basis | Rolle |
 | --- | --- | --- |
 | `antigem` | `standalone-dev` und `standalone` auf Basis von 2.0.9 Final bei `a2d1a86a` | Zielprojekt |
-| `../antigem_plugins` | `toolchain-dev` bei `0eb0d6e` | Setup-Skripte, Befehle und Anleitungen für die Android-Entwicklung |
-| `../antigem_languages` | `antigem-canary` bei `c645355` | Eigenes Englisch und deutsche Teilübersetzung |
+| `../antigem_plugins` | `toolchain-dev` bei `d74a78a` | Setup-Skripte, Befehle und Anleitungen für die Android-Entwicklung |
+| `../antigem_languages` | `antigem-canary` bei `4ea6d63` | Eigenes Englisch und deutsche Teilübersetzung |
 | `../termux-x11` | `antigem-x11-dev` bei `991b430` | Separate X11-App für `ai.antidev`, nativer X-Server und optionaler Terminalbefehl |
 | `../termux-ide-wine` | `master-x11-submodule-tmp` bei `bb525314` | IDE, Wine, Desktop und Files als Referenz. Die lokalen Notizen stehen in `docs/antigem-portierung.md` dieses Nachbarprojekts. |
 
@@ -106,7 +106,7 @@ Im Quellprojekt liegen die Klassen unter `termux-ui/src/main/java/com/termux/ui/
 
 ## Umgebungsübersicht und Versionsauswahl
 
-Die [Anleitung zur Versionswahl](antigem-build-tools.md) beschreibt den Weg über **Settings → Android Development**. Unter **Build environment** erscheinen bekannte Laufzeiten, die exportierten Namen, ausgewählte Werte, die Reihenfolge im `PATH` sowie SDK- und Projektangaben. Die Shell, `adev` und die bereits laufende Bridge können verschiedene Werte besitzen. Inaktive Chroots werden bei der Bestandsabfrage nicht gemountet. Für die Chroot-Abfrage als Benutzer gibt es [`exec-running`](../app/src/main/assets/chroot/chrootctl.sh). Der Bereich **Mounts** vergleicht konfigurierte und tatsächliche Ziele.
+Im Menü [Pakete und Werkzeuge](antigem-container-und-pakete.md#pakete-und-werkzeuge) bestimmt die Auswahl das Installationsziel unabhängig vom Workspace. Die [Anleitung zur Versionswahl](antigem-build-tools.md) beschreibt den Weg über **Settings → Packages and tools → Ziel → Build tools**. Unter **Build environment** erscheinen bekannte Laufzeiten, die exportierten Namen, ausgewählte Werte, die Reihenfolge im `PATH` sowie SDK- und Projektangaben. Die Shell, `adev` und die bereits laufende Bridge können verschiedene Werte besitzen. Inaktive Chroots werden bei der Bestandsabfrage nicht gemountet. Für die Chroot-Abfrage als Benutzer gibt es [`exec-running`](../app/src/main/assets/chroot/chrootctl.sh). Der Bereich **Mounts** vergleicht konfigurierte und tatsächliche Ziele.
 
 **Choose tool versions** führt die installierten Paket-IDs mit den statisch erkannten Anforderungen der Module und einem auf Wunsch geladenen Katalog zusammen. Die [Projektanalyse](../app/src/main/java/ai/antigem/data/androiddev/AndroidProjectInspector.kt) wertet keine Gradle-Befehle aus. Dynamische Angaben können offen bleiben. Für die Installation ist eine konkrete Auswahl samt Prüfung von Ziel und Lizenzen nötig. Das Setup-Plugin bietet einen getrennten Migrationsschritt für die globale NDK-Überschreibung an.
 

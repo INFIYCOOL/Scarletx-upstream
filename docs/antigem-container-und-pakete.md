@@ -81,20 +81,27 @@ Der zweite Ubuntu-Gast im Gerätetest meldete den vergebenen Namen, Ubuntu 24.04
 
 ## Pakete und Werkzeuge
 
-Unter **Where agents run → gewünschte Installation → Verwalten → Pakete und Werkzeuge** die Zielzeile prüfen. Im Gast stehen Benutzer, Name und Prozesskennung, im Chroot Name und Pfad. Für einen Gast zuerst den Container starten.
+Öffne **Einstellungen → Pakete und Werkzeuge** oder **Settings → Packages and tools**. Dieser Eintrag ersetzt „Android Development“. Wähle zuerst ein Ziel. Die Auswahl gilt für diese Ansicht. Sie ändert weder deinen Standard noch den IDE-Workspace oder eine laufende Shell.
+
+- **AntiGem Linux** listet registrierte Installationen mit Benutzer und Pfad. Der Zusatz „Lokaler Standard“ markiert die lokale Standardumgebung. Bei Termux als Standard gibt es einen eigenen PRoot-Einstieg.
+- **Droidspaces** zeigt Name, Distribution und Status. Ein laufender Gast hat eine PID. Für einen angehaltenen Gast fragt die App vor dem Start nach. Er läuft nach dem Schließen des Menüs weiter. Die Schaltfläche zum Aktualisieren liest die Liste neu ein.
+- **Ziel wechseln.** Schließe die Paketansicht und tippe ein anderes System an. Eine unbestätigte Paketauswahl wird verworfen. Bei geänderter PID, anderem Konto oder abweichender Projektfreigabe musst du das Ziel erneut prüfen.
 
 | Bereich | Was du dort findest |
 | --- | --- |
+| [Build-Werkzeuge](#build-werkzeuge) oben | SDK-Plattformen, Build-Tools, NDK, CMake, JDK und die Einrichtung für Flutter und Node.js |
 | Linux | Grundlagen, Git und SSH, Archive, Dateiverwaltung, Netzwerkdiagnose, eigene APT-Paketnamen und Updates |
-| Entwicklung | Compiler, Python, Node.js, Go, Rust, Clang und Ninja |
-| Android | APT-Pakete wie adb und fastboot, die Build-Umgebung und im aktiven Chroot sowie verwalteten Ubuntu-Gästen die Android-Einrichtung mit Versionsauswahl und Werkzeugprüfung |
+| Entwicklung | Compiler, Python, Node.js, Go, Rust, Clang und Ninja. Beim lokalen Standard zusätzlich die Einrichtung von REA |
+| ADB · USB | Pakete der Distribution für adb, fastboot und USB |
 | Docker | Docker Engine, Compose und Podman mit Hilfsprogrammen |
 
 Die Auswahl bleibt beim Wechsel der Gruppen erhalten. Vor dem Start die zusammengefasste Liste prüfen. Paketquellen und Versionen hängen vom jeweiligen System ab. Die App kann Pakete zur Installation anfordern. Für laufende Containerdienste im Gast müssen auch Kernel, cgroups, Speicher- und Netzwerktreiber passen. Paketskripte können Dienste starten. Die Auswahl ändert die Isolationsstufe des Gasts nicht.
 
 Im Gast **sudo-Passwort einrichten** öffnen und das eigene Passwort dort zweimal eingeben. Es gibt kein allgemeines AntiGem-Passwort. Bei einer Paketaktion öffnet AntiGem ein separates Terminal für `sudo` und APT. Passwort nur dort eingeben. Die App speichert es nicht. Gast-APT verweigert Paketentfernungen und verwendet keine automatische Zustimmung. Bei einer einzelnen Installation kann APT selbst ohne weitere Rückfrage fortfahren. Der privilegierte Modus ändert die Isolation gegenüber Android. Auch in diesem Modus bleibt die Paketverwaltung an das Gastkonto gebunden.
 
-**Check the tools** ruft die Android-Diagnose auf. Deshalb liegt die Prüfung in der Gruppe **Android**. Für das aktive Chroot führt der Einstieg unter **Android Development** in dieselbe Verwaltung. Projektanforderungen, Test-Builds und IDE-Einstellungen bleiben auf der Entwicklungsseite. Termux behält seinen bisherigen Ablauf.
+**Check the tools** liegt bei den Build-Werkzeugen des lokalen Standards. Dort bleiben auch Projektprüfung und Test-APKs. Für ein anderes registriertes Ubuntu kann die Prüfung der Werkzeuge diese Chroot starten. Sie verwendet den eigenen Linux-Benutzer und die gebündelten Skripte. Bei einer Altinstallation ohne bekannte Benutzerkennung muss die Verwaltung zuerst das System erkennen. Eine Gast-IDE ist für die Versionsauswahl entbehrlich. Sie liefert zusätzliche Angaben aus dem geöffneten Projekt.
+
+**Verwaltung und Installation.** Passwort, Freigaben und Containerverwaltung bleiben unter „Where agents run“. ADB Connect übernimmt weiterhin das Koppeln, die REA-Seite verwaltet Agentenzugriff und Werkzeuggruppen. REA und die Reparatur der Telefon-ADB-Verbindung sind an den lokalen Standard gebunden. Bei Termux stehen die REA- und ADB-Einrichtung direkt unter der Zielzeile. Im Servermodus bietet die Paketverwaltung nur den Bereich **Server · ADB** an. Die Ersteinrichtung neuer Systeme, Agenten, Plugins und der Desktop behalten ihre eigenen Abläufe.
 
 ## Die IDE mit einem Gast verbinden
 
@@ -166,14 +173,16 @@ Zum Vergleichen kannst du Codex in jedem Fenster bitten, `pwd`, `cat /etc/os-rel
 
 ### Build-Werkzeuge
 
-**Im aktiven DS-Workspace** zeigt **Settings → Android Development** den Gast mit Konto und PID. **Lokale Werkzeuge** öffnet die bisherige lokale Verwaltung. Oben lässt sich zum Gast zurückkehren. Diese Auswahl ändert den Workspace nicht. Über **Arbeitsumgebung verwalten → Gast → Verwalten → Pakete und Werkzeuge → Android** lässt sich auch ein anderer laufender Ubuntu-Gast einrichten. Die IDE kann bei einer blockierten Build-Prüfung dieselbe Gastverwaltung anbieten. Nach der Einrichtung den Build erneut selbst starten.
+**Einstellungen → Pakete und Werkzeuge → System auswählen → Build-Werkzeuge · SDK, NDK, CMake, JDK**. Der große Knopf steht direkt unter der Zielzeile. Nach der Einrichtung einen zuvor blockierten Build selbst erneut starten.
 
-1. Den Gast starten und das **sudo-Passwort** für sein Ubuntu-Konto einrichten. **Android einrichten, Versionen und Werkzeuge prüfen** öffnen und den Namen des Gastes kontrollieren.
-2. **Ubuntu vorbereiten und APT aktualisieren** wählen. Die Grundpakete enthalten unter anderem Git, Python, zip und unzip. Der aktualisierte Paketindex liefert die JDK-Versionen. Nach dem Abschluss das private Terminal schließen. Die App prüft die Werkzeuge noch einmal als Gastbenutzer.
+1. Im Gast zuerst über dessen Verwaltung das **sudo-Passwort** für das angezeigte Konto einrichten. Bei Ubuntu heißt es `ubuntu`, bei Debian `debian`.
+2. Bei einem frischen Gast **System vorbereiten und APT aktualisieren** wählen. Die Grundpakete enthalten unter anderem Git, Python, zip und unzip. Der aktualisierte Paketindex liefert die JDK-Versionen. Nach dem Abschluss das private Terminal schließen. Die App prüft die Werkzeuge noch einmal als Gastbenutzer.
 3. **Build-Werkzeuge und Versionen** öffnen. Bei Bedarf den Android-Katalog laden. Für ein leeres SDK die angebotenen Kommandozeilenwerkzeuge und ein passendes JDK ab 17 mit auswählen. Die Projektvorgaben bestimmen die Plattform, Build-Tools und gegebenenfalls NDK und CMake. Mehrere Versionen sind möglich. Eine verbundene Gast-IDE liefert nur die Anforderungen des eigenen Projekts.
 4. **Installation prüfen** zeigt Pakete, Abhängigkeiten, Speicher und Lizenzen. Nach **Auswahl installieren** das Passwort ausschließlich bei der sudo-Abfrage eingeben. Die Werkzeugeinrichtung installiert ihre APT-Abhängigkeiten nach der Bestätigung automatisch. Das Terminal bis zum Ende geöffnet lassen. Bei einer geänderten Prozesskennung, einem anderen Konto oder einer geänderten Freigabe den Gast erneut öffnen und die Auswahl prüfen.
 5. In einem neuen Gast-Tab mit `command -v javac`, `java -version`, `command -v adev` und `printf '%s\n' "$ANDROID_HOME"` prüfen. OpenJDK liegt unter `/usr/lib/jvm`. Das SDK liegt im Gast unter `/opt/antigem/android-sdk`. Ein vorhandenes `adev` benötigt für Builds zusätzlich das SDK. Das gemeinsam genutzte `~/projects` enthält den Quellcode. Ein absoluter Pfad in `local.properties` kann nur in einem der Systeme gültig sein.
 
-**Optionale Werkzeuge.** Node.js lädt nvm nach. Flutter verwendet den Stable-Kanal und benötigt Java und die SDK-Kommandozeilenwerkzeuge. Die zusätzliche Unterstützung für Release-Builds erfordert Flutter. Debian behält die APT-Auswahl und die Diagnose. Die Gastansicht der Build-Umgebung ist weiterhin nur zum Lesen gedacht. Der Editor für dauerhafte PATH-Änderungen bleibt beim lokalen System.
+**Warum Debian eigene Prüfungen braucht.** Beide Systeme verwenden APT. Die App prüft die Distributionskennung und Version in `/etc/os-release` sowie das Konto passend zum installierten Profil. Für Docker Compose heißt das Paket in der Debian-Auswahl `docker-compose`, in der Ubuntu-Auswahl `docker-compose-v2`. Die lokale APT-Liste liefert die angebotenen JDK-Versionen. Im Test mit Debian 13 waren es Java 21 und 25. Die ARM64-Anpassung für NDK 27, 28 und 29 verlangt Clang, LLD und LLVM in Version 18, 19 beziehungsweise 21. Fehlt das passende Pakettrio, bleibt die Version unter den nicht unterstützten Einträgen mit Begründung sichtbar. Aktualisiere bei veraltetem Index zuerst APT. Eine andere NDK-Version wird nie automatisch als Ersatz gewählt.
+
+**Optionale Werkzeuge.** Node.js lädt nvm nach. Flutter verwendet den Stable-Kanal und benötigt Java und die SDK-Kommandozeilenwerkzeuge. Die zusätzliche Unterstützung für Release-Builds erfordert Flutter. Die Gastansicht der Build-Umgebung ist weiterhin nur zum Lesen gedacht. Der Editor für dauerhafte PATH-Änderungen bleibt beim lokalen System.
 
 Die HTML-Vorschau, die direkte Einbindung der App-Chats und weitere Optionen für Mounts, Sicherungen, Netzwerk, Ressourcen und Desktop sind im [Neun-Schritte-Plan](antigem-droidspaces-plan.md) eingeordnet.
