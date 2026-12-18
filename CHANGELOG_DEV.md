@@ -70,6 +70,7 @@ Edit `scripts/changelog_dev.json` and run `python3 scripts/changelog_dev.py` to 
 - Keep the selected installation visible in setup and confirmation. Preserve the Termux and server ADB installers, separate local ADB repair from pairing, and describe system CMake, APT and storage correctly on Debian.
 - Translate the remaining German package groups, progress and ADB controls. Test the real shell probe with empty package lists, incomplete LLVM sets and Java runtimes without a compiler.
 - Update the installation guides with the new settings path, Debian prerequisites and the distinction between an installation destination and the current workspace.
+- Document the verified package centre APK, the disposable Debian 13 installation and the separate screen checks for multiple SDK platforms, NDK selection and APT review.
 
 ## 2.0.9-beta.7
 

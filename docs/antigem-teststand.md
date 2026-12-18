@@ -2,6 +2,29 @@
 
 Stand 18.12.2026 · [Übersicht](antigem-integration.md) · [Sicherung und Wiederherstellung](antigem-sichern.md) · [Gitea Actions](antigem-gitea.md)
 
+## Pakete und Werkzeuge auf standalone-dev
+
+**AntiGem-2.0.9-Packages.apk** · ARM64-Debug · `ai.antidev` · Version 2.0.9, Code 169 · Build aus `84a0e749` · Sprachen `4ea6d63` · Android-Plugin `d74a78a` (1.2.8). Das Zertifikat stimmt mit dem GuestTools-Build überein. Vor dem manuellen Aktualisieren alle Arbeiten speichern und laufende Sitzungen beenden.
+
+Im Menü **Einstellungen → Pakete und Werkzeuge** [ein System wählen](antigem-container-und-pakete.md#pakete-und-werkzeuge). Der Knopf für die [Android-Werkzeuge](antigem-container-und-pakete.md#build-werkzeuge) steht vor den APT-Gruppen. Prüfe bei einem frischen Gast zuerst das sudo-Konto und aktualisiere den Paketindex.
+
+| Prüfung am 18.12.2026 | Ergebnis |
+| --- | --- |
+| Automatisierte Tests | 168 ausgewählte Android-Unit-Tests in 32 Gruppen, darunter 52 für Droidspaces. 40 Python-Tests und Tests in 17 Go-Paketen bestanden. Die Offline-Prüfung des Plugins umfasste auch Wiederholung nach Abbruch und mehrere Versionen. |
+| Separater Gerätetest | Debian 13 Minimal für ARM64 aus dem Droidspaces-Katalog. Eigenes 16-GiB-Abbild, systemd, UID 1000, NAT und separate schreibbare Projektfreigabe. Die App-Aufträge installierten die Grundpakete, `adev`, `adev-new`, OpenJDK 21 und über die normale APT-Auswahl `tree`. Der Gastbenutzer `debian` kompilierte und startete ein Java-Programm. Die wiederholte Einrichtung mit den gebündelten Skripten 1.2.8 meldete den neuen Menüpfad. |
+| Paketangebot | Der Debian-Index enthielt die JDKs 21 und 25. Für die vorgesehenen ARM64-Anpassungen waren die LLVM-Paketgruppen 18 und 19 vorhanden. Version 21 fehlte. Das getrennt geprüfte Paket `aapt` lieferte `/usr/bin/aapt2` in Version 2.19-debian. Auch `zipalign` war installierbar. |
+| Abbruch und Trennung | Bei abweichender PID endete der echte Auftrag vor der Passwortabfrage. Strg+C beendete ihn mit Code 130. In beiden Fällen blieb die JDK-Auswahl unverändert. Der Testgast wurde gestoppt und entfernt. Der vorhandene Ubuntu-Gast behielt seine PID. Die Abfrage des lokalen Ubuntu 26.04 meldete weiterhin acht Werkzeugpakete. |
+| Bildschirm | Separate Vorschau auf einem virtuellen Bildschirm mit 1080 × 2340 Pixeln und 295 dpi, rund 586 dp Breite. Englische APT-Auswahl für Git, SSH und Docker Compose sowie deutsche Gruppen und Versionsauswahl geprüft. NDK 27 und SDK-Plattformen 35 und 36 blieben beim Wechsel ausgewählt. Für NDK 29 zeigte die gesperrte Zeile die fehlenden LLVM-21-Pakete. Feste Testdaten mit deaktivierter Werkzeuginstallation. Vorschau-App entfernt und Display geschlossen. |
+| APK | Signatur, X11-Paar, Archiv, DEX, beide Bridge-Binaries, sechs Setup-Dateien, Prüfskript, Engine und BusyBox geprüft. 12.202 englische und 1.819 deutsche Texte, darunter jeweils 200 für Droidspaces und 339 für Schnellbefehle. Die Testaktivität fehlt in der Dev-APK. |
+
+**Grenzen des Tests.** Kein Android-SDK-Lizenztext wurde für den Nutzer bestätigt. SDK, NDK, CMake, Flutter und React Native wurden in diesem Debian-Gast nicht installiert oder gebaut. Für Debian 12, weitere registrierte Chroots und den bestätigungspflichtigen Containerstart wurden die Zuordnungen mit Testdaten geprüft. Die Live-Installation in einem zweiten Chroot und die ADB- und REA-Einrichtung stehen als Gerätetests noch aus.
+
+SHA-256 für 97.809.213 Bytes
+
+```text
+8d92257546d60632e3e9632775e65eddcfd13772a4578ab561ad212f3652f8cb
+```
+
 ## Gastwerkzeuge und Codex auf standalone-dev
 
 **AntiGem-2.0.9-GuestTools.apk** · ARM64-Debug · `ai.antidev` · Version 2.0.9, Code 169 · Build aus `dcf15a7c` · Sprachen `668c07e`. Das Zertifikat stimmt mit dem Workspaces-Build überein. Vor dem manuellen Aktualisieren alle Arbeiten speichern und laufende Sitzungen beenden. [Ubuntu-Gast einrichten](antigem-container-und-pakete.md#build-werkzeuge) · [Codex in Bash und im Chat](antigem-befehle-und-ssh.md#codex-im-terminal).
