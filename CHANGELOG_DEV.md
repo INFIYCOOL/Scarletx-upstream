@@ -59,6 +59,7 @@ Edit `scripts/changelog_dev.json` and run `python3 scripts/changelog_dev.py` to 
 - Stage the bundled setup scripts with a verified archive, guest PID and account checks, an interactive private sudo terminal and an installation lock. Recheck requested tools as the guest user on return.
 - Add a read-only guest setup fixture and regression tests for guest identity, stale selections, consent, storage and archive handling.
 - Pin the verified English and German guest tools and Codex shortcut translations for Gitea builds.
+- Keep per-guest dialog state in a separate Compose function for Android DEX compatibility and keep the private setup terminal awake during installation.
 
 ## 2.0.9-beta.7
 

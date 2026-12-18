@@ -32,7 +32,12 @@ internal fun Component.guestLabel() = when (this) {
 
 /** This dialog owns both the inventory and the privileged PTY. No background terminal tab or shared status. */
 @Composable
-internal fun GuestToolsDialog(tools: GuestTools, readOnly: ToolInventory? = null, onClose: () -> Unit) = key(tools) {
+internal fun GuestToolsDialog(tools: GuestTools, readOnly: ToolInventory? = null, onClose: () -> Unit) {
+    key(tools) { GuestToolsContent(tools, readOnly, onClose) }
+}
+
+@Composable
+private fun GuestToolsContent(tools: GuestTools, readOnly: ToolInventory?, onClose: () -> Unit) {
     val context = LocalContext.current.applicationContext
     val t = L.droidspaces
     val a = L.androiddev.tools
@@ -93,17 +98,17 @@ internal fun GuestToolsDialog(tools: GuestTools, readOnly: ToolInventory? = null
             task = null
             tick++
         }
-        return@key
+        return
     }
     if (choose) {
         PackageDialog(emptyList(), state, readOnly = readOnly, guest = action) { choose = false }
-        return@key
+        return
     }
     val order = review
     if (order != null) {
         SetupConfirmation(tools.target, order.steps, state, { review = null }, inventory = order.inventory,
             readOnly = readOnly != null, guest = action, guestOrder = order)
-        return@key
+        return
     }
     if (environment) BuildEnvironmentDialog(tools.guest) { environment = false }
     ToolDialog(t.androidTools, onClose) {

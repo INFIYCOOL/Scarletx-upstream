@@ -496,6 +496,12 @@ internal fun SudoTerminal(session: LocalPtySession, packageGuest: String? = null
     Dialog(onDismissRequest = ::close, properties = DialogProperties(
         usePlatformDefaultWidth = false, dismissOnClickOutside = false, securePolicy = SecureFlagPolicy.SecureOn
     )) {
+        val view = androidx.compose.ui.platform.LocalView.current
+        DisposableEffect(view, exited, tools) {
+            val before = view.keepScreenOn
+            if (tools && !exited) view.keepScreenOn = true
+            onDispose { view.keepScreenOn = before }
+        }
         Surface(Modifier.fillMaxWidth(.96f).fillMaxHeight(.9f), shape = RoundedCornerShape(18.dp)) {
             Column(Modifier.fillMaxSize().imePadding().padding(12.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
