@@ -92,8 +92,13 @@ internal fun LinuxPackagesDialog(target: LinuxRuntime, local: Boolean, hasTools:
             }
         } else if (chroot != null) ToolNote(t.packageMissing)
         if (target == LinuxRuntime.Termux) {
-            OutlinedButton(onClick = { rea = true }, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
-                Text(L.settings.dialog.reaReverseEngineering)
+            Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                OutlinedButton(onClick = { rea = true }, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
+                    Text(L.settings.dialog.reaReverseEngineering)
+                }
+                AdbPackageSetup(target, MaterialTheme.colorScheme.surface,
+                    BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant))
             }
             return@ToolDialog
         }
@@ -103,7 +108,11 @@ internal fun LinuxPackagesDialog(target: LinuxRuntime, local: Boolean, hasTools:
         }
         Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(key(group) { rememberScrollState() }),
             verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            if (group == PackageGroup.ANDROID) ToolNote(t.androidApt)
+            if (group == PackageGroup.ANDROID) {
+                ToolNote(t.androidApt)
+                if (local) AdbPackageSetup(target, MaterialTheme.colorScheme.surface,
+                    BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant))
+            }
             if (group == PackageGroup.DEVELOPMENT && local) {
                 OutlinedButton(onClick = { rea = true }, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
                     Text(L.settings.dialog.reaReverseEngineering)

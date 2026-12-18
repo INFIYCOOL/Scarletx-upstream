@@ -140,6 +140,7 @@ internal fun AndroidDevScreen(
         Modifier.fillMaxSize().bouncyVerticalScroll(rememberScrollState()).padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
+        target?.let { Text(it.runtime, style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary) }
         if (isInstallTask(state.task)) {
             InstallationProgress(state, cardBg, cardBorder)
             return@Column
@@ -243,7 +244,6 @@ internal fun AndroidDevScreen(
         }
 
         IntroCard(state, cardBg, cardBorder)
-        AdbPackageSetup(cardBg, cardBorder)
         // Step 3: a hello world per framework proves the setup works
         SearchableSetting(SettingsSection.ANDROID_DEV, L.settings.androidDev.buildATestApp, keywords = "hello world test apk") {
             StepCard(3, L.settings.androidDev.buildATestApp, if (state.testApks.isNotEmpty()) "${state.testApks.size} built" else null, cardBg, cardBorder) {

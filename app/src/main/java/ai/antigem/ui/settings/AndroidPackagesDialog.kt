@@ -196,7 +196,7 @@ internal fun SetupConfirmation(
     ToolDialog(t.plan, onBack) {
         Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()),
             verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            DetailLine(t.active, target.runtime)
+            Text(target.runtime, style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary)
             if (guestOrder != null) {
                 ToolNote(if (guestOrder.tools is ChrootTools) L.droidspaces.toolRoot else L.droidspaces.toolSudo)
                 DetailLine(L.droidspaces.toolSpace, StorageSpace.format(guestOrder.requiredBytes) +
@@ -433,7 +433,7 @@ internal fun PackageDialog(
                         SettingsSection.ANDROID_DEV, L.androiddev.tools.catalogInfo)) { Icon(Icons.Default.MoreVert, t.catalogInfo) }
                 }
                 if (details) {
-                    DetailLine(t.active, target.runtime)
+                    Text(target.runtime, style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary)
                     DetailLine(t.setupTarget, target.sdk)
                     if (catalog.timestamp > 0L) ToolNote("${t.cache} · ${DateFormat.getDateTimeInstance().format(Date(catalog.timestamp))}")
                     ToolNote(t.separate)

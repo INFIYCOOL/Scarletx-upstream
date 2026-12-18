@@ -36,7 +36,20 @@ internal fun PackageCenter(cardBg: Color, cardBorder: BorderStroke, onOpenAdbCon
     val context = LocalContext.current.applicationContext
     val t = L.droidspaces
     if (AuthPreferences.currentRemoteMode) {
-        Text(t.remoteDefault, Modifier.padding(16.dp))
+        val server = LinuxRuntime.current()
+        var adb by remember(server) { mutableStateOf(false) }
+        Column(Modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            ToolNote(t.remoteDefault)
+            if (server is LinuxRuntime.Remote) {
+                val title = "${L.common.server} · ADB"
+                PackageRowCard(title, L.settings.adbConnect.installAdb, true) { adb = true }
+                if (adb) ToolDialog(title, { adb = false }) {
+                    Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState())) {
+                        AdbPackageSetup(server, cardBg, cardBorder)
+                    }
+                }
+            }
+        }
         return
     }
     val installs by ChrootManager.installs.collectAsState()
