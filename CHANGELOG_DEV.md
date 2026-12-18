@@ -66,6 +66,7 @@ Edit `scripts/changelog_dev.json` and run `python3 scripts/changelog_dev.py` to 
 - Add a separate, verified Android setup path for other registered Ubuntu chroots without switching the default or borrowing the active IDE project.
 - Replace the Android Development settings entry with Packages and tools. Choose a registered AntiGem system or managed Droidspaces guest, confirm a stopped guest's start and review packages without changing the workspace.
 - Move APT, build versions, REA setup and ADB installation or repair into the package centre. Keep connection settings and container management separate and point build diagnostics to the shared entry.
+- Bundle android-dev 1.2.8 and update the Gitea pins for the new package screen, target-aware setup messages, and the English and German language files.
 
 ## 2.0.9-beta.7
 
