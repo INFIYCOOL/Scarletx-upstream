@@ -74,3 +74,18 @@ Repo `INFIYCOOL/Scarletx-upstream` (main). One app from five AntiGem editions, c
 - APK composition (2.2.0): dex 12.6 MB, both bridges 10.1 MB, glibc 1.2 MB, BC pqc 1.1 MB,
   am.apk 0.68 MB, edition-skills 1.6 MB, web-sync 1.5 MB. dex is the floor without R8 repackaging.
 - `/tmp` is wiped between some commands — keep downloads in `~/work`.
+
+## Branch-level sweep (2026-12-18, second pass)
+- Branch list per repo matters: upstream `antigem/antigem` has 14 branches; `main` is the 3.0 line
+  (47 ahead of `standalone`), `standalone` is v2.0.9. `main`'s newest commit `f2f3948d` (browser +
+  notes refactor, 12 files) needs the 3.0 UI stack — `ModernUi`, `miuix`, `chatDrawingInsets`,
+  `ToolHeader` do **not** exist here → never cherry-pick it.
+- `kriz84/antigem` has `standalone` (merged) **and** `standalone-dev` (19 further commits, per-tab
+  Chroot/Droidspaces/Termux/SSH workspace choice) — merged too. Its conflict was
+  `LocalTerminalManager.createNewSession`: keep kriz's `if (!useSsh) addLocalTab(...)` early return,
+  keep the fork's `forceShell` local/vm/ssh mapping that decides `useSsh`.
+- `pranay-shah-live/antigem-fork` branches: `standalone`, `merge-test` (the live one), `antigem-lite`.
+- Kirino `custom` = cloud-chat "FX" work (30 commits), Aura `master` = voice/VAD (6) — app-specific.
+- Fork count 281 now; 7 pushed since the previous sweep, only pranay and kriz carried portable work.
+- CI: `concurrency.group` must include the variant (`${{ inputs.variant || 'push' }}`), otherwise the
+  dispatch release build and the push debug build cancel each other on the same ref.
