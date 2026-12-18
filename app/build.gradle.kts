@@ -491,7 +491,7 @@ val buildAgyIdeBridge = tasks.register<Exec>("buildAgyIdeBridge") {
   } else {
     environment("CGO_ENABLED", "0")
   }
-  commandLine("go", "build", "-ldflags=-s -w", "-o", rawFile.absolutePath, "main.go")
+  commandLine("go", "build", "-ldflags=-s -w -buildid=", "-o", rawFile.absolutePath, "main.go")
 }
 
 // The rooted Ubuntu chroot runs a plain Linux build of the bridge: the Android one asks for Android's linker
@@ -510,7 +510,7 @@ val buildAgyIdeBridgeLinux = tasks.register<Exec>("buildAgyIdeBridgeLinux") {
   environment("GOOS", "linux")
   environment("GOARCH", if (isX86) "amd64" else "arm64")
   environment("CGO_ENABLED", "0")
-  commandLine("go", "build", "-ldflags=-s -w", "-o", rawFile.absolutePath, "main.go")
+  commandLine("go", "build", "-ldflags=-s -w -buildid=", "-o", rawFile.absolutePath, "main.go")
 }
 
 // It is packed only into the builds with the Ubuntu chroot (hasChroot): from each variant's own generated folder
@@ -535,7 +535,7 @@ val compressAgyIdeBridge = tasks.register<Exec>("compressAgyIdeBridge") {
     File(binDir, "agy_ide_bridge").delete()
   }
 
-  commandLine("sh", "-c", "xz -3 -T0 -c \"$1\" > \"$2\"", "sh", rawFile.absolutePath, File(binDir, "agy_ide_bridge.xz").absolutePath)
+  commandLine("sh", "-c", "xz -6 -T0 -c \"$1\" > \"$2\"", "sh", rawFile.absolutePath, File(binDir, "agy_ide_bridge.xz").absolutePath)
 }
 
 val copyScriptsToAssets = tasks.register<Copy>("copyScriptsToAssets") {
@@ -714,7 +714,7 @@ abstract class LinuxBridgeAssetTask : DefaultTask() {
         bin.mkdirs()
         val out = File(bin, "agy_ide_bridge_linux.xz")
         // preset 6 with an 8 MB dictionary, like the Android bridge: little memory to unpack
-        val xz = ProcessBuilder("xz", "-3", "-T0", "-c", rawBridge.get().asFile.absolutePath)
+        val xz = ProcessBuilder("xz", "-6", "-T0", "-c", rawBridge.get().asFile.absolutePath)
             .redirectOutput(out)
             .redirectError(ProcessBuilder.Redirect.INHERIT)
             .start()

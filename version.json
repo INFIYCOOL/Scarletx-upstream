@@ -1,8 +1,9 @@
 {
-  "version_code": 2300000,
-  "version_name": "2.3.0",
+  "version_code": 2300100,
+  "version_name": "2.3.1",
   "min_supported_version_code": 2,
   "changelog": [
+    "The Linux bridge packed into the APK is compressed harder and carries no Go build id: about 1 MB less to download, and the same bridge once unpacked",
     "Jarvis runs its turns inside the chat in order, and autopilot now reports what actually happened instead of what it intended (AntiGem Fork merge-test, 27 commits)",
     "The app-wide message queue is gone, as the fork removed it: a message sent while an agent is working goes straight to that agent, and Stop still interrupts the current reply",
     "Jarvis fixes: MissionExecutor and JarvisEvents compile and behave, MCP calls resolve, and the JEV auto-route toast no longer intercepts a message before it is sent",
