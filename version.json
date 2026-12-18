@@ -1,23 +1,24 @@
 {
-"version_code": 2200000,
-  "version_name": "2.2.0",
+  "version_code": 2300000,
+  "version_name": "2.3.0",
   "min_supported_version_code": 2,
   "changelog": [
+    "Jarvis runs its turns inside the chat in order, and autopilot now reports what actually happened instead of what it intended (AntiGem Fork merge-test, 27 commits)",
+    "The app-wide message queue is gone, as the fork removed it: a message sent while an agent is working goes straight to that agent, and Stop still interrupts the current reply",
+    "Jarvis fixes: MissionExecutor and JarvisEvents compile and behave, MCP calls resolve, and the JEV auto-route toast no longer intercepts a message before it is sent",
+    "The APK is about 1 MB smaller: the post-quantum signature test vectors BouncyCastle ships (nothing loads them, the app uses only its Argon2 generator) are no longer packed, and R8 now shrinks unused resources instead of leaving them to the packager",
+    "Builds run in parallel with R8's optimised resource shrinking, and the unused JitPack repository is gone from the dependency list",
+    "Every public fork was re-checked down three levels: 286 repositories, 5 forks of forks, none of forks of those. Two second-level forks carry commits; neither is portable (Octomind is built on Aura's package layout, the 32-bit ARM fork predates the rename)",
+    "Official v3.0.0-alpha.2 was compared and not merged: it is a settings/UI rework that conflicts in 52 files with the 2.x fork line, so it would replace the UI rather than extend it",
     "The app is now called Antigem Unofficial",
     "Browser: an agent's page keeps rendering while the chat is on screen, and the browser comes to the front on the tab the agent opened (ported from vortexai588-ops/antigem)",
     "Sign-in: when the hub answers a login with a headless OAuth URL, the system browser opens on it (ported from atxtahmid/antigem)",
-    "All 277 public forks were compared against upstream: 60 carry commits of their own. What was portable and safe is in this build; the rest is listed in the README",
-    "Release APKs are signed with the repository's own key, so each build installs straight over the previous one. Coming from an official AntiGem or AntiGem Fork build one uninstall is needed, because their signing key is not published",
-    "Rebuilt on the latest official AntiGem (v2.0.9) merged with AntiGem Fork vF2.0.10: one app from all five editions",
     "Cloud Desktop (Kirino): open an InstaBox or Colab machine's desktop inside the app with the bundled noVNC viewer, quick keys, trackpad, resolution presets and a Colab runtime picker",
     "Aura skills: the Gravitas engineering-reliability skill and the last30days research skill ship inside the app. Settings -> Editions installs them into every agent's own skills folder, all agents at once",
     "New Settings -> Editions page: which repository each part of the app came from, what was merged, and what could not be merged and why",
     "AntiGem Fork keeps its Web Sync, JEV router, Android automation, Jarvis and Teams work",
-    "Jarvis runs its turns inside the chat in order, with autopilot outcomes that match what actually happened (AntiGem Fork merge-test)",
-    "The app-wide message queue is gone, as upstream removed it: a message sent while an agent is working goes straight to that agent, and Stop still interrupts it",
-    "The two v1.2.1 snapshots (Ms-web-cyber, Moclapz) were byte-identical and are carried by the base; nothing of theirs was lost",
-    "Aura's live-voice engine, phone-control kernel and chat UI are not part of this build: they replace the chat pipeline instead of extending it",
-    "This is the chroot build: it drives the rooted Ubuntu chroot and its Linux bridge"
+    "This is the chroot build: it drives the rooted Ubuntu chroot and its Linux bridge",
+    "Release APKs are signed with the repository's own key, so each build installs straight over the previous one. Coming from an official AntiGem or AntiGem Fork build one uninstall is needed, because their signing key is not published"
   ],
   "is_critical": false
 }

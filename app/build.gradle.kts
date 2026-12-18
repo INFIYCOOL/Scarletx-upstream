@@ -294,6 +294,9 @@ android {
         // jcodings (pulled in by the editor's TextMate highlighting through joni) ships character-set converters
         // (Big5, EUC-JP, GBK…, 1.1 MB) that regex matching never uses; its Unicode tables (tables/CR_*) stay
         excludes += "tables/Transcoder_*"
+        // bcprov ships post-quantum signature test vectors (org/bouncycastle/pqc/**, 1.1 MB compressed) that
+        // nothing loads: the app uses only its Argon2 generator (data/privatespace/SpaceCrypto.kt)
+        excludes += "org/bouncycastle/pqc/**"
       }
       jniLibs {
         // On-device models: LiteRT-LM's native library (22 MB) is not in the APK. The bridge downloads it from Google's
