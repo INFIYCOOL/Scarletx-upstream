@@ -132,6 +132,8 @@
     "Pin the verified English and German guest tools and Codex shortcut translations for Gitea builds.",
     "Keep per-guest dialog state in a separate Compose function for Android DEX compatibility and keep the private setup terminal awake during installation.",
     "Separate the /copy explanation from the IDE clipboard hint in both languages and identify new guests with no managed build tools.",
-    "Document Ubuntu guest tool setup, active versus local settings, both Codex menus, verified APK and on-device tests, including the remaining Android SDK license and framework build checks."
+    "Document Ubuntu guest tool setup, active versus local settings, both Codex menus, verified APK and on-device tests, including the remaining Android SDK license and framework build checks.",
+    "Bind Android tool setup to the managed Debian or Ubuntu account and OS version. Check LLVM packages from the target APT index before offering ARM64 NDK versions.",
+    "Add a separate, verified Android setup path for other registered Ubuntu chroots without switching the default or borrowing the active IDE project."
   ]
 }

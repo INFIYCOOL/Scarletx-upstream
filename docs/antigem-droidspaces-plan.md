@@ -143,6 +143,14 @@ Der Besitzer des Quellordners kann eine ganz andere UID haben. Die Besitzerzuord
 
 ## 6. Build-Werkzeuge
 
+### Erweiterung vom 18.12.2026 · Gemeinsame Paketverwaltung
+
+1. **Ziel wählen.** Der bisherige Eintrag für Android-Entwicklung wird zu „Pakete und Werkzeuge“. Er listet die registrierten AntiGem-Installationen und die verwalteten Droidspaces-Gäste. Ein angehaltener Gast braucht eine Startbestätigung. Termux behält seine Einrichtung, wenn es das lokale System ist. Die Auswahl verändert weder Linux-Standard noch Workspace oder Shells.
+2. **Einmal anbieten.** Linux, Entwicklung, Android und Container bleiben getrennte Gruppen. Die Versionsauswahl für JDK, SDK, NDK und CMake ist direkt beim Ziel sichtbar. Die alten Installationsschaltflächen in der Systemverwaltung entfallen. Die IDE verweist bei fehlenden Werkzeugen auf die zentrale Verwaltung. Die Ersteinrichtung eines neuen Systems und die Verwaltung von Agenten oder Plugins bleiben eigenständig.
+3. **Ziel festhalten.** Für lokale Standardwerkzeuge bleibt die bekannte Einrichtung einschließlich Test-Builds erhalten. Andere Chroots verwenden ihren eigenen Pfad und Benutzer mit der gebündelten Einrichtung. Vor jeder Installation Identität und Bestand erneut prüfen. Kein Rückgriff auf das Standardsystem bei Fehlern.
+4. **Debian und Ubuntu.** Das verwaltete Profil bestimmt Konto und Betriebssystemversion. Die Werkzeuge aus dem APT-Index des Ziels ermitteln. Die Gastinstallation bleibt an PID, Konto, Projektfreigabe und interaktives sudo gebunden.
+5. **Nachweis.** Auswahl, Zielwechsel, Versionsprüfung und Abbruch testen. Die Debian-Einrichtung in einem separaten Gast mit eigener Freigabe prüfen und ihn entfernen. Die Oberfläche mit Testdaten separat prüfen, die fertige APK zur manuellen Installation bereitstellen.
+
 **Getrennte Diagnose und Ausführung implementiert.** IDE und Run prüfen die Profile des ausgewählten Systems, lesen bekannte Projektdateien und führen Befehle als Gastkonto aus. Ein eigenes SDK im Gast bleibt Voraussetzung für Android-Builds. [BuildEnvironmentDialog.kt](../app/src/main/java/ai/antigem/ui/settings/BuildEnvironmentDialog.kt) bietet die lokale Umgebung und den Gast getrennt an. [AndroidToolInspector.kt](../app/src/main/java/ai/antigem/data/androiddev/AndroidToolInspector.kt) überträgt das Prüfskript über die Standardeingabe. Die Gastabfrage verwendet den laufenden Container und das verifizierte normale Konto. Eine fehlende Bridge blockiert die Shell-Prüfung nicht. Im Gast sind Installation, PATH-Änderungen und Projektzugriffe der IDE in dieser Ansicht noch gesperrt.
 
 <a id="nächster-schritt-für-die-installation-im-gast"></a>

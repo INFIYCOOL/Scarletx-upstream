@@ -20,7 +20,7 @@ class GuestToolsTest {
     private val details = Droidspaces.Details(container, "nat", "systemd", true, false, listOf(user))
     private fun env(free: Long = 5_000_000L, extra: List<String> = emptyList()) =
         checkNotNull(ToolEnvironment.parse((listOf("META\tarch\taarch64", "META\tuser\tubuntu",
-            "META\tos\tUbuntu 24.04.5 LTS", "META\tsdk\t/opt/antigem/android-sdk", "META\tfreeKiB\t$free",
+            "META\tosId\tubuntu", "META\tosVersion\t24.04", "META\tsdk\t/opt/antigem/android-sdk", "META\tfreeKiB\t$free",
             "APT\t17", "APT\t21") + extra + "END").map { "AGV\t$it" }))
     private val android = listOf(ToolGroup.BOOTSTRAP, "platforms;android-36", "platforms;android-35",
         "build-tools;36.0.0", "ndk;28.2.13676358", "cmake;3.22.1", "platform-tools")
@@ -44,6 +44,52 @@ class GuestToolsTest {
         assertTrue(runCatching { GuestTools(guest.copy(container = container.copy(pid = null)), share) }.isFailure)
     }
 
+    @Test fun debianSetupUsesTheExactProfileAndDoesNotInheritUbuntu() {
+        for (os in listOf(GuestSystem.BOOKWORM, GuestSystem.TRIXIE)) {
+            val destination = GuestTools(LinuxRuntime.Guest(container.copy(profile = os), os.account), share)
+            fun observed(version: String = os.version, id: String = "debian", user: String = id) =
+                env(extra = listOf("META\tuser\t$user", "META\tosId\t$id", "META\tosVersion\t$version"))
+            val snapshot = observed()
+            assertTrue(destination.accepts(snapshot))
+            assertFalse(destination.accepts(env()))
+            assertFalse(destination.accepts(observed(version = "130")))
+            assertFalse(destination.accepts(observed(user = "ubuntu")))
+            assertFalse(destination.accepts(observed(id = "ubuntu", user = "debian")))
+            val data = ToolInventory(destination.target, snapshot, catalog, null)
+            val commands = GuestToolOrder(destination, data, extra = Component.BASE).script(snapshot, false)
+            assertTrue("ANTIGEM_USER='debian'" in commands)
+            val file = folder.newFile().apply { writeText("test") }
+            val cli = GuestToolBundle.args(destination, file, "a".repeat(64)).last()
+            assertTrue("--user=debian --stdin" in cli && "--user=debian run" in cli)
+            assertFalse("--user=ubuntu" in cli)
+        }
+    }
+
+    @Test fun checkCompilerAvailabilityAgainOnConfirmation() {
+        val supported = env(extra = listOf("META\taptLlvm\t18,19"))
+        val data = ToolInventory(tools.target, supported, catalog, null)
+        val ndk = android.first { it.startsWith("ndk;") }
+        val selection = requireNotNull(data.plan(setOf(ndk), false, false))
+        val stale = env(extra = listOf("META\taptLlvm\t18,21"))
+        val index = ToolInventory(tools.target, stale, catalog, null)
+        assertNull(index.plan(setOf(ndk), false, false))
+        assertEquals(19, index.rows.single { it.id == ndk }.missingLlvm)
+        assertEquals(PlanIssue.TARGET, GuestToolOrder(tools, data, selection).issue(stale))
+    }
+
+    @Test fun otherChrootKeepsItsOwnIdentity() {
+        val path = ai.antigem.data.local.chroot.ChrootInstall("/data/local/antigem/other", "Other",
+            "Ubuntu", "aarch64", "ubuntu", 10459, "test", 42, false)
+        val pinned = ChrootTools(path)
+        assertTrue(pinned.eligible(listOf(path), path.copy(path = "/other")))
+        assertFalse(pinned.eligible(listOf(path), path))
+        assertFalse(pinned.eligible(listOf(path.copy(createdAt = 50)), null))
+        assertFalse(pinned.eligible(emptyList(), null))
+        assertTrue(pinned.accepts(env()))
+        assertFalse(pinned.accepts(env(extra = listOf("META\tuser\troot"))))
+        assertFalse(pinned.accepts(env(extra = listOf("META\tosId\tdebian"))))
+    }
+
     @Test fun onlyReviewedVersionsAndLicensesReachSetup() {
         val request = order(android + "jdk;17")
         assertEquals(listOf(Component.BASE, Component.SDK, Component.LAUNCHER, Component.ADB), request.steps)
@@ -60,7 +106,7 @@ class GuestToolsTest {
     @Test fun rejectStalePackagesWrongAccountPolicyAndInsufficientGuestSpace() {
         val request = order(listOf("jdk;17"))
         assertEquals(PlanIssue.SPACE, request.issue(env(500L)))
-        for (line in listOf("META\tpolicy\tlegacy", "META\tarch\tx86_64", "META\tos\tUbuntu 26.04",
+        for (line in listOf("META\tpolicy\tlegacy", "META\tarch\tx86_64", "META\tosVersion\t26.04",
                 "META\tuser\troot", "META\tsdk\t/root/android-sdk", "PKG\tjdk;17\t17\t/jdk\t/bin/javac\tpresent")) {
             assertEquals(line, PlanIssue.TARGET, request.issue(env(extra = listOf(line))))
         }

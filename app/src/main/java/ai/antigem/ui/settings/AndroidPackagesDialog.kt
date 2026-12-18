@@ -5,7 +5,8 @@ import ai.antigem.data.androiddev.AndroidDevManager.Component
 import ai.antigem.data.daemon.IdeDaemonManager
 import ai.antigem.data.local.StorageSpace
 import ai.antigem.data.local.droidspaces.GuestToolOrder
-import ai.antigem.data.local.droidspaces.GuestTools
+import ai.antigem.data.local.droidspaces.PackageTools
+import ai.antigem.data.local.droidspaces.ChrootTools
 import ai.antigem.data.preferences.AuthPreferences
 import ai.antigem.i18n.L
 import ai.antigem.ui.settings.search.SettingsSearchNav
@@ -144,6 +145,7 @@ private fun PackageItem(row: PackageRow, arm64: Boolean, repair: Boolean, select
                     it.module + if (it.inferred) " (${t.defaults})" else ""
                 })
                 if (offered != null && !offered.supported(arm64)) ToolNote(t.unverified)
+                row.missingLlvm?.let { ToolNote("${L.droidspaces.aptMissing} · clang-$it, lld-$it, llvm-$it", true) }
                 if (existing?.state == "adapter") ToolNote(t.adapterHint)
                 if (existing?.state == "mismatch") ToolNote("${t.reported} ${existing.reported} · ${existing.binary}", true)
             }
@@ -163,7 +165,7 @@ private fun setupIssue(parts: List<Component>, inventory: ToolInventory, plan: P
     }
 }
 
-internal class GuestToolAction(val tools: GuestTools, val submit: (GuestToolOrder, Boolean) -> Unit)
+internal class GuestToolAction(val tools: PackageTools, val submit: (GuestToolOrder, Boolean) -> Unit)
 
 /** A null package plan is valid only for ordinary steps (e.g. preparing an empty PRoot). */
 @Composable
@@ -196,7 +198,7 @@ internal fun SetupConfirmation(
             verticalArrangement = Arrangement.spacedBy(10.dp)) {
             DetailLine(t.active, target.runtime)
             if (guestOrder != null) {
-                ToolNote(L.droidspaces.toolSudo)
+                ToolNote(if (guestOrder.tools is ChrootTools) L.droidspaces.toolRoot else L.droidspaces.toolSudo)
                 DetailLine(L.droidspaces.toolSpace, StorageSpace.format(guestOrder.requiredBytes) +
                     " / " + (guestOrder.inventory.environment.freeBytes?.let(StorageSpace::format) ?: t.unknown))
                 if (Component.NODE in steps) ToolNote(L.droidspaces.toolNode)
@@ -213,7 +215,7 @@ internal fun SetupConfirmation(
                 if (inventory.sdkConflict) ToolNote(t.conflict, true)
                 if (plan.androidPackages.isNotEmpty()) DetailLine(t.channel, plan.channel.toString())
                 val host = plan.dependencies.toMutableList()
-                if (plan.androidPackages.isNotEmpty()) host += if (state.chroot) "aapt (Ubuntu)" else "aapt2 (Termux)"
+                if (plan.androidPackages.isNotEmpty()) host += if (state.chroot) "aapt (APT)" else "aapt2 (Termux)"
                 if (host.isNotEmpty()) DetailLine(t.dependencies, host.joinToString())
                 DetailLine(t.download, StorageSpace.format(plan.knownBytes))
                 DetailLine(t.free, inventory.environment.freeBytes?.let(StorageSpace::format) ?: t.unknown)

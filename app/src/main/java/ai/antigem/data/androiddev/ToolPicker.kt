@@ -39,7 +39,7 @@ internal class ToolPicker(
     fun rowsFor(group: ToolGroup?): List<PackageRow> = rows.filter { row ->
         (group == null || group == row.group.category) &&
             (unsupported || row.installed != null || row.requested.isNotEmpty() ||
-                row.offer?.supported(inventory.target.arm64) != false)
+                row.supported(inventory.target.arm64))
     }
 
     fun hiddenCount(group: ToolGroup?): Int =

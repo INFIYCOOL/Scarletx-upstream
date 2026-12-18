@@ -4,6 +4,9 @@ import ai.antigem.data.androiddev.*
 import ai.antigem.data.androiddev.AndroidDevManager.Component
 import ai.antigem.data.local.LocalPtySession
 import ai.antigem.data.local.droidspaces.GuestToolOrder
+import ai.antigem.data.local.chroot.ChrootManager
+import ai.antigem.data.local.droidspaces.ChrootTools
+import ai.antigem.data.local.droidspaces.PackageTools
 import ai.antigem.data.local.droidspaces.GuestTools
 import ai.antigem.i18n.L
 import ai.antigem.ui.components.SudoTerminal
@@ -32,12 +35,12 @@ internal fun Component.guestLabel() = when (this) {
 
 /** This dialog owns both the inventory and the privileged PTY. No background terminal tab or shared status. */
 @Composable
-internal fun GuestToolsDialog(tools: GuestTools, readOnly: ToolInventory? = null, onClose: () -> Unit) {
+internal fun GuestToolsDialog(tools: PackageTools, readOnly: ToolInventory? = null, onClose: () -> Unit) {
     key(tools) { GuestToolsContent(tools, readOnly, onClose) }
 }
 
 @Composable
-private fun GuestToolsContent(tools: GuestTools, readOnly: ToolInventory?, onClose: () -> Unit) {
+private fun GuestToolsContent(tools: PackageTools, readOnly: ToolInventory?, onClose: () -> Unit) {
     val context = LocalContext.current.applicationContext
     val t = L.droidspaces
     val a = L.androiddev.tools
@@ -55,7 +58,16 @@ private fun GuestToolsContent(tools: GuestTools, readOnly: ToolInventory?, onClo
             if (readOnly == null && order.tools == tools && task == null) {
                 failure = null
                 completed = null
-                task = order to accepted
+                if (tools is ChrootTools) {
+                    if (ChrootManager.task.value?.running == true || AndroidDevManager.state.value.busy) {
+                        failure = a.changed
+                    } else {
+                        ChrootManager.runTask(context, tools.target.runtime) { log ->
+                            tools.run(context, order, accepted, log)
+                        }
+                        onClose()
+                    }
+                } else task = order to accepted
             }
         }
     }
@@ -110,7 +122,7 @@ private fun GuestToolsContent(tools: GuestTools, readOnly: ToolInventory?, onClo
             readOnly = readOnly != null, guest = action, guestOrder = order)
         return
     }
-    if (environment) BuildEnvironmentDialog(tools.guest) { environment = false }
+    if (environment && tools is GuestTools) BuildEnvironmentDialog(tools.guest) { environment = false }
     ToolDialog(t.androidTools, onClose) {
         Text(tools.target.runtime, style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary)
         Column(Modifier.fillMaxWidth().weight(1f).verticalScroll(rememberScrollState()),
@@ -137,7 +149,7 @@ private fun GuestToolsContent(tools: GuestTools, readOnly: ToolInventory?, onClo
                 Button(onClick = { choose = true }, modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp)) {
                     Text(a.versions)
                 }
-                OutlinedButton(onClick = { environment = true }, enabled = readOnly == null,
+                if (tools is GuestTools) OutlinedButton(onClick = { environment = true }, enabled = readOnly == null,
                     modifier = Modifier.fillMaxWidth()) { Text(a.environment) }
                 HorizontalDivider()
                 ToolNote(t.toolExtras)

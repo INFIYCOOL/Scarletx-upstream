@@ -53,7 +53,7 @@ internal class ToolEnvironment private constructor(
             "GRADLE_USER_HOME", "CMAKE_HOME", "FLUTTER_ROOT", "GOPATH", "GOROOT", "CARGO_HOME", "TMPDIR",
             "XDG_RUNTIME_DIR", "DISPLAY")
         private val display = Regex(""":[0-9]{1,5}(?:\.[0-9]{1,5})?""")
-        private val metaKeys = setOf("arch", "cwd", "user", "os", "sdk", "gradle", "freeKiB", "policy",
+        private val metaKeys = setOf("arch", "cwd", "user", "os", "osId", "osVersion", "aptLlvm", "sdk", "gradle", "freeKiB", "policy",
             "commandLine", "cliRevision", "wrapper", "launcher", "sdkDownload", "javaDownload", "systemAapt2",
             "systemCmake", "profile", "profileDigest", "sdkDirectory", "flutter", "node", "base", "adb", "flutter-release")
         private val propertyKeys = setOf("android.builder.sdkDownload", "org.gradle.java.home",
@@ -110,10 +110,12 @@ internal data class PackageRow(
     val id: String,
     val offer: ToolPackage?,
     val installed: InstalledTool?,
-    val requested: List<ToolRequirement>
+    val requested: List<ToolRequirement>,
+    val missingLlvm: Int? = null
 ) {
     val group = requireNotNull(ToolGroup.parse(id))
-    fun selectable(arm64: Boolean, repair: Boolean) = offer?.supported(arm64) == true &&
+    fun supported(arm64: Boolean) = offer?.supported(arm64) != false && (!arm64 || missingLlvm == null)
+    fun selectable(arm64: Boolean, repair: Boolean) = offer != null && supported(arm64) &&
         (installed == null || !installed.ready || repair)
 }
 
@@ -127,8 +129,12 @@ internal class ToolInventory(
     val offers = catalog.packages + environment.availableJdks.associateWith { ToolPackage(it) }
     private val known = offers.keys + environment.packages.keys
     val requested = project?.requested(known).orEmpty()
+    private val llvm = environment.meta["aptLlvm"]?.split(',')
     val rows = (known + requested.keys).map { id ->
-        PackageRow(id, offers[id], environment.packages[id], requested[id].orEmpty())
+        val offer = offers[id]
+        val missing = offer?.armLlvm?.takeIf { target.arm64 && offer.group == ToolGroup.NDK &&
+            llvm != null && it.toString() !in llvm }
+        PackageRow(id, offer, environment.packages[id], requested[id].orEmpty(), missing)
     }.sortedWith { a, b ->
         val group = a.group.compareTo(b.group)
         if (group != 0) group else AndroidCatalog.compareVersions(b.id, a.id)

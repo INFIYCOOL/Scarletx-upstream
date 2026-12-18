@@ -17,22 +17,32 @@ import kotlinx.serialization.json.*
 import org.apache.commons.compress.archivers.tar.TarArchiveEntry
 import org.apache.commons.compress.archivers.tar.TarArchiveOutputStream
 
-/** A guest installer never uses the phone's AndroidDevManager state, project, script source or shell. */
-internal data class GuestTools(val guest: LinuxRuntime.Guest, val share: ProjectsShare) {
+/** An explicit destination never borrows the default runtime's inventory, scripts or project. */
+internal sealed interface PackageTools {
+    val target: ToolTarget
+    val account: String
+    fun accepts(env: ToolEnvironment): Boolean
+    suspend fun inspect(context: Context): ToolEnvironment
+    suspend fun project(): AndroidProject? = null
+}
+
+internal data class GuestTools(val guest: LinuxRuntime.Guest, val share: ProjectsShare) : PackageTools {
+    private val system = requireNotNull(guest.container.managed)
+    override val account = system.account.name
     init {
-        require(guest.container.pid != null && guest.container.managed?.id == "ubuntu")
-        require(guest.user.name == "ubuntu" && guest.user.shell == "/bin/bash")
+        require(guest.container.pid != null && guest.user == system.account.copy(uid = guest.user.uid))
+        require(guest.user.uid == system.account.uid || guest.user.uid == share.owner)
     }
-    val target = ToolTarget("DS · ${guest.user.name}@${guest.container.name} · PID ${guest.container.pid}",
+    override val target = ToolTarget("DS · ${guest.user.name}@${guest.container.name} · PID ${guest.container.pid}",
         "/opt/antigem/android-sdk", true)
 
     fun matches(details: Droidspaces.Details, current: ProjectsShare?) =
         share == current && guest.container == details.container && Droidspaces.setupAccount(details, current) == guest.user
 
-    fun accepts(env: ToolEnvironment) = env.sdk == target.sdk && env.meta["user"] == guest.user.name &&
-        env.meta["arch"] == "aarch64" && env.meta["os"]?.startsWith("Ubuntu ${guest.container.managed?.version}") == true
+    override fun accepts(env: ToolEnvironment) = env.sdk == target.sdk && env.meta["user"] == account &&
+        env.meta["arch"] == "aarch64" && env.meta["osId"] == system.id && env.meta["osVersion"] == system.version
 
-    suspend fun inspect(context: Context): ToolEnvironment = withContext(Dispatchers.IO) {
+    override suspend fun inspect(context: Context): ToolEnvironment = withContext(Dispatchers.IO) {
         check(!AuthPreferences.currentRemoteMode)
         val current = Engine(context).status().projects
         val client = Droidspaces()
@@ -42,7 +52,7 @@ internal data class GuestTools(val guest: LinuxRuntime.Guest, val share: Project
         report.environment
     }
 
-    suspend fun project(): AndroidProject? {
+    override suspend fun project(): AndroidProject? {
         val session = GuestIde.active.value?.takeIf { it.target == guest && it.share == share && it.online } ?: return null
         val path = session.workspace.activeProject.value?.path
         return AndroidToolInspector.project(path, session.workspace.profiles)?.takeIf {
@@ -53,7 +63,7 @@ internal data class GuestTools(val guest: LinuxRuntime.Guest, val share: Project
 
 /** Built from the same immutable inventory and package IDs shown in the confirmation. */
 internal class GuestToolOrder(
-    val tools: GuestTools, val inventory: ToolInventory, val plan: PackagePlan? = null,
+    val tools: PackageTools, val inventory: ToolInventory, val plan: PackagePlan? = null,
     private val extra: Component? = null
 ) {
     init {
@@ -100,7 +110,7 @@ internal class GuestToolOrder(
         check(issue(env) == null)
         return buildString {
             appendLine("set -eu")
-            appendLine("export ANTIGEM_RUNTIME=chroot ANTIGEM_USER=ubuntu")
+            appendLine("export ANTIGEM_RUNTIME=chroot ANTIGEM_USER=${RunCommand.quote(tools.account)}")
             for (step in steps) {
                 val args = if (step.versioned) requireNotNull(plan).arguments(tools.target, 2, accepted) else listOf(step.step)
                 appendLine("echo 'AntiGem · ${if (step.versioned) "packages" else step.step}'")
@@ -109,12 +119,17 @@ internal class GuestToolOrder(
         }
     }
 
-    /** The caller owns [file] for the lifetime of the private PTY, including cancellation during staging. */
-    suspend fun prepare(context: Context, accepted: Boolean, file: File) = withContext(Dispatchers.IO) {
+    suspend fun bundle(context: Context, accepted: Boolean, file: File) = withContext(Dispatchers.IO) {
         val commands = script(tools.inspect(context), accepted)
-        val hash = GuestToolBundle.pack(file, commands) { name ->
+        GuestToolBundle.pack(file, commands) { name ->
             context.assets.open("android-dev-setup/$name").use { it.readBytes() }
         }
+    }
+
+    /** The caller owns [file] for the lifetime of the private PTY, including cancellation during staging. */
+    suspend fun prepare(context: Context, accepted: Boolean, file: File) = withContext(Dispatchers.IO) {
+        require(tools is GuestTools)
+        val hash = bundle(context, accepted, file)
         check(!AuthPreferences.currentRemoteMode && Engine(context).status().projects == tools.share)
         GuestToolBundle.args(tools, file, hash)
     }
@@ -152,7 +167,7 @@ internal object GuestToolBundle {
         val identity = $$"""
             set -eu
             export PATH=/usr/sbin:/usr/bin:/sbin:/bin
-            [ "$(id -u)" = $${user.uid} ] && [ "$(id -un)" = ubuntu ] && [ "$(cat /proc/1/comm)" = systemd ] || exit 45
+            [ "$(id -u)" = $${user.uid} ] && [ "$(id -un)" = $${user.name} ] && [ "$(cat /proc/1/comm)" = systemd ] || exit 45
         """.trimIndent()
         val receive = $$"""
             $$identity
@@ -161,22 +176,7 @@ internal object GuestToolBundle {
             cat > $$dir/setup.tgz
             echo "$$hash  $$dir/setup.tgz" | sha256sum -c - || { rm -f $$dir/setup.tgz; rmdir $$dir; exit 45; }
         """.trimIndent()
-        val install = $$"""
-            set -eu
-            export PATH=/usr/sbin:/usr/bin:/sbin:/bin
-            [ "$(id -u)" = 0 ] && [ "$(id -u ubuntu)" = $${user.uid} ] || exit 45
-            cd /
-            exec 9>/run/antigem-android.lock
-            flock -n 9 || { echo "AntiGem setup busy"; exit 46; }
-            d=$(mktemp -d /run/antigem-android.XXXXXXXX)
-            trap 'rm -rf "$d"' EXIT
-            cd "$d"
-            head -c $${file.length()} > setup.tgz
-            echo "$$hash  setup.tgz" | sha256sum -c -
-            tar -xzf setup.tgz --no-same-owner
-            umask 022
-            /usr/bin/env -i HOME=/root PATH=$PATH LANG=C.UTF-8 /bin/bash ./install </dev/null
-        """.trimIndent()
+        val install = rootInstall(user.name, user.uid, file.length(), hash)
         val command = "sudo -k -- /bin/sh -c ${RunCommand.quote(install)} < $dir/setup.tgz"
         val login = $$"""
             $$identity
@@ -188,10 +188,30 @@ internal object GuestToolBundle {
         """.trimIndent()
         val remote = "/bin/sh -c " + RunCommand.quote(login)
         require(remote.toByteArray().size < 4096)
-        val run = "${Droidspaces.named(container)} --user=ubuntu"
+        val run = "${Droidspaces.named(container)} --user=${user.name}"
         val guard = Droidspaces.workspaceGuard(container, tools.share) + "${Droidspaces.guard(container)}; "
         val host = guard + "cat ${RunCommand.quote(file.absolutePath)} | $run --stdin run -- /bin/sh -c " +
             "${RunCommand.quote(receive)} || exit 45; " + guard + "exec $run run -- ${RunCommand.quote(remote)}"
         return arrayOf("sh", "-c", "exec su -c ${RunCommand.quote(host)}")
+    }
+
+    fun rootInstall(user: String, uid: Int, bytes: Long, hash: String): String {
+        require(uid > 0 && hash.matches(Regex("[0-9a-f]{64}")) && bytes in 1..1_048_576L)
+        return $$"""
+            set -eu
+            export PATH=/usr/sbin:/usr/bin:/sbin:/bin
+            [ "$(id -u)" = 0 ] && [ "$(id -u -- $${RunCommand.quote(user)})" = $$uid ] || exit 45
+            cd /
+            exec 9>/run/antigem-android.lock
+            flock -n 9 || { echo "AntiGem setup busy"; exit 46; }
+            d=$(mktemp -d /run/antigem-android.XXXXXXXX)
+            trap 'rm -rf "$d"' EXIT
+            cd "$d"
+            head -c $$bytes > setup.tgz
+            echo "$$hash  setup.tgz" | sha256sum -c -
+            tar -xzf setup.tgz --no-same-owner
+            umask 022
+            /usr/bin/env -i HOME=/root PATH=$PATH LANG=C.UTF-8 /bin/bash ./install </dev/null
+        """.trimIndent()
     }
 }
