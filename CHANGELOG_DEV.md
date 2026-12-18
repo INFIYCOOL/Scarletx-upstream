@@ -58,6 +58,7 @@ Edit `scripts/changelog_dev.json` and run `python3 scripts/changelog_dev.py` to 
 - Bind Android Development, the guest package manager and IDE build review to the selected Ubuntu guest. Use a fresh guest inventory for the version picker, dependency checks, storage estimate and license review.
 - Stage the bundled setup scripts with a verified archive, guest PID and account checks, an interactive private sudo terminal and an installation lock. Recheck requested tools as the guest user on return.
 - Add a read-only guest setup fixture and regression tests for guest identity, stale selections, consent, storage and archive handling.
+- Pin the verified English and German guest tools and Codex shortcut translations for Gitea builds.
 
 ## 2.0.9-beta.7
 
