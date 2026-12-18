@@ -64,6 +64,8 @@ Edit `scripts/changelog_dev.json` and run `python3 scripts/changelog_dev.py` to 
 - Document Ubuntu guest tool setup, active versus local settings, both Codex menus, verified APK and on-device tests, including the remaining Android SDK license and framework build checks.
 - Bind Android tool setup to the managed Debian or Ubuntu account and OS version. Check LLVM packages from the target APT index before offering ARM64 NDK versions.
 - Add a separate, verified Android setup path for other registered Ubuntu chroots without switching the default or borrowing the active IDE project.
+- Replace the Android Development settings entry with Packages and tools. Choose a registered AntiGem system or managed Droidspaces guest, confirm a stopped guest's start and review packages without changing the workspace.
+- Move APT, build versions, REA setup and ADB installation or repair into the package centre. Keep connection settings and container management separate and point build diagnostics to the shared entry.
 
 ## 2.0.9-beta.7
 

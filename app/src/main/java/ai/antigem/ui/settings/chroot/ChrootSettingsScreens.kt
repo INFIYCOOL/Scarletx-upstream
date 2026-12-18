@@ -397,24 +397,7 @@ fun ChrootManageScreen(
             dismissButton = { TextButton(onClick = { confirmDelete = false }) { Text(L.common.cancel) } }
         )
     }
-    task?.let { t ->
-        AlertDialog(
-            onDismissRequest = { if (!t.running) ChrootManager.clearTask() },
-            title = { Text(t.title) },
-            text = {
-                Column {
-                    if (t.running) Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(bottom = 8.dp)) {
-                        CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp, color = ClaudeTerracotta)
-                        Spacer(Modifier.width(8.dp))
-                        Text(L.settings.chrootSettingsScreens.running, fontSize = 12.5.sp)
-                    } else Text(if (t.exitCode == 0) L.settings.chrootSettingsScreens.finished else L.settings.chrootSettingsScreens.failedExitExitcode(t.exitCode),
-                        color = if (t.exitCode == 0) AppColors.success else AppColors.danger, fontSize = 12.5.sp, modifier = Modifier.padding(bottom = 8.dp))
-                    ChrootLog(t.lines, maxHeight = 360)
-                }
-            },
-            confirmButton = { TextButton(onClick = { ChrootManager.clearTask() }, enabled = !t.running) { Text(L.common.close) } }
-        )
-    }
+    ChrootTaskDialog()
 
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = chrootColumnSpacing) {
         // ---------------- overview: state, size, the main actions, delete
@@ -519,8 +502,7 @@ fun ChrootManageScreen(
             }
         }
 
-        // ---------------- packages
-        ChrootPackagesSection(install, cardBg, cardBorder)
+        ChrootNote(L.droidspaces.packagePath)
 
         // ---------------- mounts
         SearchableSetting(SettingsSection.UBUNTU_CHROOT, L.settings.chrootSettingsScreens.mounts, keywords = "unmount bind filesystem") {
@@ -772,25 +754,6 @@ private fun ChrootConfigSection(install: ChrootInstall, conf: ChrootConfig, card
     }
 }
 
-@Composable
-private fun ChrootPackagesSection(install: ChrootInstall, cardBg: Color, cardBorder: BorderStroke) {
-    var show by remember(install) { mutableStateOf(false) }
-    if (show) ai.antigem.ui.settings.LinuxPackagesDialog(ai.antigem.data.local.LinuxRuntime.Ubuntu(install)) {
-        show = false
-    }
-    SearchableSetting(SettingsSection.UBUNTU_CHROOT, L.droidspaces.packages,
-        keywords = "apt install Linux tools versions docker SDK NDK packages upgrade") {
-        ChrootSection(L.droidspaces.packages, install.name, Icons.Outlined.Inventory2, AppColors.success, cardBg, cardBorder) {
-            ChrootNote(L.droidspaces.packageHint)
-            OutlinedButton(onClick = { show = true }, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)
-                .searchableSetting(SettingsSection.UBUNTU_CHROOT, L.settings.chrootSettingsScreens.updateUpgradeAll,
-                    keywords = "apt ubuntu packages newer")) {
-                Text(L.droidspaces.managePackages)
-            }
-        }
-    }
-}
-
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun ChrootUserSection(install: ChrootInstall, cardBg: Color, cardBorder: BorderStroke) {
@@ -838,5 +801,28 @@ fun TermuxOnlyNotice(title: String, cardBg: Color, cardBorder: BorderStroke, not
             if (note != null) ChrootNote(note, AppColors.info)
             OutlinedButton(onClick = onOpenEnvironment, shape = RoundedCornerShape(10.dp)) { Text(L.settings.chrootSettingsScreens.whereAgentsRun) }
         }
+    }
+}
+
+@Composable
+internal fun ChrootTaskDialog() {
+    val task by ChrootManager.task.collectAsState()
+    task?.let { t ->
+        AlertDialog(
+            onDismissRequest = { if (!t.running) ChrootManager.clearTask() },
+            title = { Text(t.title) },
+            text = {
+                Column {
+                    if (t.running) Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(bottom = 8.dp)) {
+                        CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp, color = ClaudeTerracotta)
+                        Spacer(Modifier.width(8.dp))
+                        Text(L.settings.chrootSettingsScreens.running, fontSize = 12.5.sp)
+                    } else Text(if (t.exitCode == 0) L.settings.chrootSettingsScreens.finished else L.settings.chrootSettingsScreens.failedExitExitcode(t.exitCode),
+                        color = if (t.exitCode == 0) AppColors.success else AppColors.danger, fontSize = 12.5.sp, modifier = Modifier.padding(bottom = 8.dp))
+                    ChrootLog(t.lines, maxHeight = 360)
+                }
+            },
+            confirmButton = { TextButton(onClick = { ChrootManager.clearTask() }, enabled = !t.running) { Text(L.common.close) } }
+        )
     }
 }

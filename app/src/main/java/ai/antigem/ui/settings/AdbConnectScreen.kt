@@ -136,41 +136,14 @@ private fun AdbSection(cardBg: Color, cardBorder: BorderStroke) {
             }
         }
 
-        // Step 1: adb in the terminal
-        SearchableSetting(SettingsSection.ADB_CONNECT, L.settings.adbConnect.installAdb, keywords = "platform tools terminal") {
-            StepCard(1, L.settings.adbConnect.installAdb, if (installed) L.common.installed else if (state.adbBroken != null) L.settings.adbConnect.broken else null, cardBg, cardBorder,
-                badgeColor = if (installed) QuotaGreen else MaterialTheme.colorScheme.error) {
-                when {
-                    state.adbInstalled == null -> Hint(L.settings.adbConnect.checkingTheTerminalForAdb)
-                    installed && !state.installing -> Mono(state.adbVersion ?: "adb")
-                    state.adbBroken != null && !state.installing -> {
-                        Text("adb is installed but can't start:", fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.error)
-                        Mono(state.adbBroken!!)
-                        Hint(L.settings.adbConnect.usuallyALibraryItNeedsSuch)
-                        Button(onClick = AdbConnectManager::installAdb) {
-                            Icon(Icons.Outlined.Build, null, Modifier.size(18.dp)); Spacer(Modifier.width(8.dp)); Text(L.settings.adbConnect.repairAdb)
-                        }
-                    }
-                    !state.installing && AdbConnectManager.inChroot -> {
-                        // the Ubuntu chroot is the phone's runtime: its agents use Ubuntu's adb
-                        Hint("adb isn't installed in the Ubuntu chroot yet. This installs Ubuntu's adb and fastboot packages: they run as your user, no sudo needed (also for USB / OTG devices).")
-                        Button(onClick = AdbConnectManager::installAdb) {
-                            Icon(Icons.Outlined.Download, null, Modifier.size(18.dp)); Spacer(Modifier.width(8.dp)); Text(L.settings.adbConnect.installAdbAndFastboot)
-                        }
-                    }
-                    !state.installing -> {
-                        Hint("adb isn't installed in the terminal yet. This installs the android-tools package (adb, fastboot).")
-                        Button(onClick = AdbConnectManager::installAdb) {
-                            Icon(Icons.Outlined.Download, null, Modifier.size(18.dp)); Spacer(Modifier.width(8.dp)); Text(L.settings.adbConnect.installAndroidTools)
-                        }
-                    }
+        StepCard(1, "ADB", if (installed) L.common.installed else null, cardBg, cardBorder) {
+            when {
+                state.adbInstalled == null -> Hint(L.settings.adbConnect.checkingTheTerminalForAdb)
+                installed -> Mono(state.adbVersion ?: "adb")
+                else -> {
+                    state.adbBroken?.let { Mono(it) }
+                    Hint(L.droidspaces.packagePath)
                 }
-                if (state.installing) {
-                    LinearProgressIndicator(Modifier.fillMaxWidth().clip(CircleShape))
-                    Hint(state.installLog.lastOrNull { !it.startsWith("$") } ?: L.common.starting)
-                }
-                if (state.installLog.isNotEmpty()) LogBox(state.installLog)
-                state.installError?.let { Text(it, fontSize = 12.sp, color = MaterialTheme.colorScheme.error) }
             }
         }
 
@@ -678,6 +651,46 @@ private fun WirelessIdleOffChoice(minutes: Int) {
                     onClick = { AdbConnectManager.setWirelessIdleOff(m) },
                     label = { Text(if (m == 0) L.common.off else L.settings.adbConnect.idleMinutes(m), fontSize = 12.5.sp) }
                 )
+            }
+        }
+    }
+}
+
+/** ADB connection settings only report status. Installation and repair live in the package centre. */
+@Composable
+internal fun AdbPackageSetup(cardBg: Color, cardBorder: BorderStroke) {
+    val state by AdbConnectManager.state.collectAsState()
+    val installed = state.adbInstalled == true
+    if (state.installing || state.adbBroken != null || (!installed && !AdbConnectManager.inChroot)) {
+        // Step 1: adb in the terminal
+        SearchableSetting(SettingsSection.ANDROID_DEV, L.settings.adbConnect.installAdb, keywords = "platform tools terminal") {
+            StepCard(1, L.settings.adbConnect.installAdb, if (installed) L.common.installed else if (state.adbBroken != null) L.settings.adbConnect.broken else null, cardBg, cardBorder,
+                badgeColor = if (installed) QuotaGreen else MaterialTheme.colorScheme.error) {
+                when {
+                    state.adbInstalled == null -> Hint(L.settings.adbConnect.checkingTheTerminalForAdb)
+                    installed && !state.installing -> Mono(state.adbVersion ?: "adb")
+                    state.adbBroken != null && !state.installing -> {
+                        Text("adb is installed but can't start:", fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.error)
+                        Mono(state.adbBroken!!)
+                        Hint(L.settings.adbConnect.usuallyALibraryItNeedsSuch)
+                        Button(onClick = AdbConnectManager::installAdb) {
+                            Icon(Icons.Outlined.Build, null, Modifier.size(18.dp)); Spacer(Modifier.width(8.dp)); Text(L.settings.adbConnect.repairAdb)
+                        }
+                    }
+                    !state.installing && AdbConnectManager.inChroot -> Hint(L.droidspaces.androidApt)
+                    !state.installing -> {
+                        Hint("adb isn't installed in the terminal yet. This installs the android-tools package (adb, fastboot).")
+                        Button(onClick = AdbConnectManager::installAdb) {
+                            Icon(Icons.Outlined.Download, null, Modifier.size(18.dp)); Spacer(Modifier.width(8.dp)); Text(L.settings.adbConnect.installAndroidTools)
+                        }
+                    }
+                }
+                if (state.installing) {
+                    LinearProgressIndicator(Modifier.fillMaxWidth().clip(CircleShape))
+                    Hint(state.installLog.lastOrNull { !it.startsWith("$") } ?: L.common.starting)
+                }
+                if (state.installLog.isNotEmpty()) LogBox(state.installLog)
+                state.installError?.let { Text(it, fontSize = 12.sp, color = MaterialTheme.colorScheme.error) }
             }
         }
     }

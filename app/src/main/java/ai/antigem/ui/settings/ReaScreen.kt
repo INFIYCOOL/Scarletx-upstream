@@ -61,7 +61,8 @@ fun ReaScreen(
     cardBorder: BorderStroke,
     onOpenGroups: () -> Unit,
     onOpenAdbConnect: () -> Unit,
-    onOpenPlugins: () -> Unit
+    onOpenPlugins: () -> Unit,
+    setupOnly: Boolean = false
 ) {
     val context = LocalContext.current
     LaunchedEffect(Unit) {
@@ -115,45 +116,50 @@ fun ReaScreen(
             return@Column
         }
 
-        // Step 1: setup files, downloaded on demand (nothing of REA ships in the app)
-        SearchableSetting(SettingsSection.REA, L.settings.rea.setupFiles, hint = L.settings.rea.reasSetupScriptsReaSetupSh, keywords = "download scripts update source") {
-            StepCard(
-                1, L.settings.rea.setupFiles,
-                when {
-                    state.filesUpdate != null -> L.common.update
-                    state.filesVersion != null -> "v${state.filesVersion}"
-                    else -> null
-                },
-                cardBg, cardBorder,
-                badgeColor = if (state.filesUpdate != null) Amber else QuotaGreen
-            ) {
-                Hint(L.settings.rea.reasSetupScriptsReaSetupSh)
-                SourceRow(state.source, enabled = !busy)
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        if (setupOnly) {
+            // Step 1: setup files, downloaded on demand (nothing of REA ships in the app)
+            SearchableSetting(SettingsSection.ANDROID_DEV, L.settings.rea.setupFiles, hint = L.settings.rea.reasSetupScriptsReaSetupSh, keywords = "download scripts update source") {
+                StepCard(
+                    1, L.settings.rea.setupFiles,
                     when {
-                        state.filesVersion == null -> Button(enabled = !busy, onClick = ReaManager::downloadSetupFiles) {
-                            Icon(Icons.Outlined.Download, null, Modifier.size(18.dp)); Spacer(Modifier.width(8.dp)); Text(L.settings.rea.getSetupFiles)
+                        state.filesUpdate != null -> L.common.update
+                        state.filesVersion != null -> "v${state.filesVersion}"
+                        else -> null
+                    },
+                    cardBg, cardBorder,
+                    badgeColor = if (state.filesUpdate != null) Amber else QuotaGreen
+                ) {
+                    Hint(L.settings.rea.reasSetupScriptsReaSetupSh)
+                    SourceRow(state.source, enabled = !busy)
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        when {
+                            state.filesVersion == null -> Button(enabled = !busy, onClick = ReaManager::downloadSetupFiles) {
+                                Icon(Icons.Outlined.Download, null, Modifier.size(18.dp)); Spacer(Modifier.width(8.dp)); Text(L.settings.rea.getSetupFiles)
+                            }
+                            state.filesUpdate != null -> Button(enabled = !busy, onClick = ReaManager::downloadSetupFiles) {
+                                Icon(Icons.Outlined.Download, null, Modifier.size(18.dp)); Spacer(Modifier.width(8.dp)); Text(L.settings.rea.updateToVFilesupdate(state.filesUpdate))
+                            }
+                            else -> OutlinedButton(enabled = !busy, onClick = ReaManager::downloadSetupFiles) { Text(L.settings.rea.downloadAgain) }
                         }
-                        state.filesUpdate != null -> Button(enabled = !busy, onClick = ReaManager::downloadSetupFiles) {
-                            Icon(Icons.Outlined.Download, null, Modifier.size(18.dp)); Spacer(Modifier.width(8.dp)); Text(L.settings.rea.updateToVFilesupdate(state.filesUpdate))
+                        if (state.filesVersion != null && state.filesUpdate == null) {
+                            TextButton(enabled = !busy, onClick = ReaManager::checkForUpdate) { Text(L.common.checkForUpdate) }
                         }
-                        else -> OutlinedButton(enabled = !busy, onClick = ReaManager::downloadSetupFiles) { Text(L.settings.rea.downloadAgain) }
                     }
-                    if (state.filesVersion != null && state.filesUpdate == null) {
-                        TextButton(enabled = !busy, onClick = ReaManager::checkForUpdate) { Text(L.common.checkForUpdate) }
-                    }
+                    ReaTaskOutput(state, "files")
                 }
-                ReaTaskOutput(state, "files")
             }
-        }
 
-        // Step 2: the parts, installed one by one or several at once
-        SearchableSetting(SettingsSection.REA, L.common.install, keywords = "jadx apktool ubuntu components") {
-            Column {
-                Hint(L.androiddev.tools.reaNote)
-                InstallStep(state, cardBg, cardBorder)
+            // Step 2: the parts, installed one by one or several at once
+            SearchableSetting(SettingsSection.ANDROID_DEV, L.common.install, keywords = "jadx apktool ubuntu components") {
+                Column {
+                    Hint(L.androiddev.tools.reaNote)
+                    InstallStep(state, cardBg, cardBorder)
+                }
             }
+
+            return@Column
         }
+        Hint(L.droidspaces.packagePath)
 
         // Step 3: which tools agents see
         SearchableSetting(SettingsSection.REA, L.settings.rea.toolGroups, hint = L.settings.rea.reaHasOver200ToolsTool, keywords = "tools filter") {

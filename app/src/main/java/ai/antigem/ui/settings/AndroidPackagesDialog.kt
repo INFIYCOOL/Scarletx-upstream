@@ -274,7 +274,7 @@ internal fun PackageDialog(
     var preview by remember { mutableStateOf(false) }
     var obsolete by remember { mutableStateOf(false) }
     var query by remember { mutableStateOf("") }
-    val search = SettingsSearchNav.target?.takeIf { guest == null && it.section == SettingsSection.ANDROID_DEV }?.title
+    val search = SettingsSearchNav.target?.takeIf { it.section == SettingsSection.ANDROID_DEV }?.title
     val requestedGroups = remember(parts) {
         buildSet {
             if (Component.NDK in parts) add(ToolGroup.NDK)

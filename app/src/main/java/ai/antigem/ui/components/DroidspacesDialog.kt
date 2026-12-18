@@ -12,7 +12,6 @@ import ai.antigem.data.local.droidspaces.EngineStatus
 import ai.antigem.data.local.droidspaces.GuestShortcut
 import ai.antigem.data.local.droidspaces.GuestBridge
 import ai.antigem.data.local.droidspaces.GuestIde
-import ai.antigem.ui.settings.LinuxPackagesDialog
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
@@ -80,8 +79,6 @@ internal fun DroidspacesDialog(
     var status by remember { mutableStateOf<EngineStatus?>(null) }
     var sudoTarget by remember { mutableStateOf<Droidspaces.Details?>(null) }
     var sudoTerminal by remember { mutableStateOf<LocalPtySession?>(null) }
-    var packageTarget by remember { mutableStateOf<Droidspaces.Details?>(null) }
-    var packageTerminal by remember { mutableStateOf<LocalPtySession?>(null) }
     var confirmModule by remember { mutableStateOf(false) }
     var setup by remember { mutableStateOf<EngineStatus?>(null) }
     var stop by remember { mutableStateOf<Droidspaces.Container?>(null) }
@@ -164,23 +161,6 @@ internal fun DroidspacesDialog(
     }
     environment?.let { target ->
         ai.antigem.ui.settings.BuildEnvironmentDialog(target) { environment = null }
-    }
-    packageTarget?.let { target ->
-        val managed = Droidspaces.setupAccount(target, status?.projects)
-        if (managed != null) LinuxPackagesDialog(LinuxRuntime.Guest(target.container, managed), share = status?.projects,
-            onGuestRequest = { request ->
-                perform(t.opening) {
-                    val current = engine.status()
-                    if (current.projects != status?.projects || client.details(target.container) != target)
-                        throw Droidspaces.Failure(Droidspaces.Problem.CHANGED)
-                    val args = request.guestArgs(target, current.projects)
-                    packageTerminal = LocalPtySession(
-                        id = "ds-packages-" + java.util.UUID.randomUUID(),
-                        initialTitle = t.packages, context = context.applicationContext,
-                        rawShellArgs = args, preparedForChroot = true, showExitNotice = false
-                    )
-                }
-            }) { packageTarget = null }
     }
     sudoTarget?.let { target ->
         AlertDialog(onDismissRequest = { sudoTarget = null },
@@ -365,11 +345,7 @@ internal fun DroidspacesDialog(
                                         connected -> t.ideConnected
                                         else -> t.ideHint
                                     }, style = MaterialTheme.typography.bodySmall)
-                                    Button(onClick = { packageTarget = info }, enabled = ready,
-                                        modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp)) {
-                                        Icon(Icons.Outlined.Inventory2, null)
-                                        Text(t.packages, Modifier.padding(start = 8.dp))
-                                    }
+                                    Text(t.packagePath, style = MaterialTheme.typography.bodySmall)
                                     OutlinedButton(onClick = { environment = LinuxRuntime.Guest(info.container, managed) },
                                         enabled = ready && !ai.antigem.data.preferences.AuthPreferences.currentRemoteMode,
                                         modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
@@ -478,9 +454,6 @@ internal fun DroidspacesDialog(
     }
     sudoTerminal?.let { terminal ->
         SudoTerminal(terminal) { sudoTerminal = null }
-    }
-    packageTerminal?.let { terminal ->
-        SudoTerminal(terminal, selected?.name.orEmpty()) { packageTerminal = null }
     }
 }
 
