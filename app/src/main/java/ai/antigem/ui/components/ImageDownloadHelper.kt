@@ -107,7 +107,7 @@ object ImageDownloadHelper {
                 if (resp.isSuccessful) resp.body?.byteStream() else { resp.close(); null }
             }
             media.uri.scheme == "http" || media.uri.scheme == "https" -> {
-                val resp = OkHttpClient().newCall(Request.Builder().url(media.uri.toString()).get().build()).execute()
+                val resp = ai.antigem.data.remote.core.DownloadHttpClient.client.newCall(Request.Builder().url(media.uri.toString()).get().build()).execute()
                 if (resp.isSuccessful) resp.body?.byteStream() else { resp.close(); null }
             }
             else -> context.contentResolver.openInputStream(media.uri)
@@ -235,7 +235,8 @@ object ImageDownloadHelper {
             return try {
                 val fixedSource = ai.antigem.data.preferences.AuthPreferences.rebaseBridgeUrl(source)
                 val client = if (ai.antigem.data.preferences.AuthPreferences.isBridgeUrl(fixedSource))
-                    ai.antigem.data.remote.AgyBridgeService.instance.client else OkHttpClient()
+                    ai.antigem.data.remote.AgyBridgeService.instance.client
+                else ai.antigem.data.remote.core.DownloadHttpClient.client
                 val req = Request.Builder()
                     .url(fixedSource)
                     .header("User-Agent", "Mozilla/5.0 (Linux; Android 14; Mobile) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Mobile Safari/537.36 AntiGem/1.0")

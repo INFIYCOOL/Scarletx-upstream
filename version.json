@@ -1,8 +1,13 @@
 {
-  "version_code": 2300200,
-  "version_name": "2.3.2",
+  "version_code": 2400000,
+  "version_name": "2.4.0",
   "min_supported_version_code": 2,
   "changelog": [
+    "Voice: readback is pushed through a correlated relay and harness replies come back through the PreInvocation hook, the echo loop is gone, and an always-on DeepFilterNet denoiser cleans the mic with an A/B WAV recorder to hear the difference (pranay-shah-live/antigem-fork)",
+    "Guest: one package centre chooses the Linux destination, with offline APT indexes and staged setup for pinned chroots, Droidspaces guest settings with verified offline image recovery, and English and German menus (kriz84/antigem)",
+    "Network: pictures, videos and artifacts now share one download client, so the connection and its TLS session are reused instead of a fresh client and handshake for every file",
+    "Network: a hub that accepts the connection and then stops answering can no longer hold the first request open; the status fetch now gives up after 5 seconds",
+    "Checked every repository and every branch again: upstream moved its multi_platform line, Kirino and Aura kept working on their own apps, and pranay and kriz each pushed a batch that is merged here",
     "Each terminal tab picks its own workspace: Ubuntu chroot, Droidspaces, Termux or SSH, without switching the workspace the rest of the app uses (kriz84/antigem standalone-dev)",
     "One overview now manages the local Ubuntu default and the Droidspaces workspaces, with a confirmation before the default changes",
     "New MCP tool android_send_whatsapp: sends one WhatsApp message from the automation path (pranay-shah-live/antigem-fork)",

@@ -13,6 +13,8 @@ import java.util.concurrent.TimeUnit
 object AgyOkHttpClient {
     // how long a request waits for the hub's CSRF token when the hub is starting / just came up
     private const val CSRF_WAIT_MS = 10_000L
+    // a hub that accepts the connection and then never answers must not hold the first request for good
+    private const val STATUS_WAIT_MS = 5_000L
 
     val client: OkHttpClient by lazy {
         val dispatcher = Dispatcher().apply {
@@ -81,7 +83,9 @@ object AgyOkHttpClient {
         if (token.isBlank()) {
             try {
                 val status = kotlinx.coroutines.runBlocking(kotlinx.coroutines.Dispatchers.IO) {
-                    ai.antigem.data.remote.AgyBridgeService.instance.fetchServerStatus(AuthPreferences.currentBridgeHttpUrl)
+                    kotlinx.coroutines.withTimeout(STATUS_WAIT_MS) {
+                        ai.antigem.data.remote.AgyBridgeService.instance.fetchServerStatus(AuthPreferences.currentBridgeHttpUrl)
+                    }
                 }
                 if (!status?.csrfToken.isNullOrBlank()) {
                     token = status.csrfToken

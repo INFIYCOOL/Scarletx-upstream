@@ -190,7 +190,8 @@ object ArtifactDownloadHelper {
             return try {
                 val fixedSource = ai.antigem.data.preferences.AuthPreferences.rebaseBridgeUrl(source)
                 val client = if (ai.antigem.data.preferences.AuthPreferences.isBridgeUrl(fixedSource))
-                    ai.antigem.data.remote.AgyBridgeService.instance.client else OkHttpClient()
+                    ai.antigem.data.remote.AgyBridgeService.instance.client
+                else ai.antigem.data.remote.core.DownloadHttpClient.client
                 val req = Request.Builder().url(fixedSource).get().build()
                 client.newCall(req).execute().use { resp ->
                     if (resp.isSuccessful) resp.body?.bytes() else null
