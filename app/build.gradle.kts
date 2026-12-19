@@ -622,7 +622,7 @@ providers.gradleProperty("androidDevScriptsDir").orNull?.let { source ->
     tasks.matching { it.name == companionPreBuild }.configureEach { dependsOn(bundleAndroidDevSetup) }
 }
 
-// Only the selected ARM64 variant receives the two static, independently executed programs.
+// Only the selected ARM64 variant receives the engine and the offline management helper.
 providers.gradleProperty("droidspacesAssetsDir").orNull?.let { path ->
     require(!isX86) { "The Canary engine currently targets ARM64" }
     val source = rootProject.file(path)
@@ -630,8 +630,26 @@ providers.gradleProperty("droidspacesAssetsDir").orNull?.let { path ->
         "post_extract_fixes.sh", "validate_rootfs.sh", "sparsemgr.sh")
     val names = files + setOf("Droidspaces.LICENSE", "BusyBox.LICENSE", "SHA256SUMS", "sources.txt")
     require(names.all { source.resolve(it).isFile }) { "Build the complete engine with scripts/droidspaces/build.sh" }
+    // Keep guestctl outside the engine manifest. An app update must not require
+    // a new root module or a redeploy of an otherwise identical runtime.
+    val helper = layout.buildDirectory.file("intermediates/guestctl/guestctl")
+    val buildGuestCtl by tasks.registering(Exec::class) {
+        val go = rootProject.file("agy_ide_bridge")
+        val target = helper.get().asFile
+        inputs.files(go.resolve("go.mod"), go.resolve("go.sum"), go.resolve("cmd/guestctl"))
+        outputs.file(target)
+        workingDir = go
+        doFirst { target.parentFile.mkdirs() }
+        environment("CGO_ENABLED", "0")
+        environment("GOOS", "linux")
+        environment("GOARCH", "arm64")
+        commandLine("go", "build", "-trimpath", "-buildvcs=false", "-ldflags=-s -w",
+            "-o", target.absolutePath, "./cmd/guestctl")
+    }
     val output = layout.buildDirectory.dir("generated/droidspacesAssets")
     val bundleDroidspaces by tasks.registering(Sync::class) {
+        dependsOn(buildGuestCtl)
+        from(helper)
         from(source) { include(names) }
         into(output.map { it.dir("droidspaces") })
     }

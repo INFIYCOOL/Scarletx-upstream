@@ -82,6 +82,8 @@ internal fun DroidspacesDialog(
     var confirmModule by remember { mutableStateOf(false) }
     var setup by remember { mutableStateOf<EngineStatus?>(null) }
     var stop by remember { mutableStateOf<Droidspaces.Container?>(null) }
+    var restart by remember { mutableStateOf(false) }
+    var options by remember { mutableStateOf(false) }
     var verified by remember { mutableStateOf(false) }
     var bridgeChecked by remember { mutableStateOf(false) }
     var environment by remember { mutableStateOf<LinuxRuntime.Guest?>(null) }
@@ -162,6 +164,13 @@ internal fun DroidspacesDialog(
     environment?.let { target ->
         ai.antigem.ui.settings.BuildEnvironmentDialog(target) { environment = null }
     }
+    val activeWorkspace by GuestIde.active.collectAsState()
+    if (options) {
+        selected?.let { guest ->
+            GuestOptionsDialog(guest, details, status?.projects) { options = false }
+        }
+        return
+    }
     sudoTarget?.let { target ->
         AlertDialog(onDismissRequest = { sudoTarget = null },
             title = { Text(t.sudoSetup) }, text = { Text("${target.container.name} · ${target.container.managed?.id}\n\n${t.sudoExplain}") },
@@ -195,18 +204,34 @@ internal fun DroidspacesDialog(
         }
     }
     stop?.let { running ->
+        val sessions by LocalTerminalManager.sessions.collectAsState()
+        val count = sessions.count { it.droidspaces?.runtime?.container == running }
+        val label = if (restart) t.optRestart else t.stop
+        val connected = activeWorkspace?.target?.container?.name == running.name
         AlertDialog(onDismissRequest = { stop = null },
-            title = { Text(t.stop) }, text = { Text(t.stopHint) },
+            title = { Text(label) }, text = {
+                Text("${running.name} · PID ${running.pid}\n${t.optSessions} · $count\n\n" +
+                    if (connected) t.optDisconnect else t.stopHint)
+            },
             dismissButton = { TextButton(onClick = { stop = null }) { Text(L.common.cancel) } },
             confirmButton = {
-                Button(onClick = {
+                Button(enabled = !connected, onClick = {
                     stop = null
-                    perform(t.stopping) {
+                    perform(if (restart) t.optRestarting else t.stopping) {
+                        if (GuestIde.active.value?.target?.container?.name == running.name)
+                            throw Droidspaces.Failure(Droidspaces.Problem.CHANGED)
                         client.stop(running)
                         GuestShortcut.terminal.forget()
                         refresh(running.name)
+                        if (restart) {
+                            val stopped = requireNotNull(selected)
+                            if (stopped.pid != null || stopped.managed != running.managed)
+                                throw Droidspaces.Failure(Droidspaces.Problem.CHANGED)
+                            client.start(stopped, status?.projects)
+                            refresh(stopped.name)
+                        }
                     }
-                }) { Text(t.stop) }
+                }) { Text(label) }
             })
     }
     if (confirmModule) {
@@ -244,13 +269,26 @@ internal fun DroidspacesDialog(
                     IconButton(onClick = onClose, enabled = ready) { Icon(Icons.Outlined.Close, L.common.close) }
                 }
                 HorizontalDivider()
-                val activeWorkspace by GuestIde.active.collectAsState()
                 activeWorkspace?.let { session ->
                     key(session) { ai.antigem.ui.ide.GuestIdeBar(session, showDisconnectLabel = true) }
                 }
                 key(guest?.name, problem) {
                     Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()),
                         verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                        if (guest?.managed != null && problem == null) {
+                            OutlinedCard(onClick = { options = true }, enabled = ready,
+                                modifier = Modifier.fillMaxWidth()) {
+                                Row(Modifier.fillMaxWidth().padding(16.dp), verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                                    Icon(Icons.Outlined.Tune, null, tint = MaterialTheme.colorScheme.primary)
+                                    Column(Modifier.weight(1f)) {
+                                        Text(t.containerOptions, style = MaterialTheme.typography.titleMedium)
+                                        Text(t.optionsHint, style = MaterialTheme.typography.bodySmall)
+                                    }
+                                    Icon(Icons.Outlined.ChevronRight, null)
+                                }
+                            }
+                        }
                         if (problem == Droidspaces.Problem.MISSING || problem == Droidspaces.Problem.OUTDATED) {
                             Text(if (problem == Droidspaces.Problem.MISSING) t.missing else t.updateHint,
                                 style = MaterialTheme.typography.titleMedium)
@@ -407,8 +445,12 @@ internal fun DroidspacesDialog(
                 }
                 if (ready) {
                     if (guest?.pid != null) {
-                        OutlinedButton(onClick = { stop = guest },
-                            modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) { Text(t.stop) }
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            OutlinedButton(onClick = { restart = false; stop = guest },
+                                modifier = Modifier.weight(1f).heightIn(min = 48.dp)) { Text(t.stop) }
+                            if (guest.managed != null) OutlinedButton(onClick = { restart = true; stop = guest },
+                                modifier = Modifier.weight(1f).heightIn(min = 48.dp)) { Text(t.optRestart) }
+                        }
                     }
                     if (problem == Droidspaces.Problem.MISSING || problem == Droidspaces.Problem.OUTDATED) {
                         Button(onClick = { perform(t.installing) {

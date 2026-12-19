@@ -71,6 +71,9 @@ Edit `scripts/changelog_dev.json` and run `python3 scripts/changelog_dev.py` to 
 - Translate the remaining German package groups, progress and ADB controls. Test the real shell probe with empty package lists, incomplete LLVM sets and Java runtimes without a compiler.
 - Update the installation guides with the new settings path, Debian prerequisites and the distinction between an installation destination and the current workspace.
 - Document the verified package centre APK, the disposable Debian 13 installation and the separate screen checks for multiple SDK platforms, NDK selection and APT review.
+- Add managed Droidspaces options with offline hostname, DNS, supported RAM limits and read-only Android folder selection. Preserve the shared projects mapping and show actual guest access, resource usage and processes.
+- Create, verify, restore and delete a private sparse image backup per stopped container. Check the guest, source, image and revision again before replacing files. Keep shared projects and container settings outside the backup.
+- Show open guest terminals before Stop or Restart, require disconnecting the guest IDE and lock managed starts during image operations. Include English and German options and a separate UI test fixture.
 
 ## 2.0.9-beta.7
 

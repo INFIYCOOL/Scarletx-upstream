@@ -6,6 +6,7 @@ import ai.antigem.data.daemon.ProjectItem
 import ai.antigem.data.local.LinuxRuntime
 import ai.antigem.data.local.droidspaces.*
 import ai.antigem.ui.settings.GuestToolsDialog
+import ai.antigem.ui.components.GuestOptionsPanel
 import ai.antigem.ui.settings.PackageTargets
 import ai.antigem.ui.settings.LinuxPackagesDialog
 import ai.antigem.data.local.chroot.ChrootInstall
@@ -116,6 +117,23 @@ private fun SmokePages(onTheme: () -> Unit, onLanguage: () -> Unit) {
             if (result.isNotEmpty()) Text(result)
             if (page.isNotBlank()) TextButton(onClick = home) { Text("Home") }
             when (page) {
+                "Container", "Live" -> {
+                    val running = page == "Live"
+                    val guest = Droidspaces.Container("debian-13", if (running) 555 else null, profile = GuestSystem.TRIXIE)
+                    var snapshot by remember {
+                        mutableStateOf(GuestOptions("sample", GuestSettings("debian-13", "", 0, listOf("sdcard")),
+                            true, GuestSettings.folders, true, 64L shl 30, 2L shl 30, 130L shl 30,
+                            1L shl 30, 1797606000L))
+                    }
+                    GuestOptionsPanel(guest, "/home/ubuntu/projects", { snapshot }, {
+                        if (!running) null else GuestVitals("15m 20s", "172.29.2.15", 22440, 0, 3,
+                            64000000, 60000000, "running", mapOf("/home/debian/projects" to "rw", "/sdcard" to "ro"),
+                            listOf("1 systemd", "55 systemd-logind"))
+                    }, { action, before, edit, _ ->
+                        if (action == GuestAction.SAVE) snapshot = before.copy(settings = edit)
+                        result = "UI test · $action"
+                    }, home)
+                }
                 "Packages" -> {
                     val local = ChrootInstall("/data/local/antigem/ubuntu-26.04", "Ubuntu 26.04", "Ubuntu",
                         "aarch64", "ubuntu", 10459, "test", 0, false)
@@ -181,7 +199,7 @@ private fun SmokePages(onTheme: () -> Unit, onLanguage: () -> Unit) {
                         TextButton(onClick = onTheme) { Text("Dark / Light") }
                         TextButton(onClick = onLanguage) { Text("EN / DE · ${LanguageManager.currentId}") }
                     }
-                    for (label in listOf("Packages", "Workspaces", "DS Tools", "Commands", "Run", "NDK", "SDK", "JDK", "Tools", "PATH", "Progress", "IDE")) {
+                    for (label in listOf("Container", "Live", "Packages", "Workspaces", "DS Tools", "Commands", "Run", "NDK", "SDK", "JDK", "Tools", "PATH", "Progress", "IDE")) {
                         OutlinedButton(onClick = { page = label; result = "" }, modifier = Modifier.fillMaxWidth()) { Text(label) }
                     }
                 }
