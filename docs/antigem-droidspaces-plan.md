@@ -181,6 +181,8 @@ Für frische Systeme lädt **System vorbereiten und APT aktualisieren** den Pake
 
 ## 7. Dateien und Android-Dienste
 
+**Stand 19.12.2026.** [Freigaben](antigem-container-und-pakete.md#freigaben) lassen sich pro Gast auf einzelne Android-Ordner begrenzen oder entfernen. Die laufende Ansicht prüft die tatsächliche Einbindung und den Zugriff des normalen Linux-Benutzers. Im Debian-Testgast war der separate Projektordner schreibbar. Android erlaubte bei `/sdcard` sowie bei der Einzelfreigabe nur Lesezugriff.
+
 `AntiGemDocumentsProvider`, Dateizugriff der Bridge, `DeviceAccess`, REA und `X11DesktopManager` an die Zielkennung binden. Android-Ordner wie `/sdcard` standardmäßig über getrennte Freigaben zugänglich machen, soweit Android und die gewählte Isolation es erlauben. Die bisher beobachtete schreibgeschützte FUSE-Sicht klar anzeigen. Bei fehlendem Direktzugriff einen durch AntiGem vermittelten Dateitransfer anbieten. Projekte und Toolchains bleiben auf dem Linux-Dateisystem.
 
 **Prüfung.** Lesen und Schreiben als normaler Benutzer einzeln testen. Für X11 den Socket, XKB, XFCE und LXQt mit den tatsächlichen Gastrechten prüfen.
@@ -189,11 +191,22 @@ Für frische Systeme lädt **System vorbereiten und APT aktualisieren** den Pake
 
 ### Containeroptionen ab 19.12.2026
 
+**Erster Funktionsumfang auf dem Gerät geprüft.** [Bedienung](antigem-container-und-pakete.md#containeroptionen) · [Oberfläche](../app/src/main/java/ai/antigem/ui/components/GuestOptionsDialog.kt) · [Laufende Messwerte](../app/src/main/java/ai/antigem/data/local/droidspaces/GuestVitals.kt) · [Lokaler Helfer](../agy_ide_bridge/cmd/guestctl)
+
 1. In der Gastkarte für verwaltete Profile die Optionen öffnen. Dieselbe Auswahl gilt bei laufendem und gestopptem Linux. Die Paketverwaltung bleibt in „Pakete und Werkzeuge“. Das Chroot behält seinen eigenen Ablauf in `ChrootManager` und `chrootctl.sh`.
 2. Unter Android die Installation, Projektherkunft, PID und Konfiguration prüfen. Kernelmerkmale bestimmen die verfügbaren Limits. Laufzeitdaten und Mountrechte getrennt von den gespeicherten Werten anzeigen. Der normale Gastbenutzer prüft den Zugriff.
 3. Änderungen an Hostname, DNS, Speicherlimit und Freigaben nur im Stillstand zulassen. Einen gleichzeitigen Start verhindern. Die vorhandene Projektzuordnung und fremde Konfigurationsfelder bewahren. Isolation, Boot und NAT bleiben unverändert.
 4. Für sparse Images eine lokale Sicherung und Wiederherstellung mit Integritätsprüfung umsetzen. Das Gastdateisystem getrennt von externen Freigaben und der Konfiguration sichern. Erst nach vollständiger Prüfung atomar ersetzen. Verzeichnisinstallationen erhalten keine Image-Aktionen.
 5. In einem entbehrlichen Gast Konfiguration, Zugriffsrechte, Neustart, geänderte Testdatei, Rücksicherung und Fehlerfälle prüfen. Die echten Installationen bleiben unangetastet. Portabler Export, weitere Netzmodi, Dienstverwaltung und Desktop folgen getrennt nach ihrem Funktionstest.
+
+**Verbleibende Unterschiede zur Droidspaces-App und zur Chroot-Verwaltung**
+
+| Bereich | Bisher verfügbar | Weiterer Prüfschritt |
+|---|---|---|
+| Gast verwalten | Konto, sudo, Terminal, IDE, Paketmenü, Stopp, Neustart, offene Terminalzahl | Aktive Jobs und Dienste vor dem Beenden einzeln erfassen. Abmeldung, Reparatur und Entfernen eines Gasts mit Bestandsschutz prüfen. |
+| System | RAM-Limit bei Kernelunterstützung, Hostname, NAT mit eigenen DNS-Servern | CPU- und PID-Limits auf unterstützter Hardware prüfen. Auf dem Testgerät fehlen beide Freigaben im Engine-Check. Zusätzliche Netzwerkmodi separat prüfen. |
+| Speicher | Nutzung, Freigaben, lokale Abbildsicherung mit Prüfsumme und Rücksicherung | Portabler Export und Import, Verzeichnisgäste, Migration und Größenänderungen auf separater Kopie testen. |
+| Laufendes System | IP, RAM, CPU, PID, Laufzeit, systemd-Zustand und Prozessliste | systemd-Dienste einschließlich Protokollen und authentifizierten Aktionen pro Gast. X11 und Audio im passenden Namespace prüfen. |
 
 Beim Beenden aktive Sitzungen, Builds und Dienste anzeigen. Gastzustand, App-Neustart und verwaiste Prozesse abgleichen. Abbildgröße, Ressourcenlimits und freien Speicher nachvollziehbar darstellen. Export, Sicherung und Wiederherstellung nur mit konsistentem Gastzustand durchführen. Beim Löschen die konkrete Installation bestätigen und fremde Mounts ausschließen.
 

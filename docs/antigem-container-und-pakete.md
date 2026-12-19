@@ -1,8 +1,40 @@
 # Mehrere Linux-Container und Pakete in AntiGem
 
-18.12.2026 · `standalone-dev` auf Basis von 2.0.9 Final · [Gerätetest](antigem-teststand.md) · [Roadmap](antigem-droidspaces-plan.md)
+19.12.2026 · `standalone-dev` auf Basis von 2.0.9 Final · [Gerätetest](antigem-teststand.md) · [Roadmap](antigem-droidspaces-plan.md)
 
 **Dein vorhandenes Ubuntu bleibt erhalten.** Unter **Where agents run → Droidspaces-Engine** hat jeder Gast eine eigene Zeile. Der Name ist entscheidend, denn zwei Instanzen derselben Ubuntu-Version können gleichzeitig laufen. Die App benötigt die separate Droidspaces-APK nicht.
+
+## Containeroptionen
+
+Unter **Where agents run → Droidspaces-Engine** den Namen antippen und **Containeroptionen** öffnen. Das funktioniert auch im Stillstand. Es öffnet weder eine Shell noch ändert es den Workspace. Für die Bedienung muss das AntiGem-Linux ausgewählt sein, dessen Projektordner bei der Einrichtung zugeordnet wurde. Auch das erste Canary-Ubuntu mit dem Namen `ubuntu-2404` wird erkannt.
+
+| Ich möchte … | So geht es |
+|---|---|
+| die aktuelle Auslastung sehen | Beim laufenden Gast zeigt die Übersicht PID, systemd-Zustand, Laufzeit, IPv4, RAM, wirksames RAM-Limit, CPU und freien Platz im Gast. Der runde Pfeil fragt den aktuellen Stand erneut ab. |
+| sehen, was im Gast läuft | **Prozesse** zeigt bis zu 100 PIDs und Programmnamen aus der Sicht des Linux-Kontos. Auch kurzlebige Prozesse der Abfrage können auftauchen. Befehlsargumente bleiben ausgeblendet. |
+| Änderungen vornehmen | Arbeit speichern, einen verbundenen IDE-Workspace trennen, zurück zur Gastkarte und diesen Gast stoppen. Die Bestätigung zeigt Name, PID und offene Gastterminals. Ein Stopp beendet auch laufende Dienste und Builds. **Container neu starten** verbindet Stopp und manuellen Start. |
+| den Rechnernamen oder DNS ändern | **System und Netzwerk** öffnen. Der Hostname ändert den Namen in Linux. Der Container behält seine Kennung. Bis zu drei IPv4-Adressen durch Kommas trennen oder das Feld für die Vorgabe der Engine leeren. NAT und Isolation bleiben erhalten. |
+| den Speicherverbrauch begrenzen | Auf unterstützten Kerneln im selben Menü das RAM-Limit in MiB eintragen. Das Feld leeren, um die Grenze aufzuheben. Bei Builds genügend Platz für Gradle und Compiler lassen. Nach dem Start das aktive Limit in der Übersicht prüfen. |
+| Werkzeuge installieren | **Einstellungen → Pakete und Werkzeuge** öffnen und das gewünschte System wählen. Die Gastkarte enthält einen Hinweis auf diese gemeinsame Auswahl. |
+
+### Freigaben
+
+Das gesamte `~/projects` bleibt an das bei der Einrichtung gewählte AntiGem-Linux gebunden. Wer im Gast dort Dateien löscht, löscht sie auch im Chroot. Die angezeigte Quelle und das Ziel `/home/ubuntu/projects` oder `/home/debian/projects` helfen beim Vergleich.
+
+Im angehaltenen Gast unter **Freigaben** den gesamten Android-Speicher über `/sdcard` oder einzelne vorhandene Ordner wählen. Für **Download** ist das Ziel zum Beispiel `/mnt/Download`. Die erste Einzelauswahl entfernt das Häkchen bei `/sdcard`. Mit allen Häkchen aus trennt man die Android-Freigaben. **Speichern**, die Auswahl prüfen und bestätigen. Anschließend den Gast starten und die Ansicht erneut öffnen.
+
+Android-Freigaben sind schreibgeschützt. Android kann zusätzlich das Lesen einschränken. Die laufende Ansicht prüft den Einhängepunkt und ob das normale Linux-Konto den Ordner auflisten kann und Schreibrechte meldet. Einzelne Dateien können weitere Einschränkungen haben. Für den Projektordner gibt es auf der Gastkarte zusätzlich den echten Schreibtest mit temporärer Datei.
+
+### Sicherung und Wiederherstellung
+
+**Jeder Image-Gast hat einen lokalen Sicherungsplatz.** Das Abbild enthält die Linux-Konten, private Daten, installierte Programme und alle Dateien innerhalb des Gastdateisystems. Die Konfiguration und extern eingebundene Ordner wie `~/projects` und `/sdcard` bleiben beim Wiederherstellen auf ihrem aktuellen Stand. Sichere Projekte zusätzlich. Die lokale Kopie kann bei einem Verlust des Handys oder des gesamten Gastverzeichnisses ebenfalls verloren gehen.
+
+1. Den Gast stoppen und **Containeroptionen → Sicherung und Wiederherstellung** öffnen. Der belegte Platz auf dem Handy kann viel kleiner als die maximal mögliche Abbildgröße sein. Für den Vorgang braucht es Platz für eine weitere Kopie.
+2. **Sicherung erstellen** wählen, bestätigen und die App geöffnet lassen. Erst nach der Prüfung erscheinen Datum und Größe. Für das Ersetzen einer vorhandenen Sicherung den exakten Containernamen eintippen.
+3. Zum Zurücksetzen **Linux wiederherstellen** wählen. Dabei gehen nach der Sicherung im Gast entstandene Änderungen verloren. Namen eingeben, bestätigen und erst nach Erfolg wieder starten. Die Sicherung bleibt erhalten.
+4. **Sicherung löschen** entfernt nach Namensbestätigung nur die lokale Kopie. Der Container bleibt bestehen.
+
+Der Helfer aus der APK arbeitet im privaten Gastverzeichnis. Er sperrt den Start in AntiGem, prüft Zustand und Abbild vor dem Austausch erneut und kopiert nur belegte Bereiche. Die Kopie `.antigem-rootfs.v1` enthält am Ende eine Prüfsumme. Sie ist für die Wiederherstellung desselben Gasts vorgesehen und enthält sensible Daten. Verzeichnisinstallationen erhalten keine Abbildaktionen. Für eine portable Sicherung, Größenänderung oder Migration ist ein eigener Ablauf vorgesehen.
 
 ## Einen weiteren Gast erstellen
 

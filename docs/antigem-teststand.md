@@ -1,6 +1,26 @@
 # AntiGem Dev ausprobieren und den Build prüfen
 
-Stand 18.12.2026 · [Übersicht](antigem-integration.md) · [Sicherung und Wiederherstellung](antigem-sichern.md) · [Gitea Actions](antigem-gitea.md)
+Stand 19.12.2026 · [Übersicht](antigem-integration.md) · [Sicherung und Wiederherstellung](antigem-sichern.md) · [Gitea Actions](antigem-gitea.md)
+
+## Droidspaces-Containeroptionen auf standalone-dev
+
+**AntiGem-2.0.9-Containers.apk** · ARM64-Debug · `ai.antidev` · Version 2.0.9, Code 169 · Build aus `e3a011ac` · Sprachen `fc4e716` · Android-Plugin `d74a78a`. Das Zertifikat stimmt mit dem Packages-Build überein. Vor dem manuellen Aktualisieren Arbeit sichern und laufende Sitzungen beenden. Das optionale Root-Modul und der X11-Begleiter bleiben unverändert.
+
+Unter **Where agents run → Droidspaces-Engine → Gast → [Containeroptionen](antigem-container-und-pakete.md#containeroptionen)** den Zustand ansehen. Für eine erste eigene Prüfung im laufenden Gast **Freigaben** aufrufen und die Anzeige des Linux-Kontos mit den erwarteten Ordnern vergleichen. Zum Ändern der Optionen und für Sicherungen das Linux vorher stoppen.
+
+| Prüfung am 19.12.2026 | Ergebnis |
+|---|---|
+| Automatisierte Tests | 174 ausgewählte Android-Unit-Tests in 33 Gruppen einschließlich 58 Droidspaces-Tests, 40 Python-Tests und 18 Go-Pakete mit Tests bestanden. |
+| Separater Gerätetest | Debian 13 mit systemd, UID 1000, NAT, 16-GiB-Abbild und eigenem Projektordner. Die geänderten DNS-Server, der Hostname und 768 MiB RAM-Limit waren nach dem Start wirksam. Auch das Zurücksetzen auf die Vorgaben wurde beim erneuten Start geprüft. |
+| Freigaben | Der normale Benutzer konnte Dateien im separaten Projektordner schreiben. Die Einzelfreigabe `/mnt/Download` und danach `/sdcard` waren jeweils schreibgeschützt lesbar. |
+| Lokale Sicherung | Sicherung anlegen, ersetzen, Gast erneut starten, Dateien innen und außen ändern, stoppen und wiederherstellen. Im Linux kehrte der ursprüngliche Inhalt zurück. Im Projektordner blieb die neuere Datei auch nach dem Entfernen des Testgasts erhalten. |
+| Fehlerfälle | Unzulässige Eingaben, veralteter Stand, falscher Bestätigungsname, Änderung am laufenden Gast, Start während der Sicherung, gekürzte Sicherung und Manipulation eines Datenblocks abgewehrt. Das Originalbild blieb bei den Fehlerfällen erhalten. |
+| Vorhandene Installationen | `ubuntu-2404` ohne Profilmarker und `debian-13` mit Profilmarker wurden nur ausgelesen. Beide blieben gestoppt. Konfigurationsprüfsummen und Dateistatus der Abbilder stimmten vor und nach der Abfrage überein. |
+| Virtueller Bildschirm | Separate Vorschau-App mit Testdaten, 1080 × 2340 Pixel bei 295 dpi. Deutsche und englische Ansicht, Freigaben, Bestätigung und Namensprüfung, schreibgeschützte laufende Ansicht und Prozesse geprüft. Vorschau-App und Testbildschirm entfernt. |
+| APK | Signatur, X11-Paar, Archiv, DEX, Bridge-Binaries, Setup-Dateien und 263 Droidspaces-Texte je Sprache geprüft. Der statische ARM64-Helfer aus der APK ist bytegleich mit dem im Gasttest verwendeten Programm. |
+| Datei | 97.809.286 Bytes · SHA-256 `89aec1cb1e652338abe6fe51948262375f073d80f8c34e28f3a983f3f9f87e7d` |
+
+**Grenzen der Prüfung.** Die echte Gaststeuerung und die Oberfläche wurden getrennt getestet. Die installierte Haupt-App blieb unverändert. Damit steht der vollständige Ablauf vom Antippen bis zum Root-Auftrag in der aktualisierten App noch aus. Die lokale Sicherung gilt für den einzelnen Image-Gast. Sie ersetzt keine externe Sicherung von `~/projects` oder dem Handy. Der [Plan](antigem-droidspaces-plan.md#8-lebenszyklus-und-sicherung) nennt die weiteren Funktionen.
 
 ## Pakete und Werkzeuge auf standalone-dev
 
