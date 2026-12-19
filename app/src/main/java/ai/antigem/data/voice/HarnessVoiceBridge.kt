@@ -1,6 +1,7 @@
 package ai.antigem.data.voice
 
 import ai.antigem.data.agent.AgentChatBackend
+import ai.antigem.data.jev.JevMcp
 import ai.antigem.domain.model.AgentKind
 import ai.antigem.domain.model.MessageRole
 import android.os.SystemClock
@@ -13,6 +14,8 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
+import org.json.JSONObject
 
 /**
  * Bridges a single active [AgyVoiceCall] session to a non-AGY [AgentChatBackend]
@@ -26,10 +29,16 @@ object HarnessVoiceBridge {
     private const val TAG = "HarnessVoiceBridge"
     private const val DUPLICATE_WINDOW_MS = 1_500L
     private const val MAX_SUMMARY_CHARS = 700
+    private const val JEV_TIMEOUT_MS = 1_500L
+    private const val JEV_ROUTE_THRESHOLD = 0.35
+    private const val JEV_ROUTE_QUESTION =
+        "Does this request need coding, files, shell commands, project context, or Android device control? Answer no for simple trivia, math, greetings, or chitchat."
     private const val READBACK_PREFIX =
         "Summarize this update aloud to the user in 2 to 3 short sentences without mentioning handoffs: "
     private const val TRUNCATION_CUE = "Full details are in the chat."
 
+    private val THOUGHT_BLOCK_RE = Regex("<!--\\s*thought(?:\\s*:[^>]*)?-->[\\s\\S]*?<!--\\s*/thought\\s*-->", RegexOption.IGNORE_CASE)
+    private val DETAILS_BLOCK_RE = Regex("<details\\b[\\s\\S]*?</details>", RegexOption.IGNORE_CASE)
     private val HTML_COMMENT_RE = Regex("<!--[\\s\\S]*?-->")
     private val FENCED_CODE_RE = Regex("```[\\s\\S]*?```")
     private val INLINE_CODE_RE = Regex("`([^`]+)`")
@@ -112,14 +121,44 @@ object HarnessVoiceBridge {
             lastPromptText = prompt
             lastPromptAtMs = now
 
+            val shouldRoute = shouldRouteToHarness(prompt)
+            if (!shouldRoute) {
+                AgyVoiceCall.openBridgeAudio()
+                AgyVoiceCall.noteBridgeEvent("Bridge (Jev): kept on Gemini -> \"${prompt.take(60)}\"")
+                return@collect
+            }
+
             runCatching {
                 AgyVoiceCall.noteBridgeEvent("Bridge -> ${target.agent.name}: \"${prompt.take(80)}\"")
+                AgyVoiceCall.playBridgeAck()
                 target.backend.sendMessage(prompt)
             }.onFailure { err ->
                 Log.w(TAG, "Failed to forward prompt to ${target.agent.name}: ${err.message}")
                 AgyVoiceCall.noteBridgeEvent("Bridge -> ${target.agent.name} failed: ${err.message}")
             }
         }
+    }
+
+    private suspend fun shouldRouteToHarness(prompt: String): Boolean {
+        val result = withTimeoutOrNull(JEV_TIMEOUT_MS) {
+            runCatching {
+                val args = JSONObject()
+                    .put("state", prompt)
+                    .put("question", JEV_ROUTE_QUESTION)
+                JevMcp.call("jev_yes_no", args)
+            }.getOrNull()
+        } ?: return true // fail open: route to harness if Jev is slow or unreachable
+
+        if (result.optBoolean("isError", false)) return true
+        val text = result.optJSONArray("content")
+            ?.optJSONObject(0)
+            ?.optString("text")
+            .orEmpty()
+        val prob = runCatching {
+            JSONObject(text).optDouble("probability_yes", Double.NaN)
+        }.getOrDefault(Double.NaN)
+        if (prob.isNaN()) return true
+        return prob >= JEV_ROUTE_THRESHOLD
     }
 
     private suspend fun observeCompletion(target: Target) {
@@ -157,6 +196,8 @@ object HarnessVoiceBridge {
     internal fun toSpokenSummary(raw: String, maxChars: Int = MAX_SUMMARY_CHARS): String {
         val hadCodeBlock = FENCED_CODE_RE.containsMatchIn(raw)
         val cleaned = raw
+            .replace(THOUGHT_BLOCK_RE, " ")
+            .replace(DETAILS_BLOCK_RE, " ")
             .replace(HTML_COMMENT_RE, " ")
             .replace(FENCED_CODE_RE, " ")
             .replace(TABLE_SEP_RE, " ")

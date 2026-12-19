@@ -367,10 +367,30 @@ object AgyVoiceCall {
         s.send(VoiceClientMessage(settings_update = VoiceClientMessage.SettingsUpdate(plan_model = m)))
     }
 
+    // In bridgeMode, drop Gemini Live's unprompted filler/failure audio and only allow playback
+    // right after HarnessVoiceBridge sends a real readback (forwardToChat = false).
+    @Volatile
+    private var bridgeAudioOpenUntilMs: Long = 0L
+
+    /** Short deterministic chime confirming a spoken task was handed to the target harness. */
+    fun playBridgeAck() {
+        session?.player?.enqueue(Chimes.pulse)
+    }
+
+    /** Temporarily opens Gemini Live audio in bridgeMode (e.g. for trivial Q&A kept on Gemini). */
+    fun openBridgeAudio(durationMs: Long = 20_000L) {
+        if (session?.bridgeMode == true) {
+            bridgeAudioOpenUntilMs = SystemClock.elapsedRealtime() + durationMs
+        }
+    }
+
     fun sendText(text: String, forwardToChat: Boolean = true): Boolean {
         val trimmed = text.trim()
         if (trimmed.isEmpty()) return false
         val s = session
+        if (!forwardToChat && s?.bridgeMode == true) {
+            bridgeAudioOpenUntilMs = SystemClock.elapsedRealtime() + 20_000L
+        }
         val sentToVoice = s?.send(
             VoiceClientMessage(
                 user_transcript = VoiceClientMessage.UserTranscript(
@@ -561,6 +581,7 @@ object AgyVoiceCall {
     private fun onServerMessage(s: Session, m: VoiceServerMessage) {
         when {
             m.voice_audio != null -> {
+                if (s.bridgeMode && SystemClock.elapsedRealtime() > bridgeAudioOpenUntilMs) return
                 s.voiceStarted = true
                 s.player.enqueueVoice24k(m.voice_audio.toByteArray())
             }

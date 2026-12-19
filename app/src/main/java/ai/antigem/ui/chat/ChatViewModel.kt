@@ -426,6 +426,7 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
     }
     fun onAppForegrounded() {
         agyBackend.onAppForegrounded()
+        viewModelScope.launch { ai.antigem.data.agent.CrossHarnessLinks.refresh(agyHubClient, force = true) }
         if (isClaudeEnabled) {
             claudeBackend.onAppForegrounded()
             // the CLI may have been installed or signed in from a terminal meanwhile
