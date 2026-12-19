@@ -327,6 +327,9 @@ android {
         // On-device models: LiteRT-LM's native library (22 MB) is not in the APK. The bridge downloads it from Google's
         // Maven when the user turns the feature on, and LocalLlmEngine loads it with System.load (pkg/localllm)
         excludes += "**/liblitertlm_jni.so"
+        // DeepFilterNet's 32-bit copy is another 8 MB for phones that cannot run its model usefully; without it the
+        // denoiser falls back to the raw microphone, which is what it does when switched off
+        excludes += "**/armeabi-v7a/libdf.so"
       }
     }
 
