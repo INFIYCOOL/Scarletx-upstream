@@ -121,12 +121,13 @@ object HarnessVoiceBridge {
             lastPromptText = prompt
             lastPromptAtMs = now
 
-            val shouldRoute = shouldRouteToHarness(prompt)
+            val shouldRoute = shouldRouteToHarness(target, prompt)
             if (!shouldRoute) {
                 AgyVoiceCall.openBridgeAudio()
                 AgyVoiceCall.noteBridgeEvent("Bridge (Jev): kept on Gemini -> \"${prompt.take(60)}\"")
                 return@collect
             }
+            AgyVoiceCall.closeBridgeAudio()
 
             runCatching {
                 AgyVoiceCall.noteBridgeEvent("Bridge -> ${target.agent.name}: \"${prompt.take(80)}\"")
@@ -139,11 +140,16 @@ object HarnessVoiceBridge {
         }
     }
 
-    private suspend fun shouldRouteToHarness(prompt: String): Boolean {
+    private suspend fun shouldRouteToHarness(target: Target, prompt: String): Boolean {
+        val recent = target.backend.messages.value
+            .filter { it.conversationId == target.chatId && it.content.isNotBlank() }
+            .takeLast(2)
+            .joinToString("\n") { "${it.role.name}: ${it.content.take(160)}" }
+        val stateText = if (recent.isNotBlank()) "Recent chat:\n$recent\n\nNew utterance: $prompt" else prompt
         val result = withTimeoutOrNull(JEV_TIMEOUT_MS) {
             runCatching {
                 val args = JSONObject()
-                    .put("state", prompt)
+                    .put("state", stateText)
                     .put("question", JEV_ROUTE_QUESTION)
                 JevMcp.call("jev_yes_no", args)
             }.getOrNull()

@@ -384,6 +384,11 @@ object AgyVoiceCall {
         }
     }
 
+    /** Closes any open Gemini Live audio window immediately when routing a task to the harness. */
+    fun closeBridgeAudio() {
+        bridgeAudioOpenUntilMs = 0L
+    }
+
     fun sendText(text: String, forwardToChat: Boolean = true): Boolean {
         val trimmed = text.trim()
         if (trimmed.isEmpty()) return false
