@@ -412,7 +412,10 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
     val connectionState = agyBackend.connectionState
     fun refreshActiveInstances() = agyBackend.refreshActiveInstances()
     fun terminateInstance(conversationId: String) = agyBackend.terminateInstance(conversationId)
-    fun syncAgyConversations(force: Boolean = false) = agyBackend.syncAgyConversations(force)
+    fun syncAgyConversations(force: Boolean = false) {
+        agyBackend.syncAgyConversations(force)
+        viewModelScope.launch { ai.antigem.data.agent.CrossHarnessLinks.refresh(agyHubClient, force = force) }
+    }
     fun retryConnections() {
         agyBackend.retryConnections()
         if (isClaudeActive) claudeBackend.retryConnections()

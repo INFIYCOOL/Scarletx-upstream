@@ -177,6 +177,8 @@ fun ChatHistoryDrawer(
     var searchQuery by remember { mutableStateOf("") }
     // user prompts finish loading in the background: recompose the filtered list as they arrive
     val searchIndexRevision by ai.antigem.data.search.ChatSearchCache.revision.collectAsState()
+    // cross-harness child -> parent links loaded from $HOME/.antigem/chat-links.json on the hub
+    val crossHarnessParents by ai.antigem.data.agent.CrossHarnessLinks.parentByChild.collectAsState()
     var isSearchActive by remember { mutableStateOf(false) }
     var showFullSearchDialog by remember { mutableStateOf(false) }
     var instanceToTerminate by remember {
@@ -238,15 +240,15 @@ fun ChatHistoryDrawer(
     }
     var teamChatToDelete by remember { mutableStateOf<ai.antigem.data.teams.TeamChat?>(null) }
     // archived chats, sub-agent chats included when a parent up the chain is archived (they move with it)
-    val archivedIds = remember(conversations, jarvisConversations) {
+    val archivedIds = remember(conversations, jarvisConversations, crossHarnessParents) {
         val byId = (conversations + jarvisConversations).associateBy { it.id }
         fun isArchived(c: Conversation): Boolean {
             var cur: Conversation? = c
             var hops = 0
             while (cur != null && hops++ < 32) {
                 if (cur.archived) return true
-                val p = cur.parentConversationId
-                if (p == null || p == cur.id) return false
+                val p = ai.antigem.data.agent.CrossHarnessLinks.effectiveParentId(cur, crossHarnessParents)
+                if (p == null) return false
                 cur = byId[p]
             }
             return false
@@ -270,40 +272,39 @@ fun ChatHistoryDrawer(
 
     val allFilteredIds = remember(filtered) { filtered.map { it.id }.toSet() }
 
-    // Map parentConversationId -> List<Conversation> (subagents)
-    // Only if parentConversationId != null and parentConversationId is found in allFilteredIds!
-    val subagentsByParent = remember(filtered, allFilteredIds) {
-        filtered.filter { conv ->
-            conv.parentConversationId != null &&
-                    conv.parentConversationId != conv.id &&
-                    conv.parentConversationId in allFilteredIds
-        }.groupBy { it.parentConversationId!! }
+    // Map effective parentConversationId (native or cross-harness link) -> List<Conversation> (subagents)
+    // Only if parentId != null and parentId is found in allFilteredIds!
+    val subagentsByParent = remember(filtered, allFilteredIds, crossHarnessParents) {
+        filtered.mapNotNull { conv ->
+            val pId = ai.antigem.data.agent.CrossHarnessLinks.effectiveParentId(conv, crossHarnessParents)
+            if (pId != null && pId in allFilteredIds) pId to conv else null
+        }.groupBy({ it.first }, { it.second })
     }
 
     // Top-level conversations (conversations without a valid parent in the list)
     // pinned ones first (a stable sort: both parts keep their usual newest-first order)
-    val topLevelChats = remember(filtered, allFilteredIds, pinnedIds) {
+    val topLevelChats = remember(filtered, allFilteredIds, pinnedIds, crossHarnessParents) {
         filtered.filter { conv ->
-            val pId = conv.parentConversationId
-            pId == null || pId == conv.id || !allFilteredIds.contains(pId)
+            val pId = ai.antigem.data.agent.CrossHarnessLinks.effectiveParentId(conv, crossHarnessParents)
+            pId == null || !allFilteredIds.contains(pId)
         }.sortedByDescending { it.id in pinnedIds }
     }
 
     var expandedParentIds by remember { mutableStateOf(setOf<String>()) }
 
     // Auto expand ancestor parents only when the current conversation is itself a nested subagent
-    LaunchedEffect(currentConversationId) {
+    LaunchedEffect(currentConversationId, crossHarnessParents) {
         if (!currentConversationId.isNullOrBlank()) {
             val toExpand = mutableSetOf<String>()
             val curr = conversations.find { it.id == currentConversationId }
             if (curr != null) {
                 // Walk up the parent chain to expand all ancestors (nested parent of parent)
-                var pId = curr.parentConversationId
-                while (!pId.isNullOrBlank()) {
+                var pId = ai.antigem.data.agent.CrossHarnessLinks.effectiveParentId(curr, crossHarnessParents)
+                while (!pId.isNullOrBlank() && pId !in toExpand) {
                     val parentConv = conversations.find { it.id == pId }
                     if (parentConv != null) {
                         toExpand.add(parentConv.id)
-                        pId = parentConv.parentConversationId
+                        pId = ai.antigem.data.agent.CrossHarnessLinks.effectiveParentId(parentConv, crossHarnessParents)
                     } else {
                         break
                     }
