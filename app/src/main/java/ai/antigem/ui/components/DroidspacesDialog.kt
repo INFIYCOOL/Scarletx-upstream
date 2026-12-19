@@ -12,7 +12,6 @@ import ai.antigem.data.local.droidspaces.EngineStatus
 import ai.antigem.data.local.droidspaces.GuestShortcut
 import ai.antigem.data.local.droidspaces.GuestBridge
 import ai.antigem.data.local.droidspaces.GuestIde
-import ai.antigem.ui.settings.LinuxPackagesDialog
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
@@ -80,11 +79,11 @@ internal fun DroidspacesDialog(
     var status by remember { mutableStateOf<EngineStatus?>(null) }
     var sudoTarget by remember { mutableStateOf<Droidspaces.Details?>(null) }
     var sudoTerminal by remember { mutableStateOf<LocalPtySession?>(null) }
-    var packageTarget by remember { mutableStateOf<Droidspaces.Details?>(null) }
-    var packageTerminal by remember { mutableStateOf<LocalPtySession?>(null) }
     var confirmModule by remember { mutableStateOf(false) }
     var setup by remember { mutableStateOf<EngineStatus?>(null) }
     var stop by remember { mutableStateOf<Droidspaces.Container?>(null) }
+    var restart by remember { mutableStateOf(false) }
+    var options by remember { mutableStateOf(false) }
     var verified by remember { mutableStateOf(false) }
     var bridgeChecked by remember { mutableStateOf(false) }
     var environment by remember { mutableStateOf<LinuxRuntime.Guest?>(null) }
@@ -138,6 +137,14 @@ internal fun DroidspacesDialog(
         }
     }
 
+    suspend fun startAndRefresh(stopped: Droidspaces.Container) {
+        client.start(stopped, status?.projects)
+        // PID 1 can be live before the distribution is ready to answer.
+        delay(500)
+        refresh(stopped.name)
+        if (selected?.pid == null) throw Droidspaces.Failure(Droidspaces.Problem.START_FAILED)
+    }
+
     fun back() {
         if (busy != null) return
         if (selected == null) onClose()
@@ -165,22 +172,12 @@ internal fun DroidspacesDialog(
     environment?.let { target ->
         ai.antigem.ui.settings.BuildEnvironmentDialog(target) { environment = null }
     }
-    packageTarget?.let { target ->
-        val managed = Droidspaces.setupAccount(target, status?.projects)
-        if (managed != null) LinuxPackagesDialog(LinuxRuntime.Guest(target.container, managed),
-            onGuestRequest = { request ->
-                perform(t.opening) {
-                    val current = engine.status()
-                    if (current.projects != status?.projects || client.details(target.container) != target)
-                        throw Droidspaces.Failure(Droidspaces.Problem.CHANGED)
-                    val args = request.guestArgs(target, current.projects)
-                    packageTerminal = LocalPtySession(
-                        id = "ds-packages-" + java.util.UUID.randomUUID(),
-                        initialTitle = t.packages, context = context.applicationContext,
-                        rawShellArgs = args, preparedForChroot = true, showExitNotice = false
-                    )
-                }
-            }) { packageTarget = null }
+    val activeWorkspace by GuestIde.active.collectAsState()
+    if (options) {
+        selected?.let { guest ->
+            GuestOptionsDialog(guest, details, status?.projects) { options = false }
+        }
+        return
     }
     sudoTarget?.let { target ->
         AlertDialog(onDismissRequest = { sudoTarget = null },
@@ -215,18 +212,36 @@ internal fun DroidspacesDialog(
         }
     }
     stop?.let { running ->
+        val sessions by LocalTerminalManager.sessions.collectAsState()
+        val count = sessions.count {
+            val tab = it.droidspaces?.runtime?.container
+            tab?.name == running.name && tab.pid == running.pid
+        }
+        val label = if (restart) t.optRestart else t.stop
+        val connected = activeWorkspace?.target?.container?.name == running.name
         AlertDialog(onDismissRequest = { stop = null },
-            title = { Text(t.stop) }, text = { Text(t.stopHint) },
+            title = { Text(label) }, text = {
+                Text("${running.name} · PID ${running.pid}\n${t.optSessions} · $count\n\n" +
+                    if (connected) t.optDisconnect else t.stopHint)
+            },
             dismissButton = { TextButton(onClick = { stop = null }) { Text(L.common.cancel) } },
             confirmButton = {
-                Button(onClick = {
+                Button(enabled = !connected, onClick = {
                     stop = null
-                    perform(t.stopping) {
+                    perform(if (restart) t.optRestarting else t.stopping) {
+                        if (GuestIde.active.value?.target?.container?.name == running.name)
+                            throw Droidspaces.Failure(Droidspaces.Problem.CHANGED)
                         client.stop(running)
                         GuestShortcut.terminal.forget()
                         refresh(running.name)
+                        if (restart) {
+                            val stopped = requireNotNull(selected)
+                            if (stopped.pid != null || stopped.managed != running.managed)
+                                throw Droidspaces.Failure(Droidspaces.Problem.CHANGED)
+                            startAndRefresh(stopped)
+                        }
                     }
-                }) { Text(t.stop) }
+                }) { Text(label) }
             })
     }
     if (confirmModule) {
@@ -264,13 +279,26 @@ internal fun DroidspacesDialog(
                     IconButton(onClick = onClose, enabled = ready) { Icon(Icons.Outlined.Close, L.common.close) }
                 }
                 HorizontalDivider()
-                val activeWorkspace by GuestIde.active.collectAsState()
                 activeWorkspace?.let { session ->
                     key(session) { ai.antigem.ui.ide.GuestIdeBar(session, showDisconnectLabel = true) }
                 }
                 key(guest?.name, problem) {
                     Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()),
                         verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                        if (guest?.managed != null && problem == null) {
+                            OutlinedCard(onClick = { options = true }, enabled = ready,
+                                modifier = Modifier.fillMaxWidth()) {
+                                Row(Modifier.fillMaxWidth().padding(16.dp), verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                                    Icon(Icons.Outlined.Tune, null, tint = MaterialTheme.colorScheme.primary)
+                                    Column(Modifier.weight(1f)) {
+                                        Text(t.containerOptions, style = MaterialTheme.typography.titleMedium)
+                                        Text(t.optionsHint, style = MaterialTheme.typography.bodySmall)
+                                    }
+                                    Icon(Icons.Outlined.ChevronRight, null)
+                                }
+                            }
+                        }
                         if (problem == Droidspaces.Problem.MISSING || problem == Droidspaces.Problem.OUTDATED) {
                             Text(if (problem == Droidspaces.Problem.MISSING) t.missing else t.updateHint,
                                 style = MaterialTheme.typography.titleMedium)
@@ -281,7 +309,7 @@ internal fun DroidspacesDialog(
                                 Droidspaces.Problem.MISSING, Droidspaces.Problem.OUTDATED -> t.missing
                                 Droidspaces.Problem.UNBUNDLED -> t.unbundled
                                 Droidspaces.Problem.CONFLICT -> t.conflict
-                                Droidspaces.Problem.IN_USE -> t.inUse
+                                Droidspaces.Problem.IN_USE -> if (guest != null) t.optBusy else t.inUse
                                 Droidspaces.Problem.WORKSPACE -> t.workspaceFailed
                                 Droidspaces.Problem.ARCHIVE -> t.archiveFailed
                                 Droidspaces.Problem.DOWNLOAD -> t.downloadFailed
@@ -349,7 +377,7 @@ internal fun DroidspacesDialog(
                                 if (managed != null && user == managed) {
                                     val activeIde = activeWorkspace
                                     val target = LinuxRuntime.Guest(info.container, managed)
-                                    val taken = activeIde != null && activeIde?.target != target
+                                    val taken = activeIde != null && activeIde.target != target
                                     val connected = activeIde?.workspace?.status?.collectAsState()?.value ==
                                         ai.antigem.data.daemon.DaemonStatus.RUNNING && !taken
                                     OutlinedButton(onClick = {
@@ -365,11 +393,7 @@ internal fun DroidspacesDialog(
                                         connected -> t.ideConnected
                                         else -> t.ideHint
                                     }, style = MaterialTheme.typography.bodySmall)
-                                    Button(onClick = { packageTarget = info }, enabled = ready,
-                                        modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp)) {
-                                        Icon(Icons.Outlined.Inventory2, null)
-                                        Text(t.packages, Modifier.padding(start = 8.dp))
-                                    }
+                                    Text(t.packagePath, style = MaterialTheme.typography.bodySmall)
                                     OutlinedButton(onClick = { environment = LinuxRuntime.Guest(info.container, managed) },
                                         enabled = ready && !ai.antigem.data.preferences.AuthPreferences.currentRemoteMode,
                                         modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
@@ -431,8 +455,12 @@ internal fun DroidspacesDialog(
                 }
                 if (ready) {
                     if (guest?.pid != null) {
-                        OutlinedButton(onClick = { stop = guest },
-                            modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) { Text(t.stop) }
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            OutlinedButton(onClick = { restart = false; stop = guest },
+                                modifier = Modifier.weight(1f).heightIn(min = 48.dp)) { Text(t.stop) }
+                            if (guest.managed != null) OutlinedButton(onClick = { restart = true; stop = guest },
+                                modifier = Modifier.weight(1f).heightIn(min = 48.dp)) { Text(t.optRestart) }
+                        }
                     }
                     if (problem == Droidspaces.Problem.MISSING || problem == Droidspaces.Problem.OUTDATED) {
                         Button(onClick = { perform(t.installing) {
@@ -448,13 +476,7 @@ internal fun DroidspacesDialog(
                         }
                     } else if (guest != null && guest.pid == null) {
                         Button(onClick = {
-                            perform(t.starting) {
-                                client.start(guest, status?.projects)
-                                // PID 1 can be live before the distribution is ready to answer.
-                                delay(500)
-                                refresh(guest.name)
-                                if (selected?.pid == null) throw Droidspaces.Failure(Droidspaces.Problem.START_FAILED)
-                            }
+                            perform(t.starting) { startAndRefresh(guest) }
                         }, modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp)) {
                             Text(t.start)
                         }
@@ -479,31 +501,37 @@ internal fun DroidspacesDialog(
     sudoTerminal?.let { terminal ->
         SudoTerminal(terminal) { sudoTerminal = null }
     }
-    packageTerminal?.let { terminal ->
-        SudoTerminal(terminal, selected?.name.orEmpty()) { packageTerminal = null }
-    }
 }
 
 @Composable
-private fun SudoTerminal(session: LocalPtySession, packageGuest: String? = null, onClose: () -> Unit) {
+internal fun SudoTerminal(session: LocalPtySession, packageGuest: String? = null, tools: Boolean = false, onClose: () -> Unit) {
     val t = L.droidspaces
     val exited by session.isExited.collectAsState()
     var abort by remember { mutableStateOf(false) }
     fun close() {
         if (packageGuest != null && !exited) abort = true else onClose()
     }
-    DisposableEffect(session) { onDispose { session.close() } }
+    DisposableEffect(session) { onDispose { if (!tools) session.close() } }
     Dialog(onDismissRequest = ::close, properties = DialogProperties(
         usePlatformDefaultWidth = false, dismissOnClickOutside = false, securePolicy = SecureFlagPolicy.SecureOn
     )) {
+        val view = androidx.compose.ui.platform.LocalView.current
+        DisposableEffect(view, exited, tools) {
+            val before = view.keepScreenOn
+            if (tools && !exited) view.keepScreenOn = true
+            onDispose { view.keepScreenOn = before }
+        }
         Surface(Modifier.fillMaxWidth(.96f).fillMaxHeight(.9f), shape = RoundedCornerShape(18.dp)) {
             Column(Modifier.fillMaxSize().imePadding().padding(12.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(if (packageGuest != null) "${t.packages} · $packageGuest" else t.sudoSetup,
+                    Text(if (tools) packageGuest.orEmpty() else if (packageGuest != null) "${t.packages} · $packageGuest" else t.sudoSetup,
                         Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
                     TextButton(onClick = ::close) { Text(if (exited) L.common.close else L.common.cancel) }
                 }
                 Text(when {
+                    tools && !exited -> t.toolPrompt
+                    tools && session.terminalSession.exitStatus == 0 -> t.toolDone
+                    tools -> t.toolFailed
                     packageGuest != null && !exited -> t.sudoReview
                     packageGuest != null && session.terminalSession.exitStatus == 0 -> t.aptReady
                     packageGuest != null -> t.aptFailed
@@ -519,7 +547,7 @@ private fun SudoTerminal(session: LocalPtySession, packageGuest: String? = null,
         }
     }
     if (abort && !exited) AlertDialog(onDismissRequest = { abort = false },
-        title = { Text(t.packages) }, text = { Text(t.aptAbort) },
+        title = { Text(t.packages) }, text = { Text(if (tools) t.toolAbort else t.aptAbort) },
         confirmButton = { TextButton(onClick = onClose) { Text(L.common.stop) } },
         dismissButton = { TextButton(onClick = { abort = false }) { Text(L.common.cancel) } })
 }

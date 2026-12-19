@@ -149,7 +149,9 @@ object ChrootSetup {
         install: ChrootInstall,
         command: String,
         timeoutMs: Long = 60_000L,
+        stdin: ByteArray? = null,
         onLine: ((String) -> Unit)? = null
     ): ChrootManager.SuResult =
-        ChrootManager.runCtl(context, execArgs(install, asUser = false, script = command), onLine = onLine, timeoutMs = timeoutMs)
+        ChrootManager.runCtl(context, execArgs(install, asUser = false, script = command),
+            stdin = stdin?.let { bytes -> { out -> out.write(bytes) } }, onLine = onLine, timeoutMs = timeoutMs)
 }

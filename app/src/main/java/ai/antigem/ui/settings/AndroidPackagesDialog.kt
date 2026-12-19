@@ -4,6 +4,10 @@ import ai.antigem.data.androiddev.*
 import ai.antigem.data.androiddev.AndroidDevManager.Component
 import ai.antigem.data.daemon.IdeDaemonManager
 import ai.antigem.data.local.StorageSpace
+import ai.antigem.data.local.droidspaces.GuestToolOrder
+import ai.antigem.data.local.droidspaces.PackageTools
+import ai.antigem.data.local.droidspaces.ChrootTools
+import ai.antigem.data.preferences.AuthPreferences
 import ai.antigem.i18n.L
 import ai.antigem.ui.settings.search.SettingsSearchNav
 import ai.antigem.ui.settings.search.searchableSetting
@@ -141,6 +145,7 @@ private fun PackageItem(row: PackageRow, arm64: Boolean, repair: Boolean, select
                     it.module + if (it.inferred) " (${t.defaults})" else ""
                 })
                 if (offered != null && !offered.supported(arm64)) ToolNote(t.unverified)
+                row.missingLlvm?.let { ToolNote("${L.droidspaces.aptMissing} · clang-$it, lld-$it, llvm-$it", true) }
                 if (existing?.state == "adapter") ToolNote(t.adapterHint)
                 if (existing?.state == "mismatch") ToolNote("${t.reported} ${existing.reported} · ${existing.binary}", true)
             }
@@ -160,6 +165,8 @@ private fun setupIssue(parts: List<Component>, inventory: ToolInventory, plan: P
     }
 }
 
+internal class GuestToolAction(val tools: PackageTools, val submit: (GuestToolOrder, Boolean) -> Unit)
+
 /** A null package plan is valid only for ordinary steps (e.g. preparing an empty PRoot). */
 @Composable
 internal fun SetupConfirmation(
@@ -170,18 +177,33 @@ internal fun SetupConfirmation(
     onBack: () -> Unit = onClose,
     plan: PackagePlan? = null,
     inventory: ToolInventory? = null,
-    readOnly: Boolean = false
+    readOnly: Boolean = false,
+    guest: GuestToolAction? = null,
+    guestOrder: GuestToolOrder? = null
 ) {
+    require((guest == null) == (guestOrder == null))
+    if (guestOrder != null) require(guest?.tools == guestOrder.tools && guestOrder.tools.target == target &&
+        guestOrder.steps == steps && guestOrder.plan == plan && guestOrder.inventory === inventory)
     val t = L.androiddev.tools
     var accepted by remember(plan, target, steps) { mutableStateOf(false) }
     var readLicenses by remember(plan) { mutableStateOf(false) }
     val licenses = plan?.androidPackages.orEmpty().mapNotNull { it.license }.distinct()
-    val eligible = AndroidToolInspector.target() == target && !state.busy &&
+    val guestIssue = guestOrder?.let { it.issue(it.inventory.environment) }
+    val sameTarget = if (guest != null) !AuthPreferences.currentRemoteMode && guestIssue == null
+        else AndroidToolInspector.target() == target
+    val eligible = sameTarget && !state.busy &&
         (plan == null || (state.packageApi == 2 && inventory != null && inventory.issue(plan) == null))
     ToolDialog(t.plan, onBack) {
         Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()),
             verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            DetailLine(t.active, target.runtime)
+            Text(target.runtime, style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary)
+            if (guestOrder != null) {
+                ToolNote(if (guestOrder.tools is ChrootTools) L.droidspaces.toolRoot else L.droidspaces.toolSudo)
+                DetailLine(L.droidspaces.toolSpace, StorageSpace.format(guestOrder.requiredBytes) +
+                    " / " + (guestOrder.inventory.environment.freeBytes?.let(StorageSpace::format) ?: t.unknown))
+                if (Component.NODE in steps) ToolNote(L.droidspaces.toolNode)
+                if (Component.FLUTTER in steps) ToolNote(L.droidspaces.toolFlutter)
+            }
             if (plan != null && inventory != null) {
                 DetailLine(t.setupTarget, target.sdk)
                 if (plan.packages.isNotEmpty()) DetailLine(t.selectCount + " · " + plan.packages.size,
@@ -193,15 +215,17 @@ internal fun SetupConfirmation(
                 if (inventory.sdkConflict) ToolNote(t.conflict, true)
                 if (plan.androidPackages.isNotEmpty()) DetailLine(t.channel, plan.channel.toString())
                 val host = plan.dependencies.toMutableList()
-                if (plan.androidPackages.isNotEmpty()) host += if (state.chroot) "aapt (Ubuntu)" else "aapt2 (Termux)"
+                if (plan.androidPackages.isNotEmpty()) host += if (state.chroot) "aapt (APT)" else "aapt2 (Termux)"
                 if (host.isNotEmpty()) DetailLine(t.dependencies, host.joinToString())
                 DetailLine(t.download, StorageSpace.format(plan.knownBytes))
                 DetailLine(t.free, inventory.environment.freeBytes?.let(StorageSpace::format) ?: t.unknown)
                 ToolNote(t.sizeWarning)
-            } else ToolNote(t.reviewExtra)
+            } else if (guest == null) ToolNote(t.reviewExtra)
             val extra = steps.filterNot { it.versioned }
-            if (extra.isNotEmpty()) DetailLine(t.steps, extra.joinToString("\n") { "${it.label} · ${it.size}" })
-            if (!state.filesReady) DetailLine(L.settings.androidDev.setupFiles, state.source)
+            if (extra.isNotEmpty()) DetailLine(t.steps, extra.joinToString("\n") {
+                "${if (guest != null) it.guestLabel() else it.label} · ${it.size}"
+            })
+            if (guest == null && !state.filesReady) DetailLine(L.settings.androidDev.setupFiles, state.source)
             if (licenses.isNotEmpty()) {
                 OutlinedButton(onClick = { readLicenses = !readLicenses }, modifier = Modifier.searchableSetting(
                     SettingsSection.ANDROID_DEV, L.androiddev.tools.licenseText)) { Text(t.licenseText) }
@@ -209,13 +233,14 @@ internal fun SetupConfirmation(
                 Option(t.license, accepted, Modifier.searchableSetting(
                     SettingsSection.ANDROID_DEV, L.androiddev.tools.license)) { accepted = it }
             }
-            if (!eligible && !readOnly) ToolNote(t.changed, true)
+            if (!eligible && !readOnly) ToolNote(guestIssue?.let(::issueLabel) ?: t.changed, true)
         }
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             TextButton(onClick = onBack) { Text(if (plan == null) L.common.cancel else L.common.back) }
             Button(onClick = {
-                AndroidDevManager.installReviewed(target, steps, plan, inventory, accepted)
+                if (guest != null) guest.submit(requireNotNull(guestOrder), accepted)
+                else AndroidDevManager.installReviewed(target, steps, plan, inventory, accepted)
                 onClose()
             }, enabled = !readOnly && eligible && (licenses.isEmpty() || accepted), modifier = if (plan != null && plan.packages.isEmpty())
                 Modifier.weight(1f).searchableSetting(SettingsSection.ANDROID_DEV, L.androiddev.tools.confirmMigration)
@@ -229,13 +254,12 @@ internal fun SetupConfirmation(
 @Composable
 internal fun PackageDialog(
     parts: List<Component>, state: AndroidDevManager.State, projectFolder: String? = null,
-    readOnly: ToolInventory? = null, onClose: () -> Unit
+    readOnly: ToolInventory? = null, guest: GuestToolAction? = null, onClose: () -> Unit
 ) {
     val t = L.androiddev.tools
     val context = LocalContext.current
-    val project by IdeDaemonManager.activeProject.collectAsState()
-    val folder = projectFolder ?: project?.path
-    val target = readOnly?.target ?: AndroidToolInspector.target()
+    val folder = if (guest != null) null else projectFolder ?: IdeDaemonManager.activeProject.collectAsState().value?.path
+    val target = readOnly?.target ?: guest?.tools?.target ?: AndroidToolInspector.target()
     val scope = rememberCoroutineScope()
     var tick by remember { mutableIntStateOf(0) }
     var env by remember(target, folder, tick) { mutableStateOf<ToolEnvironment?>(null) }
@@ -285,6 +309,11 @@ internal fun PackageDialog(
                 return@LaunchedEffect
             }
             catalog = AndroidToolInspector.cachedCatalog(context)
+            if (guest != null) {
+                env = guest.tools.inspect(context)
+                model = guest.tools.project()
+                return@LaunchedEffect
+            }
             if (target == null) return@LaunchedEffect
             container = AndroidToolInspector.hasContainer(context)
             if (!container) return@LaunchedEffect
@@ -298,7 +327,7 @@ internal fun PackageDialog(
         ToolDialog(t.versions, onClose) { ToolNote(t.noRemote) }
         return
     }
-    if (prepare) {
+    if (prepare && guest == null) {
         val steps = remember(target) { AndroidDevManager.plan(listOf(Component.BASE), reinstall = true) }
         SetupConfirmation(target, steps, state, onClose, { prepare = false })
         return
@@ -326,8 +355,10 @@ internal fun PackageDialog(
     val plan = remember(inventory, ids, migrate, repair) { inventory.plan(ids, migrate, repair) }
     val issue = plan?.let { setupIssue(parts, inventory, it) }
     if (reviewing && plan != null && issue == null) {
-        val steps = remember(plan) { AndroidDevManager.installationSteps(parts, plan) }
-        SetupConfirmation(target, steps, state, onClose, { reviewing = false }, plan, inventory, readOnly = readOnly != null)
+        val order = remember(guest, plan, inventory) { guest?.let { GuestToolOrder(it.tools, inventory, plan) } }
+        val steps = order?.steps ?: remember(plan) { AndroidDevManager.installationSteps(parts, plan) }
+        SetupConfirmation(target, steps, state, onClose, { reviewing = false }, plan, inventory,
+            readOnly = readOnly != null, guest = guest, guestOrder = order)
         return
     }
     val picker = remember(inventory, requestedGroups, filter, query, preview, obsolete, unsupported) {
@@ -338,7 +369,7 @@ internal fun PackageDialog(
     val overview = category == null && filter == PackageFilter.ALL && query.isBlank()
     val visible = remember(picker, category) { picker.rowsFor(category) }
     val missing = picker.missing
-    val canImport = readOnly == null && state.bundledVersion != null && (state.packageApi != 2 ||
+    val canImport = guest == null && readOnly == null && state.bundledVersion != null && (state.packageApi != 2 ||
         AndroidCatalog.compareVersions(state.bundledVersion, state.filesVersion.orEmpty()) > 0)
     val title = if (category != null) groupLabel(category) else t.manageTools
     fun selectCategory(next: ToolGroup?) {
@@ -361,7 +392,7 @@ internal fun PackageDialog(
             finally { refreshing = false }
         }
     }
-    if (importSetup) {
+    if (importSetup && guest == null) {
         AlertDialog(onDismissRequest = { importSetup = false },
             title = { Text(t.importScripts) },
             text = { Text(t.importDetail + "\n\n" + target.runtime) },
@@ -372,6 +403,7 @@ internal fun PackageDialog(
             dismissButton = { TextButton(onClick = { importSetup = false }) { Text(L.common.cancel) } })
     }
     ToolDialog(title, onClose) {
+        if (guest != null) ToolNote(target.runtime)
         if (state.busy && state.task == "files") LinearProgressIndicator(Modifier.fillMaxWidth())
         if (refreshing) LinearProgressIndicator(Modifier.fillMaxWidth())
         val scroll = remember(category, overview) { androidx.compose.foundation.lazy.LazyListState() }
@@ -382,7 +414,7 @@ internal fun PackageDialog(
                         TextButton(onClick = { selectCategory(null) }, modifier = Modifier.weight(1f).searchableSetting(
                             SettingsSection.ANDROID_DEV, L.androiddev.tools.categories)) { Text(t.categories) }
                     } else {
-                        Text(target.runtime.substringBefore(" · "), modifier = Modifier.weight(1f),
+                        Text(if (guest == null) target.runtime.substringBefore(" · ") else t.versions, modifier = Modifier.weight(1f),
                             style = MaterialTheme.typography.labelLarge)
                     }
                     if (category != ToolGroup.JDK && catalog.timestamp > 0L) {
@@ -401,7 +433,7 @@ internal fun PackageDialog(
                         SettingsSection.ANDROID_DEV, L.androiddev.tools.catalogInfo)) { Icon(Icons.Default.MoreVert, t.catalogInfo) }
                 }
                 if (details) {
-                    DetailLine(t.active, target.runtime)
+                    Text(target.runtime, style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary)
                     DetailLine(t.setupTarget, target.sdk)
                     if (catalog.timestamp > 0L) ToolNote("${t.cache} · ${DateFormat.getDateTimeInstance().format(Date(catalog.timestamp))}")
                     ToolNote(t.separate)

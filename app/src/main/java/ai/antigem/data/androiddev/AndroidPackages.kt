@@ -49,7 +49,7 @@ internal data class ToolPackage(
     }
 
     // Keep in sync with android_install_ndk. The installer also checks the actual AndroidVersion.txt.
-    private val armLlvm = when (version.substringBefore('.')) {
+    val armLlvm = when (version.substringBefore('.')) {
         "27" -> 18
         "28" -> 19
         "29" -> 21

@@ -5,7 +5,6 @@ import ai.antigem.data.ide.RunCommand
 import ai.antigem.data.preferences.AuthPreferences
 import ai.antigem.i18n.L
 import ai.antigem.ui.settings.DetailLine
-import ai.antigem.ui.settings.PackageDialog
 import ai.antigem.ui.settings.ToolNote
 import ai.antigem.ui.settings.ToolProjectDetails
 import androidx.compose.foundation.layout.*
@@ -34,7 +33,6 @@ internal fun rememberBuildReview(): (RunCommand?, () -> Unit) -> Unit {
         var checking by remember { mutableStateOf(true) }
         var env by remember { mutableStateOf<ToolEnvironment?>(null) }
         var project by remember { mutableStateOf<AndroidProject?>(null) }
-        var packages by remember { mutableStateOf(false) }
         val state by AndroidDevManager.state.collectAsState()
         LaunchedEffect(request) {
             try {
@@ -57,9 +55,7 @@ internal fun rememberBuildReview(): (RunCommand?, () -> Unit) -> Unit {
         val disabled = snapshot != null && AndroidBuildCheck.downloadDisabled(request.command.command, snapshot, project)
         val blocked = checking || snapshot == null || missing.isNotEmpty() || conflict ||
             snapshot.legacyOverride || !disabled || (guest == null && state.busy) || !workspace.canRun
-        if (packages) {
-            PackageDialog(emptyList(), state, request.command.folder) { pending = null }
-        } else AlertDialog(
+        AlertDialog(
             onDismissRequest = { pending = null },
             title = { Text(t.confirmRun) },
             text = {
@@ -71,7 +67,7 @@ internal fun rememberBuildReview(): (RunCommand?, () -> Unit) -> Unit {
                         if (conflict) ToolNote(t.conflict, true)
                         if (snapshot != null && !disabled) ToolNote(t.enableGuard, true)
                         if (blocked && guest != null) ToolNote(L.droidspaces.runTools, true)
-                        if (blocked && guest == null) OutlinedButton(onClick = { packages = true }, enabled = !state.busy) { Text(t.openVersions) }
+                        if (blocked && guest == null && snapshot != null && missing.isEmpty()) ToolNote(L.droidspaces.packagePath)
                         if (guest == null) ToolNote(t.runHint)
                         ToolProjectDetails(project, snapshot)
                     }

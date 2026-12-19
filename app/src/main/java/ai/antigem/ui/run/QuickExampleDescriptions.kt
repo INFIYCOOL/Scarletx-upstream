@@ -124,5 +124,58 @@ internal fun exampleDescription(id: String): String = when (id) {
     "docker-compose" -> L.quick.hintDockerCompose
     "docker-ports" -> L.quick.hintDockerPorts
     "docker-status" -> L.quick.hintDockerStatus
+    "codex-start" -> L.quick.codexCliStart
+    "codex-prompt" -> L.quick.codexCliPrompt
+    "codex-directory" -> L.quick.codexCliDirectory
+    "codex-resume" -> L.quick.codexCliResume
+    "codex-last" -> L.quick.codexCliLast
+    "codex-all" -> L.quick.codexCliAll
+    "codex-fork" -> L.quick.codexCliFork
+    "codex-agents" -> L.quick.codexCliAgents
+    "codex-exec" -> L.quick.codexCliExec
+    "codex-review" -> L.quick.codexCliReview
+    "codex-base" -> L.quick.codexCliBase
+    "codex-login" -> L.quick.codexCliLogin
+    "codex-auth" -> L.quick.codexCliAuth
+    "codex-doctor" -> L.quick.codexCliDoctor
+    "codex-mcp" -> L.quick.codexCliMcp
+    "codex-plugins" -> L.quick.codexCliPlugins
+    "codex-features" -> L.quick.codexCliFeatures
+    "codex-version" -> L.quick.codexCliVersion
+    "codex-help" -> L.quick.codexCliHelp
+    "codex-update" -> L.quick.codexCliUpdate
+    "codex-chat-status" -> L.quick.codexChatStatus
+    "codex-chat-usage" -> L.quick.codexChatUsage
+    "codex-chat-plan" -> L.quick.codexChatPlan
+    "codex-chat-goal" -> L.quick.codexChatGoal
+    "codex-chat-review" -> L.quick.codexChatReview
+    "codex-chat-diff" -> L.quick.codexChatDiff
+    "codex-chat-init" -> L.quick.codexChatInit
+    "codex-chat-mention" -> L.quick.codexChatMention
+    "codex-chat-model" -> L.quick.codexChatModel
+    "codex-chat-permissions" -> L.quick.codexChatPermissions
+    "codex-chat-skills" -> L.quick.codexChatSkills
+    "codex-chat-mcp" -> L.quick.codexChatMcp
+    "codex-chat-plugins" -> L.quick.codexChatPlugins
+    "codex-chat-apps" -> L.quick.codexChatApps
+    "codex-chat-agents" -> L.quick.codexChatAgents
+    "codex-chat-subagents" -> L.quick.codexChatSubagents
+    "codex-chat-ps" -> L.quick.codexChatPs
+    "codex-chat-warnings" -> L.quick.codexChatWarnings
+    "codex-chat-daemon" -> L.quick.codexChatDaemon
+    "codex-chat-config" -> L.quick.codexChatConfig
+    "codex-chat-debug-config" -> L.quick.codexChatDebugConfig
+    "codex-chat-statusline" -> L.quick.codexChatStatusline
+    "codex-chat-theme" -> L.quick.codexChatTheme
+    "codex-chat-compact" -> L.quick.codexChatCompact
+    "codex-chat-recap" -> L.quick.codexChatRecap
+    "codex-chat-copy" -> L.quick.codexChatCopy
+    "codex-chat-export" -> L.quick.codexChatExport
+    "codex-chat-rename" -> L.quick.codexChatRename
+    "codex-chat-resume" -> L.quick.codexChatResume
+    "codex-chat-fork" -> L.quick.codexChatFork
+    "codex-chat-side" -> L.quick.codexChatSide
+    "codex-chat-new" -> L.quick.codexChatNew
+    "codex-chat-quit" -> L.quick.codexChatQuit
     else -> ""
 }

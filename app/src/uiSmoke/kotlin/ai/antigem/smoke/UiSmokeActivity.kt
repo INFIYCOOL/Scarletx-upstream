@@ -3,6 +3,14 @@ package ai.antigem.smoke
 import ai.antigem.data.androiddev.*
 import ai.antigem.data.androiddev.AndroidDevManager.Component
 import ai.antigem.data.daemon.ProjectItem
+import ai.antigem.data.local.LinuxRuntime
+import ai.antigem.data.local.droidspaces.*
+import ai.antigem.ui.settings.GuestToolsDialog
+import ai.antigem.ui.components.GuestOptionsPanel
+import ai.antigem.ui.settings.PackageTargets
+import ai.antigem.ui.settings.LinuxPackagesDialog
+import ai.antigem.data.local.chroot.ChrootInstall
+import ai.antigem.i18n.L
 import ai.antigem.i18n.LanguageManager
 import ai.antigem.theme.ThemeManager
 import ai.antigem.ui.ide.WorkspaceAction
@@ -54,10 +62,12 @@ class UiSmokeActivity : ComponentActivity() {
     }
 }
 
-private fun inventory(): ToolInventory {
+private fun inventory(os: GuestSystem = GuestSystem.NOBLE): ToolInventory {
     val target = ToolTarget("Ubuntu 26.04 · UI test", "/opt/antigem/android-sdk", true)
     val sdk = target.sdk
     val inventory = listOf(
+        "META\tuser\t${os.id}", "META\tos\t${os.label}", "META\tosId\t${os.id}",
+        "META\tosVersion\t${os.version}", "META\taptLlvm\t18,19", "META\tfreeKiB\t12582912",
         "META\tarch\taarch64", "META\tsdk\t$sdk", "META\tsdkDirectory\tpresent", "META\tcommandLine\tready",
         "META\tsystemCmake\t4.2.3", "META\tprofile\t.profile", "META\tprofileDigest\tnone", "VAR\tHOME\tdir\t/home/demo",
         "PKG\tjdk;21\t21\t/jdk21\t/bin/javac\tpresent", "PKG\tjdk;17\t17\t/jdk17\t/bin/javac\tpresent",
@@ -107,7 +117,56 @@ private fun SmokePages(onTheme: () -> Unit, onLanguage: () -> Unit) {
             if (result.isNotEmpty()) Text(result)
             if (page.isNotBlank()) TextButton(onClick = home) { Text("Home") }
             when (page) {
+                "Container", "Live" -> {
+                    val running = page == "Live"
+                    val guest = Droidspaces.Container("debian-13", if (running) 555 else null, profile = GuestSystem.TRIXIE)
+                    var snapshot by remember {
+                        mutableStateOf(GuestOptions("sample", GuestSettings("debian-13", "", 0, listOf("sdcard")),
+                            true, GuestSettings.folders, true, 64L shl 30, 2L shl 30, 130L shl 30,
+                            1L shl 30, 1797606000L))
+                    }
+                    GuestOptionsPanel(guest, "/home/ubuntu/projects", { snapshot }, {
+                        if (!running) null else GuestVitals("15m 20s", "172.29.2.15", 22440, 0, 3,
+                            64000000, 60000000, "running", mapOf("/home/debian/projects" to "rw", "/sdcard" to "ro"),
+                            listOf("1 systemd", "55 systemd-logind"))
+                    }, { action, before, edit, _ ->
+                        if (action == GuestAction.SAVE) snapshot = before.copy(settings = edit)
+                        result = "UI test · $action"
+                    }, home)
+                }
+                "Packages" -> {
+                    val local = ChrootInstall("/data/local/antigem/ubuntu-26.04", "Ubuntu 26.04", "Ubuntu",
+                        "aarch64", "ubuntu", 10459, "test", 0, false)
+                    val running = Droidspaces.Container("debian-13", 555, profile = GuestSystem.TRIXIE)
+                    var chosen by remember { mutableStateOf<GuestTools?>(null) }
+                    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()),
+                        verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                        Text(L.droidspaces.chooseSystem, style = MaterialTheme.typography.titleLarge)
+                        Text(L.droidspaces.packageIntro)
+                        PackageTargets(LinuxRuntime.Ubuntu(local), listOf(local),
+                            listOf(running, Droidspaces.Container("ubuntu-2404")), null, false, false, null,
+                            {}, { result = it.key }) { row ->
+                            if (row.pid != null) chosen = GuestTools(LinuxRuntime.Guest(row,
+                                requireNotNull(row.managed).account), ProjectsShare("/data/local/antigem/test", "ubuntu", 10459))
+                            else result = L.droidspaces.packageStart
+                        }
+                        Text(result)
+                    }
+                    chosen?.let { tools ->
+                        LinuxPackagesDialog(tools.guest, false, true, { result = it.packages.joinToString() },
+                            { chosen = null }) { done ->
+                            val snapshot = remember { inventory(GuestSystem.TRIXIE) }
+                            GuestToolsDialog(tools, ToolInventory(tools.target, snapshot.environment, snapshot.catalog, null), done)
+                        }
+                    }
+                }
                 "Workspaces" -> WorkspacePreview(onLanguage)
+                "DS Tools" -> {
+                    val guest = LinuxRuntime.Guest(Droidspaces.Container("test-2404", 312, profile = GuestSystem.NOBLE),
+                        GuestSystem.NOBLE.account)
+                    val tools = GuestTools(guest, ProjectsShare("/data/local/antigem/test", "ubuntu", 10459))
+                    GuestToolsDialog(tools, ToolInventory(tools.target, data.environment, data.catalog, null), home)
+                }
                 "IDE" -> {
                     WorkspaceHome(ProjectItem("Project", folder), WorkspaceAction.entries, select,
                         Modifier.fillMaxWidth().weight(1f))
@@ -140,7 +199,7 @@ private fun SmokePages(onTheme: () -> Unit, onLanguage: () -> Unit) {
                         TextButton(onClick = onTheme) { Text("Dark / Light") }
                         TextButton(onClick = onLanguage) { Text("EN / DE · ${LanguageManager.currentId}") }
                     }
-                    for (label in listOf("Workspaces", "NDK", "SDK", "JDK", "Tools", "PATH", "Progress", "Commands", "Run", "IDE")) {
+                    for (label in listOf("Container", "Live", "Packages", "Workspaces", "DS Tools", "Commands", "Run", "NDK", "SDK", "JDK", "Tools", "PATH", "Progress", "IDE")) {
                         OutlinedButton(onClick = { page = label; result = "" }, modifier = Modifier.fillMaxWidth()) { Text(label) }
                     }
                 }

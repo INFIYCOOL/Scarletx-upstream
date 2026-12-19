@@ -1,8 +1,40 @@
 # Mehrere Linux-Container und Pakete in AntiGem
 
-17.12.2026 · `standalone` und `standalone-dev` auf Basis von 2.0.9 Final · [Gerätetest](antigem-teststand.md) · [Roadmap](antigem-droidspaces-plan.md)
+19.12.2026 · `standalone-dev` auf Basis von 2.0.9 Final · [Gerätetest](antigem-teststand.md) · [Roadmap](antigem-droidspaces-plan.md)
 
 **Dein vorhandenes Ubuntu bleibt erhalten.** Unter **Where agents run → Droidspaces-Engine** hat jeder Gast eine eigene Zeile. Der Name ist entscheidend, denn zwei Instanzen derselben Ubuntu-Version können gleichzeitig laufen. Die App benötigt die separate Droidspaces-APK nicht.
+
+## Containeroptionen
+
+Unter **Where agents run → Droidspaces-Engine** den Namen antippen und **Containeroptionen** öffnen. Das funktioniert auch im Stillstand. Es öffnet weder eine Shell noch ändert es den Workspace. Für die Bedienung muss das AntiGem-Linux ausgewählt sein, dessen Projektordner bei der Einrichtung zugeordnet wurde. Auch das erste Canary-Ubuntu mit dem Namen `ubuntu-2404` wird erkannt.
+
+| Ich möchte … | So geht es |
+|---|---|
+| die aktuelle Auslastung sehen | Beim laufenden Gast zeigt die Übersicht PID, systemd-Zustand, Laufzeit, IPv4, RAM, wirksames RAM-Limit, CPU und freien Platz im Gast. Der runde Pfeil fragt den aktuellen Stand erneut ab. |
+| sehen, was im Gast läuft | **Prozesse** zeigt bis zu 100 PIDs und Programmnamen aus der Sicht des Linux-Kontos. Auch kurzlebige Prozesse der Abfrage können auftauchen. Befehlsargumente bleiben ausgeblendet. |
+| Änderungen vornehmen | Arbeit speichern, einen verbundenen IDE-Workspace trennen, zurück zur Gastkarte und diesen Gast stoppen. Die Bestätigung zeigt Name, PID und offene Gastterminals. Ein Stopp beendet auch laufende Dienste und Builds. **Container neu starten** verbindet Stopp und manuellen Start. |
+| den Rechnernamen oder DNS ändern | **System und Netzwerk** öffnen. Der Hostname ändert den Namen in Linux. Der Container behält seine Kennung. Bis zu drei IPv4-Adressen durch Kommas trennen oder das Feld für die Vorgabe der Engine leeren. NAT und Isolation bleiben erhalten. |
+| den Speicherverbrauch begrenzen | Auf unterstützten Kerneln im selben Menü das RAM-Limit in MiB eintragen. Das Feld leeren, um die Grenze aufzuheben. Bei Builds genügend Platz für Gradle und Compiler lassen. Nach dem Start das aktive Limit in der Übersicht prüfen. |
+| Werkzeuge installieren | **Einstellungen → Pakete und Werkzeuge** öffnen und das gewünschte System wählen. Die Gastkarte enthält einen Hinweis auf diese gemeinsame Auswahl. |
+
+### Freigaben
+
+Das gesamte `~/projects` bleibt an das bei der Einrichtung gewählte AntiGem-Linux gebunden. Wer im Gast dort Dateien löscht, löscht sie auch im Chroot. Die angezeigte Quelle und das Ziel `/home/ubuntu/projects` oder `/home/debian/projects` helfen beim Vergleich.
+
+Im angehaltenen Gast unter **Freigaben** den gesamten Android-Speicher über `/sdcard` oder einzelne vorhandene Ordner wählen. Für **Download** ist das Ziel zum Beispiel `/mnt/Download`. Die erste Einzelauswahl entfernt das Häkchen bei `/sdcard`. Mit allen Häkchen aus trennt man die Android-Freigaben. **Speichern**, die Auswahl prüfen und bestätigen. Anschließend den Gast starten und die Ansicht erneut öffnen.
+
+Android-Freigaben sind schreibgeschützt. Android kann zusätzlich das Lesen einschränken. Die laufende Ansicht prüft den Einhängepunkt und ob das normale Linux-Konto den Ordner auflisten kann und Schreibrechte meldet. Einzelne Dateien können weitere Einschränkungen haben. Für den Projektordner gibt es auf der Gastkarte zusätzlich den echten Schreibtest mit temporärer Datei.
+
+### Sicherung und Wiederherstellung
+
+**Jeder Image-Gast hat einen lokalen Sicherungsplatz.** Das Abbild enthält die Linux-Konten, private Daten, installierte Programme und alle Dateien innerhalb des Gastdateisystems. Die Konfiguration und extern eingebundene Ordner wie `~/projects` und `/sdcard` bleiben beim Wiederherstellen auf ihrem aktuellen Stand. Sichere Projekte zusätzlich. Die lokale Kopie kann bei einem Verlust des Handys oder des gesamten Gastverzeichnisses ebenfalls verloren gehen.
+
+1. Den Gast stoppen und **Containeroptionen → Sicherung und Wiederherstellung** öffnen. Der belegte Platz auf dem Handy kann viel kleiner als die maximal mögliche Abbildgröße sein. Für den Vorgang braucht es Platz für eine weitere Kopie.
+2. **Sicherung erstellen** wählen, bestätigen und die App geöffnet lassen. Erst nach der Prüfung erscheinen Datum und Größe. Für das Ersetzen einer vorhandenen Sicherung den exakten Containernamen eintippen.
+3. Zum Zurücksetzen **Linux wiederherstellen** wählen. Dabei gehen nach der Sicherung im Gast entstandene Änderungen verloren. Namen eingeben, bestätigen und erst nach Erfolg wieder starten. Die Sicherung bleibt erhalten.
+4. **Sicherung löschen** entfernt nach Namensbestätigung nur die lokale Kopie. Der Container bleibt bestehen.
+
+Der Helfer aus der APK arbeitet im privaten Gastverzeichnis. Er sperrt den Start in AntiGem, prüft Zustand und Abbild vor dem Austausch erneut und kopiert nur belegte Bereiche. Die Kopie `.antigem-rootfs.v1` enthält am Ende eine Prüfsumme. Sie ist für die Wiederherstellung desselben Gasts vorgesehen und enthält sensible Daten. Verzeichnisinstallationen erhalten keine Abbildaktionen. Für eine portable Sicherung, Größenänderung oder Migration ist ein eigener Ablauf vorgesehen.
 
 ## Einen weiteren Gast erstellen
 
@@ -81,20 +113,27 @@ Der zweite Ubuntu-Gast im Gerätetest meldete den vergebenen Namen, Ubuntu 24.04
 
 ## Pakete und Werkzeuge
 
-Unter **Where agents run → gewünschte Installation → Verwalten → Pakete und Werkzeuge** die Zielzeile prüfen. Im Gast stehen Benutzer, Name und Prozesskennung, im Chroot Name und Pfad. Für einen Gast zuerst den Container starten.
+Öffne **Einstellungen → Pakete und Werkzeuge** oder **Settings → Packages and tools**. Dieser Eintrag ersetzt „Android Development“. Wähle zuerst ein Ziel. Die Auswahl gilt für diese Ansicht. Sie ändert weder deinen Standard noch den IDE-Workspace oder eine laufende Shell.
+
+- **AntiGem Linux** listet registrierte Installationen mit Benutzer und Pfad. Der Zusatz „Lokaler Standard“ markiert die lokale Standardumgebung. Bei Termux als Standard gibt es einen eigenen PRoot-Einstieg.
+- **Droidspaces** zeigt Name, Distribution und Status. Ein laufender Gast hat eine PID. Für einen angehaltenen Gast fragt die App vor dem Start nach. Er läuft nach dem Schließen des Menüs weiter. Die Schaltfläche zum Aktualisieren liest die Liste neu ein.
+- **Ziel wechseln.** Schließe die Paketansicht und tippe ein anderes System an. Eine unbestätigte Paketauswahl wird verworfen. Bei geänderter PID, anderem Konto oder abweichender Projektfreigabe musst du das Ziel erneut prüfen.
 
 | Bereich | Was du dort findest |
 | --- | --- |
+| [Build-Werkzeuge](#build-werkzeuge) oben | SDK-Plattformen, Build-Tools, NDK, CMake, JDK und die Einrichtung für Flutter und Node.js |
 | Linux | Grundlagen, Git und SSH, Archive, Dateiverwaltung, Netzwerkdiagnose, eigene APT-Paketnamen und Updates |
-| Entwicklung | Compiler, Python, Node.js, Go, Rust, Clang und Ninja |
-| Android | APT-Pakete wie adb und fastboot, die Build-Umgebung und im aktiven Chroot die Android-Einrichtung mit Versionsauswahl und Werkzeugprüfung |
+| Entwicklung | Compiler, Python, Node.js, Go, Rust, Clang und Ninja. Beim lokalen Standard zusätzlich die Einrichtung von REA |
+| ADB · USB | Pakete der Distribution für adb, fastboot und USB |
 | Docker | Docker Engine, Compose und Podman mit Hilfsprogrammen |
 
 Die Auswahl bleibt beim Wechsel der Gruppen erhalten. Vor dem Start die zusammengefasste Liste prüfen. Paketquellen und Versionen hängen vom jeweiligen System ab. Die App kann Pakete zur Installation anfordern. Für laufende Containerdienste im Gast müssen auch Kernel, cgroups, Speicher- und Netzwerktreiber passen. Paketskripte können Dienste starten. Die Auswahl ändert die Isolationsstufe des Gasts nicht.
 
 Im Gast **sudo-Passwort einrichten** öffnen und das eigene Passwort dort zweimal eingeben. Es gibt kein allgemeines AntiGem-Passwort. Bei einer Paketaktion öffnet AntiGem ein separates Terminal für `sudo` und APT. Passwort nur dort eingeben. Die App speichert es nicht. Gast-APT verweigert Paketentfernungen und verwendet keine automatische Zustimmung. Bei einer einzelnen Installation kann APT selbst ohne weitere Rückfrage fortfahren. Der privilegierte Modus ändert die Isolation gegenüber Android. Auch in diesem Modus bleibt die Paketverwaltung an das Gastkonto gebunden.
 
-**Check the tools** ruft die Android-Diagnose auf. Deshalb liegt die Prüfung in der Gruppe **Android**. Für das aktive Chroot führt der Einstieg unter **Android Development** in dieselbe Verwaltung. Projektanforderungen, Test-Builds und IDE-Einstellungen bleiben auf der Entwicklungsseite. Termux behält seinen bisherigen Ablauf.
+**Check the tools** liegt bei den Build-Werkzeugen des lokalen Standards. Dort bleiben auch Projektprüfung und Test-APKs. Für ein anderes registriertes Ubuntu kann die Prüfung der Werkzeuge diese Chroot starten. Sie verwendet den eigenen Linux-Benutzer und die gebündelten Skripte. Bei einer Altinstallation ohne bekannte Benutzerkennung muss die Verwaltung zuerst das System erkennen. Eine Gast-IDE ist für die Versionsauswahl entbehrlich. Sie liefert zusätzliche Angaben aus dem geöffneten Projekt.
+
+**Verwaltung und Installation.** Passwort, Freigaben und Containerverwaltung bleiben unter „Where agents run“. ADB Connect übernimmt weiterhin das Koppeln, die REA-Seite verwaltet Agentenzugriff und Werkzeuggruppen. REA und die Reparatur der Telefon-ADB-Verbindung sind an den lokalen Standard gebunden. Bei Termux stehen die REA- und ADB-Einrichtung direkt unter der Zielzeile. Im Servermodus bietet die Paketverwaltung nur den Bereich **Server · ADB** an. Die Ersteinrichtung neuer Systeme, Agenten, Plugins und der Desktop behalten ihre eigenen Abläufe.
 
 ## Die IDE mit einem Gast verbinden
 
@@ -166,6 +205,16 @@ Zum Vergleichen kannst du Codex in jedem Fenster bitten, `pwd`, `cat /etc/os-rel
 
 ### Build-Werkzeuge
 
-Vorschläge und Projektprofile kommen aus der gewählten Umgebung. Die Prüfung verwalteter Android-Befehle verwendet die Werkzeuge im Gast. Ein Verweis in `local.properties` kann nur in einem der Systeme gültig sein. Der vollständige Installer mit Versionsauswahl für SDK, NDK, CMake und Flutter bleibt vorerst beim bisherigen Ubuntu. Der separate Chroot-Installer kann fehlende Gastpakete nicht beheben.
+**Einstellungen → Pakete und Werkzeuge → System auswählen → Build-Werkzeuge · SDK, NDK, CMake, JDK**. Der große Knopf steht direkt unter der Zielzeile. Nach der Einrichtung einen zuvor blockierten Build selbst erneut starten.
+
+1. Im Gast zuerst über dessen Verwaltung das **sudo-Passwort** für das angezeigte Konto einrichten. Bei Ubuntu heißt es `ubuntu`, bei Debian `debian`.
+2. Bei einem frischen Gast **System vorbereiten und APT aktualisieren** wählen. Die Grundpakete enthalten unter anderem Git, Python, zip und unzip. Der aktualisierte Paketindex liefert die JDK-Versionen. Nach dem Abschluss das private Terminal schließen. Die App prüft die Werkzeuge noch einmal als Gastbenutzer.
+3. **Build-Werkzeuge und Versionen** öffnen. Bei Bedarf den Android-Katalog laden. Für ein leeres SDK die angebotenen Kommandozeilenwerkzeuge und ein passendes JDK ab 17 mit auswählen. Die Projektvorgaben bestimmen die Plattform, Build-Tools und gegebenenfalls NDK und CMake. Mehrere Versionen sind möglich. Eine verbundene Gast-IDE liefert nur die Anforderungen des eigenen Projekts.
+4. **Installation prüfen** zeigt Pakete, Abhängigkeiten, Speicher und Lizenzen. Nach **Auswahl installieren** das Passwort ausschließlich bei der sudo-Abfrage eingeben. Die Werkzeugeinrichtung installiert ihre APT-Abhängigkeiten nach der Bestätigung automatisch. Das Terminal bis zum Ende geöffnet lassen. Bei einer geänderten Prozesskennung, einem anderen Konto oder einer geänderten Freigabe den Gast erneut öffnen und die Auswahl prüfen.
+5. In einem neuen Gast-Tab mit `command -v javac`, `java -version`, `command -v adev` und `printf '%s\n' "$ANDROID_HOME"` prüfen. OpenJDK liegt unter `/usr/lib/jvm`. Das SDK liegt im Gast unter `/opt/antigem/android-sdk`. Ein vorhandenes `adev` benötigt für Builds zusätzlich das SDK. Das gemeinsam genutzte `~/projects` enthält den Quellcode. Ein absoluter Pfad in `local.properties` kann nur in einem der Systeme gültig sein.
+
+**Warum Debian eigene Prüfungen braucht.** Beide Systeme verwenden APT. Die App prüft die Distributionskennung und Version in `/etc/os-release` sowie das Konto passend zum installierten Profil. Für Docker Compose heißt das Paket in der Debian-Auswahl `docker-compose`, in der Ubuntu-Auswahl `docker-compose-v2`. Die lokale APT-Liste liefert die angebotenen JDK-Versionen. Im Test mit Debian 13 waren es Java 21 und 25. Die ARM64-Anpassung für NDK 27, 28 und 29 verlangt Clang, LLD und LLVM in Version 18, 19 beziehungsweise 21. Fehlt das passende Pakettrio, bleibt die Version unter den nicht unterstützten Einträgen mit Begründung sichtbar. Aktualisiere bei veraltetem Index zuerst APT. Eine andere NDK-Version wird nie automatisch als Ersatz gewählt.
+
+**Optionale Werkzeuge.** Node.js lädt nvm nach. Flutter verwendet den Stable-Kanal und benötigt Java und die SDK-Kommandozeilenwerkzeuge. Die zusätzliche Unterstützung für Release-Builds erfordert Flutter. Die Gastansicht der Build-Umgebung ist weiterhin nur zum Lesen gedacht. Der Editor für dauerhafte PATH-Änderungen bleibt beim lokalen System.
 
 Die HTML-Vorschau, die direkte Einbindung der App-Chats und weitere Optionen für Mounts, Sicherungen, Netzwerk, Ressourcen und Desktop sind im [Neun-Schritte-Plan](antigem-droidspaces-plan.md) eingeordnet.

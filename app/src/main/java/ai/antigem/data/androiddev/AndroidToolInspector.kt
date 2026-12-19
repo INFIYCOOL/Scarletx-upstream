@@ -65,7 +65,7 @@ internal object AndroidToolInspector {
         }?.takeIf { runtime == profiles.target }
     }
 
-    private fun inspector(context: Context) =
+    internal fun inspector(context: Context) =
         context.assets.open("android-tools/inspect.sh").bufferedReader().use { it.readText() }
 
     suspend fun guestEnvironment(context: Context, opened: LinuxRuntime.Guest?): EnvironmentReport =

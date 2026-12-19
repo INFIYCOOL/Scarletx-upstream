@@ -1,6 +1,6 @@
 # Schnellbefehle und SSH in AntiGem Dev
 
-Stand 16.12.2026 · [IDE](antigem-ide.md) · [Build-Umgebung](antigem-build-tools.md) · [Gitea Actions](antigem-gitea.md)
+Stand 18.12.2026 · [IDE](antigem-ide.md) · [Build-Umgebung](antigem-build-tools.md) · [Gitea Actions](antigem-gitea.md)
 
 ## 1. Schnellbefehle verwenden
 
@@ -19,7 +19,7 @@ Im Terminal den **Blitz links neben dem Sitzungsnamen** antippen. Die Leiste lä
 
 Für kleine Bedienelemente **Blitz → Zahnrad → Größere Tippflächen** aktivieren. Der Blitz hat dann 60 statt 48 dp Tippfläche. Zum Tab-Wechsel bleiben 8 dp Abstand. Die Kategoriezeilen wachsen von mindestens 56 auf 68 dp. Die Mindestbreite des Android-Displays kann unverändert bleiben.
 
-- Eine frische Sammlung enthält **141 Vorlagen**. Beim Wechsel von Beta 6 kommen einmalig 121 hinzu. Bearbeitete Einträge, Favoriten und früher gelöschte Beispiele behalten ihren Zustand. **Zahnrad → Fehlende Beispiele wiederherstellen** ergänzt fehlende Vorlagen.
+- Eine frische Sammlung enthält **194 Vorlagen**. Die beiden Codex-Kategorien ergänzen die bisherigen 141 Vorlagen einmalig. Bearbeitete Einträge, eigene Kürzel, Favoriten und früher gelöschte Beispiele behalten ihren Zustand. **Zahnrad → Fehlende Beispiele wiederherstellen** ergänzt fehlende Vorlagen.
 - Mit **+** einen Befehl in der geöffneten Kategorie anlegen. **Neue Kategorie** ist auf der Startseite erreichbar. Die Suche dort berücksichtigt auch Kurzbeschreibungen und Kategorienamen. **Zuletzt verwendet** merkt sich die letzten 15 unterschiedlichen Vorlagen beim Kopieren, Einfügen oder Ausführen. Eingegebene Einzelwerte werden dabei nicht in den Verlauf geschrieben.
 - **Global** gilt für alle Projekte. **Dieser Ordner** gilt für die Kombination aus Ziel und Projektpfad. Eine Ordner-Variable hat Vorrang vor der gleichnamigen globalen Variable. Im Terminal bestimmt das aktive IDE-Projekt die Sammlung. Ein `cd` im Terminal ändert den Arbeitsordner der Shell unabhängig davon.
 - Das Terminal fügt mit **Einfügen** nur eine Zeile ein. Erst die Eingabetaste sendet sie an die Shell. Vor dem Einfügen prüfen, ob eine leere Eingabezeile bereitsteht. In Run und der IDE startet **Ausführen** nach Prüfung des Ziels den Befehl. Dort funktionieren auch mehrzeilige Vorlagen.
@@ -35,12 +35,22 @@ Nach dem Update einen **neuen Bash-Tab** im Ubuntu-Chroot oder in der lokalen Ba
 | `/git`, `/gitea`, `/ssh` | Jeweilige Kategorie |
 | `/linux`, `/files`, `/android` | System, Dateien oder Android-Werkzeuge |
 | `/qnap`, `/docker`, `/personal` | NAS, Container oder eigene Befehle |
+| `/codex`, `/codex resume` | 20 Codex-Befehle für die Shell oder nur die Vorlagen zum Fortsetzen |
+| `/codex-chat`, `/codex-chat plan` | 33 Befehle für die Eingabe in einer laufenden Codex-Sitzung oder nur passende Treffer |
 | `/qnap status` | Nur passende NAS-Befehle |
 | `/q '@Mein NAS: status'` | Suche in der eigenen Kategorie „Mein NAS“. Im Suchfeld des Blitzmenüs `/q @Mein NAS: status` ohne Anführungszeichen verwenden. |
 
 Die Kürzel stehen unter den Kategorienamen. Für eigene Kategorien dient `/q @Name` als Einstieg. In Bash sind das gewöhnliche Argumente. Suchtexte mit Sonderzeichen in einfache Anführungszeichen setzen. Eine Shell wertet beispielsweise `$`, `;` und `*` schon beim Eingeben aus. Vertrauliche Werte gehören weder in die Suche noch in den Shell-Verlauf.
 
 Die App stellt Bash die Kürzel beim ersten Prompt bereit. Bestehende Pfade oder Funktionen gleichen Namens behalten Vorrang. `type -t /git` sollte im neuen Tab `function` ausgeben. Die App bearbeitet weder `.bashrc` noch `.profile`. Ein eigenes Profil kann den Startbefehl ersetzen. In anderen Shells und über SSH lassen sich die Kürzel im Suchfeld der Blitz-Startseite verwenden.
+
+### Codex im Terminal
+
+1. **Am Bash-Prompt** im gewünschten Ubuntu das Blitzmenü öffnen und **Codex CLI** wählen. Mit `codex --version` lässt sich prüfen, ob Codex dort erreichbar ist. `codex resume` öffnet die Sitzungsauswahl. `codex resume --all` erweitert die Suche auf andere Projektordner desselben Codex-Profils. Geteilte Projektdateien allein teilen keine Chats.
+2. **Im laufenden Codex** das Eingabefeld leeren. Über **Blitz → Codex Chat** beispielsweise `/status`, `/skills`, `/plan` oder `/mcp` wählen. Beschreibung lesen, **Einfügen** antippen und die Eingabe in Codex mit Enter bestätigen. Die Vorschau lässt sich auch in der IDE öffnen und kopieren. Für Chatbefehle gibt es dort keinen Shell-Start und in Bash keine Direktausführung.
+3. **Die Listen filtern.** In einem neuen Bash-Tab öffnen `/codex` und `/codex-chat` die Kategorien. Sobald Codex selbst die Eingabe übernimmt, das Blitzmenü verwenden. Eigene gleichnamige Kürzel behalten Vorrang. Bei Bedarf die Kategorie lange drücken und ein anderes Kürzel eintragen.
+
+Die Auswahl wurde mit `codex --help` der installierten Version 0.178.0 und der [Codex-Befehlsreferenz](https://learn.chatgpt.com/docs/developer-commands?surface=cli) abgeglichen. Der laufende Client zeigt seine verfügbaren Befehle nach Eingabe von `/`. Manche Funktionen hängen von Version, Konto oder aktivierten Optionen ab. Die Vorlage für `codex exec` wählt eine schreibgeschützte Sandbox. Bei fehlender Kernel-Unterstützung kann diese Anfrage scheitern.
 
 ### Eigene Kürzel und ein SSH-Alias
 

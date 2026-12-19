@@ -24,7 +24,17 @@ internal class QuickCommandStore(noBackupDirectory: File) {
     }
 
     suspend fun load(): QuickLibrary = withContext(Dispatchers.IO) {
-        synchronized(lock) { read().also { sizePreference.value = it.largeTargets } }
+        synchronized(lock) {
+            val book = read()
+            // First load after an upgrade also refreshes the alias snapshot for new Bash tabs.
+            if (sizePreference.value == null && file.isFile) {
+                val table = QuickAliases.table(book)
+                if (!shellFile.isFile || shellFile.length() > QuickArchive.LIMIT || shellFile.readText() != table)
+                    replaceFile(shellFile, table.toByteArray())
+            }
+            sizePreference.value = book.largeTargets
+            book
+        }
     }
 
     suspend fun recordUse(item: QuickCommand) = withContext(Dispatchers.IO) {

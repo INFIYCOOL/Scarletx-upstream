@@ -181,7 +181,7 @@ private fun topIcon(section: SettingsSection): Pair<ImageVector, Color> {
         SettingsSection.UTILITIES -> Icons.Outlined.Handyman to c.accentTeal
         SettingsSection.GITHUB -> Icons.Outlined.AccountTree to c.accentAlt
         SettingsSection.REA -> Icons.Outlined.BugReport to c.accentPink
-        SettingsSection.ANDROID_DEV -> Icons.Outlined.Android to c.success
+        SettingsSection.ANDROID_DEV -> Icons.Outlined.Inventory2 to c.success
         SettingsSection.ADB_CONNECT, SettingsSection.ANDROID_AUTOMATION -> Icons.Outlined.PhoneAndroid to c.accentTeal
         SettingsSection.UPDATES -> Icons.Outlined.SystemUpdateAlt to c.info
         SettingsSection.TROUBLESHOOT -> Icons.Outlined.HealthAndSafety to c.warning

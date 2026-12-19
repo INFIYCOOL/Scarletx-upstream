@@ -75,8 +75,15 @@ internal class Droidspaces(
         require(container.pid == null)
         // The user explicitly chose Start. Let Droidspaces load its stored settings.
         try {
-            val check = if (container.managed != null) workspaceGuard(container, share) else ""
-            execute(check + "exec ${named(container)} start >/dev/null", 60_000)
+            val start = "${named(container)} start >/dev/null"
+            val command = if (container.managed == null) "exec $start" else {
+                val check = workspaceGuard(container, share)
+                // guestctl locks the same directory throughout an offline edit or snapshot.
+                // Keep the lock in this shell only, never in the long-lived monitor.
+                check + "{ if [ -x /system/bin/flock ]; then /system/bin/flock -n 9 || exit 48; fi; " +
+                    "$start 9<&-; } 9<'$BASE/Containers/${container.name}'"
+            }
+            execute(command, 60_000)
         } catch (e: Failure) {
             if (e.problem == Problem.FAILED) throw Failure(Problem.START_FAILED)
             throw e
@@ -126,6 +133,9 @@ internal class Droidspaces(
         val output = execute("$command --json info && exec $command run -- /bin/sh -c ${RunCommand.quote(guest)}", 12_000)
         return parseDetails(container, output)
     }
+
+    suspend fun vitals(details: Details, share: ProjectsShare?, options: GuestOptions): GuestVitals =
+        GuestVitals.parse(details.container, execute(GuestVitals.command(details, share, options), 15_000))
 
     /** Verify the selected identity again after a potentially long pause on the picker. */
     suspend fun verify(container: Container, account: Account) {

@@ -307,7 +307,7 @@ private fun ColumnScope.CommandEditor(
     var scope by remember { mutableStateOf(item.project) }
     var alias by remember(item) { mutableStateOf(item.alias) }
     val available = QuickAliases.available(book, alias, commandId = item.id)
-    val canRun = QuickAliases.canRun(item.copy(alias = alias, project = scope, body = body.text))
+    val canRun = QuickAliases.canRun(item.copy(alias = alias, project = scope, body = body.text, category = category))
     // A changed target or command needs an explicit opt-in again.
     var direct by remember(item, alias, scope, body.text) {
         mutableStateOf(item.direct && alias == item.alias && scope == item.project && body.text == item.body)
@@ -449,8 +449,8 @@ private fun ColumnScope.CommandReview(
     val profile = RunConfiguration(name = item.name, command = item.body)
     val file = RunCommand.needsFile(profile)
     val insertable = !file && !item.body.contains("\${workspaceFolder}")
-    val line = if (terminal && insertable) parsed.line(values) else null
-    val command = if (!terminal) parsed.resolve(values, folder, activeFile) else null
+    val line = if ((terminal || item.chatOnly) && insertable) parsed.line(values) else null
+    val command = if (!terminal && !item.chatOnly) parsed.resolve(values, folder, activeFile) else null
     Column(Modifier.weight(1f).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Text(item.name, style = MaterialTheme.typography.titleMedium)
         if (item.subtitle.isNotBlank()) Note(item.subtitle)
@@ -498,7 +498,8 @@ private fun ColumnScope.CommandReview(
             }
         }
         // Only a deliberate tap can change future Bash tabs. Never submit the preview to the live shell.
-        if (guest && terminal) Note(L.droidspaces.preview)
+        if (item.chatOnly) Note(if (terminal) t.codexChatHint else t.codexChatCopyHint)
+        else if (guest && terminal) Note(L.droidspaces.preview)
         else if (terminal && item.alias.isNotEmpty()) {
             if (QuickAliases.canRun(item)) {
                 Row(Modifier.fillMaxWidth().toggleable(item.direct, enabled = !writing, role = Role.Checkbox,
@@ -508,10 +509,10 @@ private fun ColumnScope.CommandReview(
                 }
             } else Note(t.aliasLimited)
         }
-        Note(if (terminal) t.terminalHint else t.runHint)
+        if (!item.chatOnly) Note(if (terminal) t.terminalHint else t.runHint)
         if (terminal && line == null && values.values.none { it.isEmpty() }) Note(t.tooLong, true)
         if (!terminal && file && activeFile == null) Note(L.run.screen.checkRunProfile, true)
-        if (!terminal && onRun == null) Note(t.noShell, true)
+        if (!terminal && !item.chatOnly && onRun == null) Note(t.noShell, true)
         if (changed) Note(t.changed, true)
     }
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -529,7 +530,7 @@ private fun ColumnScope.CommandReview(
         }, enabled = !writing && copy != null, modifier = Modifier.weight(1f).heightIn(min = 48.dp)) {
             Text(L.common.copy)
         }
-        Button(onClick = {
+        if (terminal || !item.chatOnly) Button(onClick = {
             withDefaults {
                 val ok = if (onInsert != null && line != null) onInsert(line)
                     else if (command != null) onRun?.invoke(item.name, command) else false

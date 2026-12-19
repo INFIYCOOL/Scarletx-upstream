@@ -54,6 +54,27 @@ Edit `scripts/changelog_dev.json` and run `python3 scripts/changelog_dev.py` to 
 - Explain Use this, the local default, the active workspace, per-tab choices and how a second Ubuntu affects existing guest project shares.
 - Document a read-only comparison of the Ubuntu 26.04 chroot and the running Ubuntu 24.04 guest with the bundled build environment inspector.
 - Record the signed Workspaces APK, the isolated confirmation and navigation checks, and read-only checks of the guest project shares and tool inventory.
+- Add 20 Codex CLI templates and 33 separate Codex Chat shortcuts with searchable descriptions, insertion or copy only for chat, and a one-time migration that preserves custom aliases, order and deletions.
+- Bind Android Development, the guest package manager and IDE build review to the selected Ubuntu guest. Use a fresh guest inventory for the version picker, dependency checks, storage estimate and license review.
+- Stage the bundled setup scripts with a verified archive, guest PID and account checks, an interactive private sudo terminal and an installation lock. Recheck requested tools as the guest user on return.
+- Add a read-only guest setup fixture and regression tests for guest identity, stale selections, consent, storage and archive handling.
+- Pin the verified English and German guest tools and Codex shortcut translations for Gitea builds.
+- Keep per-guest dialog state in a separate Compose function for Android DEX compatibility and keep the private setup terminal awake during installation.
+- Separate the /copy explanation from the IDE clipboard hint in both languages and identify new guests with no managed build tools.
+- Document Ubuntu guest tool setup, active versus local settings, both Codex menus, verified APK and on-device tests, including the remaining Android SDK license and framework build checks.
+- Bind Android tool setup to the managed Debian or Ubuntu account and OS version. Check LLVM packages from the target APT index before offering ARM64 NDK versions.
+- Add a separate, verified Android setup path for other registered Ubuntu chroots without switching the default or borrowing the active IDE project.
+- Replace the Android Development settings entry with Packages and tools. Choose a registered AntiGem system or managed Droidspaces guest, confirm a stopped guest's start and review packages without changing the workspace.
+- Move APT, build versions, REA setup and ADB installation or repair into the package centre. Keep connection settings and container management separate and point build diagnostics to the shared entry.
+- Bundle android-dev 1.2.8 and update the Gitea pins for the new package screen, target-aware setup messages, and the English and German language files.
+- Keep the selected installation visible in setup and confirmation. Preserve the Termux and server ADB installers, separate local ADB repair from pairing, and describe system CMake, APT and storage correctly on Debian.
+- Translate the remaining German package groups, progress and ADB controls. Test the real shell probe with empty package lists, incomplete LLVM sets and Java runtimes without a compiler.
+- Update the installation guides with the new settings path, Debian prerequisites and the distinction between an installation destination and the current workspace.
+- Document the verified package centre APK, the disposable Debian 13 installation and the separate screen checks for multiple SDK platforms, NDK selection and APT review.
+- Add managed Droidspaces options with offline hostname, DNS, supported RAM limits and read-only Android folder selection. Preserve the shared projects mapping and show actual guest access, resource usage and processes.
+- Create, verify, restore and delete a private sparse image backup per stopped container. Check the guest, source, image and revision again before replacing files. Keep shared projects and container settings outside the backup.
+- Show open guest terminals before Stop or Restart, require disconnecting the guest IDE and lock managed starts during image operations. Include English and German options and a separate UI test fixture.
+- Size the container dialog to its content, show physical usage next to the image limit and reject invalid pasted settings. Recheck the PID after restart and report a backup lock separately from engine deployment.
 
 ## 2.0.9-beta.7
 

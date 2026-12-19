@@ -1,6 +1,66 @@
 # AntiGem Dev ausprobieren und den Build prüfen
 
-Stand 17.12.2026 · [Übersicht](antigem-integration.md) · [Sicherung und Wiederherstellung](antigem-sichern.md) · [Gitea Actions](antigem-gitea.md)
+Stand 19.12.2026 · [Übersicht](antigem-integration.md) · [Sicherung und Wiederherstellung](antigem-sichern.md) · [Gitea Actions](antigem-gitea.md)
+
+## Droidspaces-Containeroptionen auf standalone-dev
+
+**AntiGem-2.0.9-Containers.apk** · ARM64-Debug · `ai.antidev` · Version 2.0.9, Code 169 · Build aus `e3a011ac` · Sprachen `fc4e716` · Android-Plugin `d74a78a`. Das Zertifikat stimmt mit dem Packages-Build überein. Vor dem manuellen Aktualisieren Arbeit sichern und laufende Sitzungen beenden. Das optionale Root-Modul und der X11-Begleiter bleiben unverändert.
+
+Unter **Where agents run → Droidspaces-Engine → Gast → [Containeroptionen](antigem-container-und-pakete.md#containeroptionen)** den Zustand ansehen. Für eine erste eigene Prüfung im laufenden Gast **Freigaben** aufrufen und die Anzeige des Linux-Kontos mit den erwarteten Ordnern vergleichen. Zum Ändern der Optionen und für Sicherungen das Linux vorher stoppen.
+
+| Prüfung am 19.12.2026 | Ergebnis |
+|---|---|
+| Automatisierte Tests | 174 ausgewählte Android-Unit-Tests in 33 Gruppen einschließlich 58 Droidspaces-Tests, 40 Python-Tests und 18 Go-Pakete mit Tests bestanden. |
+| Separater Gerätetest | Debian 13 mit systemd, UID 1000, NAT, 16-GiB-Abbild und eigenem Projektordner. Die geänderten DNS-Server, der Hostname und 768 MiB RAM-Limit waren nach dem Start wirksam. Auch das Zurücksetzen auf die Vorgaben wurde beim erneuten Start geprüft. |
+| Freigaben | Der normale Benutzer konnte Dateien im separaten Projektordner schreiben. Die Einzelfreigabe `/mnt/Download` und danach `/sdcard` waren jeweils schreibgeschützt lesbar. |
+| Lokale Sicherung | Sicherung anlegen, ersetzen, Gast erneut starten, Dateien innen und außen ändern, stoppen und wiederherstellen. Im Linux kehrte der ursprüngliche Inhalt zurück. Im Projektordner blieb die neuere Datei auch nach dem Entfernen des Testgasts erhalten. |
+| Fehlerfälle | Unzulässige Eingaben, veralteter Stand, falscher Bestätigungsname, Änderung am laufenden Gast, Start während der Sicherung, gekürzte Sicherung und Manipulation eines Datenblocks abgewehrt. Das Originalbild blieb bei den Fehlerfällen erhalten. |
+| Vorhandene Installationen | `ubuntu-2404` ohne Profilmarker und `debian-13` mit Profilmarker wurden nur ausgelesen. Beide blieben gestoppt. Konfigurationsprüfsummen und Dateistatus der Abbilder stimmten vor und nach der Abfrage überein. |
+| Virtueller Bildschirm | Separate Vorschau-App mit Testdaten, 1080 × 2340 Pixel bei 295 dpi. Deutsche und englische Ansicht, Freigaben, Bestätigung und Namensprüfung, schreibgeschützte laufende Ansicht und Prozesse geprüft. Vorschau-App und Testbildschirm entfernt. |
+| APK | Signatur, X11-Paar, Archiv, DEX, Bridge-Binaries, Setup-Dateien und 263 Droidspaces-Texte je Sprache geprüft. Der statische ARM64-Helfer aus der APK ist bytegleich mit dem im Gasttest verwendeten Programm. |
+| Datei | 97.809.286 Bytes · SHA-256 `89aec1cb1e652338abe6fe51948262375f073d80f8c34e28f3a983f3f9f87e7d` |
+
+**Grenzen der Prüfung.** Die echte Gaststeuerung und die Oberfläche wurden getrennt getestet. Die installierte Haupt-App blieb unverändert. Damit steht der vollständige Ablauf vom Antippen bis zum Root-Auftrag in der aktualisierten App noch aus. Die lokale Sicherung gilt für den einzelnen Image-Gast. Sie ersetzt keine externe Sicherung von `~/projects` oder dem Handy. Der [Plan](antigem-droidspaces-plan.md#8-lebenszyklus-und-sicherung) nennt die weiteren Funktionen.
+
+## Pakete und Werkzeuge auf standalone-dev
+
+**AntiGem-2.0.9-Packages.apk** · ARM64-Debug · `ai.antidev` · Version 2.0.9, Code 169 · Build aus `84a0e749` · Sprachen `4ea6d63` · Android-Plugin `d74a78a` (1.2.8). Das Zertifikat stimmt mit dem GuestTools-Build überein. Vor dem manuellen Aktualisieren alle Arbeiten speichern und laufende Sitzungen beenden.
+
+Im Menü **Einstellungen → Pakete und Werkzeuge** [ein System wählen](antigem-container-und-pakete.md#pakete-und-werkzeuge). Der Knopf für die [Android-Werkzeuge](antigem-container-und-pakete.md#build-werkzeuge) steht vor den APT-Gruppen. Prüfe bei einem frischen Gast zuerst das sudo-Konto und aktualisiere den Paketindex.
+
+| Prüfung am 18.12.2026 | Ergebnis |
+| --- | --- |
+| Automatisierte Tests | 168 ausgewählte Android-Unit-Tests in 32 Gruppen, darunter 52 für Droidspaces. 40 Python-Tests und Tests in 17 Go-Paketen bestanden. Die Offline-Prüfung des Plugins umfasste auch Wiederholung nach Abbruch und mehrere Versionen. |
+| Separater Gerätetest | Debian 13 Minimal für ARM64 aus dem Droidspaces-Katalog. Eigenes 16-GiB-Abbild, systemd, UID 1000, NAT und separate schreibbare Projektfreigabe. Die App-Aufträge installierten die Grundpakete, `adev`, `adev-new`, OpenJDK 21 und über die normale APT-Auswahl `tree`. Der Gastbenutzer `debian` kompilierte und startete ein Java-Programm. Die wiederholte Einrichtung mit den gebündelten Skripten 1.2.8 meldete den neuen Menüpfad. |
+| Paketangebot | Der Debian-Index enthielt die JDKs 21 und 25. Für die vorgesehenen ARM64-Anpassungen waren die LLVM-Paketgruppen 18 und 19 vorhanden. Version 21 fehlte. Das getrennt geprüfte Paket `aapt` lieferte `/usr/bin/aapt2` in Version 2.19-debian. Auch `zipalign` war installierbar. |
+| Abbruch und Trennung | Bei abweichender PID endete der echte Auftrag vor der Passwortabfrage. Strg+C beendete ihn mit Code 130. In beiden Fällen blieb die JDK-Auswahl unverändert. Der Testgast wurde gestoppt und entfernt. Der vorhandene Ubuntu-Gast behielt seine PID. Die Abfrage des lokalen Ubuntu 26.04 meldete weiterhin acht Werkzeugpakete. |
+| Bildschirm | Separate Vorschau auf einem virtuellen Bildschirm mit 1080 × 2340 Pixeln und 295 dpi, rund 586 dp Breite. Englische APT-Auswahl für Git, SSH und Docker Compose sowie deutsche Gruppen und Versionsauswahl geprüft. NDK 27 und SDK-Plattformen 35 und 36 blieben beim Wechsel ausgewählt. Für NDK 29 zeigte die gesperrte Zeile die fehlenden LLVM-21-Pakete. Feste Testdaten mit deaktivierter Werkzeuginstallation. Vorschau-App entfernt und Display geschlossen. |
+| APK | Signatur, X11-Paar, Archiv, DEX, beide Bridge-Binaries, sechs Setup-Dateien, Prüfskript, Engine und BusyBox geprüft. 12.202 englische und 1.819 deutsche Texte, darunter jeweils 200 für Droidspaces und 339 für Schnellbefehle. Die Testaktivität fehlt in der Dev-APK. |
+
+**Grenzen des Tests.** Kein Android-SDK-Lizenztext wurde für den Nutzer bestätigt. SDK, NDK, CMake, Flutter und React Native wurden in diesem Debian-Gast nicht installiert oder gebaut. Für Debian 12, weitere registrierte Chroots und den bestätigungspflichtigen Containerstart wurden die Zuordnungen mit Testdaten geprüft. Die Live-Installation in einem zweiten Chroot und die ADB- und REA-Einrichtung stehen als Gerätetests noch aus.
+
+SHA-256 für 97.809.213 Bytes
+
+```text
+8d92257546d60632e3e9632775e65eddcfd13772a4578ab561ad212f3652f8cb
+```
+
+## Gastwerkzeuge und Codex auf standalone-dev
+
+**AntiGem-2.0.9-GuestTools.apk** · ARM64-Debug · `ai.antidev` · Version 2.0.9, Code 169 · Build aus `dcf15a7c` · Sprachen `668c07e`. Das Zertifikat stimmt mit dem Workspaces-Build überein. Vor dem manuellen Aktualisieren alle Arbeiten speichern und laufende Sitzungen beenden. [Ubuntu-Gast einrichten](antigem-container-und-pakete.md#build-werkzeuge) · [Codex in Bash und im Chat](antigem-befehle-und-ssh.md#codex-im-terminal).
+
+| Prüfung am 18.12.2026 | Ergebnis |
+| --- | --- |
+| Automatisierte Tests | 163 ausgewählte Android-Unit-Tests in 31 Gruppen, darunter 47 für Droidspaces und 24 für Schnellbefehle. 37 Python-Tests und Tests in 17 Go-Paketen bestanden. |
+| Separater Gerätetest | Ubuntu 24.04.5 mit systemd, UID 1000, NAT, unprivilegiertem Betrieb, eigenem 16-GiB-Abbild und eigener Projektfreigabe. Die aus dem App-Code erzeugten Aufträge installierten `adev`, `adev-new`, die Grundpakete und OpenJDK 17 und 21. Der APT-Index bot 8, 11, 17, 21 und 25 an. |
+| Gast-IDE | Über die echte Bridge und das Run-Terminal ein kleines Java-Programm mit JDK 17 kompiliert und ausgeführt. Die Klasse war im Testordner lesbar und lief auch mit JDK 21. Das lokale Ubuntu meldete weiter acht Werkzeugpakete. Der vorhandene Gast behielt seine PID. Der Testgast wurde gestoppt und entfernt. |
+| Fehlerfälle | Beschädigte Übertragung und veraltete PID vor der Passwortabfrage abgewiesen. Drei falsche Eingaben und Strg+C brachen den Auftrag ohne die angeforderte Installation ab. Die Prüfung nach dem nächsten erfolgreichen Lauf fand beide JDKs und keine temporären Gastarchive. Platzmangel und fehlende Lizenzzustimmung mit Testdaten geprüft. |
+| Virtueller Bildschirm | separate Vorschau-App, 1080 × 2340 Pixel bei 295 dpi, rund 586 dp Breite. Englische Ansicht mit SDK 35 und 36 sowie deutsche Ansicht mit NDK 27 und 29. Ziel, Schritte, Speicher und Lizenzanzeige geprüft. Feste Testdaten mit gesperrter Installation. Die Bildschirmprobe und der echte Installationslauf waren getrennte Tests. |
+| Codex | 20 CLI-Vorlagen und 33 Chatbefehle mit eigenen deutschen und englischen Beschreibungen. Beide Bash-Startvarianten mit `/codex resume` und `/codex-chat plan` geprüft. Vorschau für `codex resume --last`, eine Frage mit Anführungszeichen und `/plan` an die simulierte Terminaleingabe übergeben. In der IDE war die Chatvorlage nur kopier- und bearbeitbar. Die Suche nach „Antwort kopieren“ fand `/copy`. Die Test-App wurde entfernt und das Display geschlossen. |
+| APK | Signatur, X11-Paar, Archiv, DEX, beide Bridge-Binaries, sechs Setup-Dateien, Engine und BusyBox geprüft. 12.191 englische und 1.788 deutsche Texte, darunter jeweils 189 für Droidspaces und 339 für Schnellbefehle. Die Test-Aktivität fehlt in der Dev-APK. |
+| Datei | 97.809.213 Bytes · SHA-256 `072b04a5178602ad7126275e3c06c21c3025a6ed5db5e3ba1b40d3dfbebe91a2` |
+
+**Offen** bleiben die Installation lizenzpflichtiger Android-Pakete und vollständige Android-, Flutter- und React-Native-Builds im Gast. Es wurden keine Android-Lizenzen stellvertretend akzeptiert. Die Chatvorlagen wurden keinem laufenden Codex-Chat zugeschickt.
 
 ## Gemeinsame Workspace-Verwaltung auf standalone-dev
 

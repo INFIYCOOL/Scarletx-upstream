@@ -194,7 +194,7 @@ enum class SettingsSection(private val titleText: () -> String, private val subt
     ANDROID_AUTOMATION({ L.settings.dialog.androidAutomation }, { L.settings.dialog.letAiAgentsSeeAndControl }),
     REA({ L.settings.dialog.reaReverseEngineering }, { L.settings.dialog.letAgentsAnalyzeApksFlutterReact }),
     REA_GROUPS({ L.settings.dialog.reaToolGroups }, { L.settings.dialog.whichReaToolsEachReaMcp }),
-    ANDROID_DEV({ L.settings.dialog.androidDevelopment }, { L.settings.dialog.buildKotlinComposeFlutterAndReact }),
+    ANDROID_DEV({ L.droidspaces.packages }, { L.droidspaces.packageHint }),
     TERMUX_SUPPORT({ L.settings.dialog.termuxSupport }, { L.settings.dialog.termuxApiAndTheX11Desktop }),
     TERMUX_API({ "Termux:API" }, { L.settings.dialog.howTermuxApiCommandsAreHandled }),
     X11_DESKTOP({ L.settings.dialog.x11Desktop }, { L.settings.dialog.linuxDesktopAppsWithTermuxX11 }),
@@ -1176,7 +1176,7 @@ fun SettingsDialog(
                         onOpenAdbConnect = { currentSection = SettingsSection.ADB_CONNECT },
                         onOpenPlugins = { currentSection = SettingsSection.WEBVIEW_EXTENSIONS }
                     )
-                    SettingsSection.ANDROID_DEV -> AndroidDevScreen(
+                    SettingsSection.ANDROID_DEV -> PackageCenter(
                         cardBg = cardBg,
                         cardBorder = cardBorder,
                         onOpenAdbConnect = { currentSection = SettingsSection.ADB_CONNECT },
@@ -1315,7 +1315,6 @@ private fun MainSettingsMenu(
     val deviceTools = rememberDeviceToolRows(onNavigate)
     val githubRow = rememberGitHubRow(onNavigate)
     val reaRow = rememberReaRow(onNavigate)
-    val androidDevRow = rememberAndroidDevRow(onNavigate)
     // Connect to PC: off / on / the PC in use
     val pcContext = LocalContext.current
     LaunchedEffect(Unit) { ai.antigem.data.pc.PcConnect.init(pcContext) }
@@ -1450,7 +1449,7 @@ private fun MainSettingsMenu(
                 deviceTools.adb,
                 deviceTools.automation,
                 reaRow,
-                androidDevRow,
+                row(SettingsSection.ANDROID_DEV, Icons.Outlined.Inventory2, c.success),
                 // Termux:API and X11, used by the Termux packages in the terminal; with the Ubuntu chroot only X11
                 // works (Termux Support is Termux-only there), so its row takes the place of the menu
                 if (chrootRunsPhone()) rememberX11Row(onNavigate)
@@ -1626,34 +1625,6 @@ private fun rememberReaRow(onNavigate: (SettingsSection) -> Unit): SettingsRowIt
     }
     return SettingsRowItem(Icons.Outlined.BugReport, c.accentPink, SettingsSection.REA.title, value, color) {
         onNavigate(SettingsSection.REA)
-    }
-}
-
-/** The Android Development row of the main settings page, with the setup state. */
-@Composable
-private fun rememberAndroidDevRow(onNavigate: (SettingsSection) -> Unit): SettingsRowItem? {
-    // its setup (arm64 aapt2, rebuilt NDK, qemu for x86-only tools) is for arm64 phones only: hidden in the x86_64 build
-    if (ai.antigem.BuildConfig.TARGET_ABI == "x86_64") return null
-    val context = LocalContext.current
-    LaunchedEffect(Unit) {
-        ai.antigem.data.androiddev.AndroidDevManager.init(context)
-        ai.antigem.data.androiddev.AndroidDevManager.refresh()
-    }
-    val dev by ai.antigem.data.androiddev.AndroidDevManager.state.collectAsState()
-    val c = ai.antigem.theme.AppColors
-    val (value, color) = when {
-        dev.busy -> L.common.working to c.info
-        dev.anyReady -> ai.antigem.data.androiddev.AndroidDevManager.Framework.entries.filter { dev.ready(it) }
-            .joinToString(" · ") { when (it) {
-                ai.antigem.data.androiddev.AndroidDevManager.Framework.KOTLIN -> L.settings.dialog.kotlin
-                ai.antigem.data.androiddev.AndroidDevManager.Framework.FLUTTER -> L.settings.dialog.flutter
-                ai.antigem.data.androiddev.AndroidDevManager.Framework.REACT_NATIVE -> "RN"
-            } } to QuotaGreen
-        dev.installed.any { it == ai.antigem.data.androiddev.AndroidDevManager.Component.SDK || it == ai.antigem.data.androiddev.AndroidDevManager.Component.LAUNCHER } -> L.common.partlySetUp to c.warning
-        else -> null to null
-    }
-    return SettingsRowItem(Icons.Outlined.Android, c.success, SettingsSection.ANDROID_DEV.title, value, color) {
-        onNavigate(SettingsSection.ANDROID_DEV)
     }
 }
 

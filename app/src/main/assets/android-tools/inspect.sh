@@ -65,6 +65,13 @@ emit META sdk "$sdk"
 [ ! -d "$sdk" ] || emit META sdkDirectory present
 [ ! -x "${sdk%/*}/tools/flutter/bin/flutter" ] || emit META flutter present
 [ ! -x "${sdk%/*}/tools/node/bin/node" ] || emit META node present
+if [ -x /usr/bin/adb ] && [ -x /usr/bin/fastboot ]; then emit META adb present; fi
+if [ -x /usr/bin/qemu-x86_64 ] && [ -d /usr/x86_64-linux-gnu ] && [ -x "${sdk%/*}/tools/flutter/bin/flutter" ]; then
+    emit META flutter-release present
+fi
+if [ -x /usr/bin/git ] && [ -x /usr/bin/curl ] && [ -x /usr/bin/unzip ] && [ -x /usr/bin/zip ] &&
+    [ -x /usr/bin/python3 ] && [ -x /usr/bin/xz ] && [ -x /usr/bin/objdump ] && [ -x /usr/bin/file ] &&
+    [ -x /usr/bin/ps ] && [ -s /etc/ssl/certs/ca-certificates.crt ]; then emit META base present; fi
 if [ -x /usr/bin/cmake ]; then
     version=$(timeout 2 /usr/bin/cmake --version 2>/dev/null | sed -n '1s/^cmake version \([0-9.]*\).*/\1/p')
     [ -z "$version" ] || emit META systemCmake "$version"
@@ -113,6 +120,8 @@ free=$(df -Pk "$HOME" 2>/dev/null | awk 'END {print $4}')
 [[ "$free" =~ ^[0-9]+$ ]] && emit META freeKiB "$free"
 if [ -r /etc/os-release ]; then
     emit META os "$(sed -n 's/^PRETTY_NAME="\(.*\)"/\1/p' /etc/os-release | head -1)"
+    emit META osId "$(sed -n 's/^ID="\{0,1\}\([a-z0-9._-]*\)"\{0,1\}$/\1/p' /etc/os-release | head -1)"
+    emit META osVersion "$(sed -n 's/^VERSION_ID="\{0,1\}\([0-9.]*\)"\{0,1\}$/\1/p' /etc/os-release | head -1)"
 fi
 # Only probe the distribution's tool. A Gradle override can point into an untrusted project.
 if [ -x /usr/bin/aapt2 ]; then
@@ -227,7 +236,19 @@ for dir in "$jvm"/java-*-openjdk-*; do
     package "jdk;$version" "$dir" "$dir/bin/javac" "$(host_state "$dir/bin/javac")" "$version"
 done
 if command -v apt-cache >/dev/null; then
-    apt-cache pkgnames openjdk- 2>/dev/null | sed -n 's/^openjdk-\([1-9][0-9]*\)-jdk-headless$/\1/p' |
-        while IFS= read -r version; do emit APT "$version"; done
+    # One local index read, no network or sudo. The NDK wrappers need all three matching host tools.
+    while IFS= read -r item; do
+        if [[ "$item" == llvm:* ]]; then emit META aptLlvm "${item#llvm:}"
+        else emit APT "$item"; fi
+    done < <(apt-cache pkgnames 2>/dev/null | awk -F- '
+        /^openjdk-[1-9][0-9]?-jdk-headless$/ { print $2 }
+        /^(clang|lld|llvm)-[1-9][0-9]?$/ { seen[$1,$2]=1 }
+        END {
+            available="none"
+            for (i=1; i<=99; ++i)
+                if (seen["clang",i] && seen["lld",i] && seen["llvm",i])
+                    available=(available=="none" ? i : available "," i)
+            print "llvm:" available
+        }')
 fi
 emit END

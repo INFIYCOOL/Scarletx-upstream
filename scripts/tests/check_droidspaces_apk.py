@@ -22,7 +22,8 @@ def verify(apk, assets):
         manifest = jar.read(prefix + "SHA256SUMS").decode().splitlines()
         assert len(manifest) == len(files)
         assert set(manifest) == {hashlib.sha256(jar.read(prefix + name)).hexdigest() + "  " + name for name in files}
-        for name in ("droidspaces", "busybox"):
+        # guestctl is built from this checkout, separate from the pinned engine release.
+        for name in ("droidspaces", "busybox", "guestctl"):
             data = jar.read(prefix + name)
             assert data[:6] == b"\x7fELF\x02\x01" and struct.unpack_from("<H", data, 18)[0] == 183
             start = struct.unpack_from("<Q", data, 32)[0]
@@ -48,7 +49,7 @@ def verify(apk, assets):
                 dex = jar.read(path)
                 assert b"com.droidspaces.app" not in dex
                 assert b"/data/local/Droidspaces/bin/droidspaces" not in dex
-    print("PASS Canary ARM64 engine, BusyBox, dedicated paths, boot module, source pins and checksums")
+    print("PASS ARM64 engine, BusyBox, guestctl, dedicated paths, boot module, source pins and checksums")
 
 
 if __name__ == "__main__":

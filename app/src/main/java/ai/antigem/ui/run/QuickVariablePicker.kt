@@ -25,6 +25,7 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 
 internal fun variableHint(name: String): String? = when (name) {
+    "CODEX_PROMPT" -> L.quick.codexPrompt
     "REMOTE" -> L.quick.varRemote
     "BRANCH" -> L.quick.varBranch
     "REMOTE_BRANCH" -> L.quick.varTracking

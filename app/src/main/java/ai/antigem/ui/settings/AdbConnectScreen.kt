@@ -1,5 +1,6 @@
 package ai.antigem.ui.settings
 
+import ai.antigem.data.local.LinuxRuntime
 import ai.antigem.ui.components.bouncyVerticalScroll
 import ai.antigem.ui.components.mergedIntoRow
 import ai.antigem.ui.components.toggleRowSemantics
@@ -136,41 +137,14 @@ private fun AdbSection(cardBg: Color, cardBorder: BorderStroke) {
             }
         }
 
-        // Step 1: adb in the terminal
-        SearchableSetting(SettingsSection.ADB_CONNECT, L.settings.adbConnect.installAdb, keywords = "platform tools terminal") {
-            StepCard(1, L.settings.adbConnect.installAdb, if (installed) L.common.installed else if (state.adbBroken != null) L.settings.adbConnect.broken else null, cardBg, cardBorder,
-                badgeColor = if (installed) QuotaGreen else MaterialTheme.colorScheme.error) {
-                when {
-                    state.adbInstalled == null -> Hint(L.settings.adbConnect.checkingTheTerminalForAdb)
-                    installed && !state.installing -> Mono(state.adbVersion ?: "adb")
-                    state.adbBroken != null && !state.installing -> {
-                        Text("adb is installed but can't start:", fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.error)
-                        Mono(state.adbBroken!!)
-                        Hint(L.settings.adbConnect.usuallyALibraryItNeedsSuch)
-                        Button(onClick = AdbConnectManager::installAdb) {
-                            Icon(Icons.Outlined.Build, null, Modifier.size(18.dp)); Spacer(Modifier.width(8.dp)); Text(L.settings.adbConnect.repairAdb)
-                        }
-                    }
-                    !state.installing && AdbConnectManager.inChroot -> {
-                        // the Ubuntu chroot is the phone's runtime: its agents use Ubuntu's adb
-                        Hint("adb isn't installed in the Ubuntu chroot yet. This installs Ubuntu's adb and fastboot packages: they run as your user, no sudo needed (also for USB / OTG devices).")
-                        Button(onClick = AdbConnectManager::installAdb) {
-                            Icon(Icons.Outlined.Download, null, Modifier.size(18.dp)); Spacer(Modifier.width(8.dp)); Text(L.settings.adbConnect.installAdbAndFastboot)
-                        }
-                    }
-                    !state.installing -> {
-                        Hint("adb isn't installed in the terminal yet. This installs the android-tools package (adb, fastboot).")
-                        Button(onClick = AdbConnectManager::installAdb) {
-                            Icon(Icons.Outlined.Download, null, Modifier.size(18.dp)); Spacer(Modifier.width(8.dp)); Text(L.settings.adbConnect.installAndroidTools)
-                        }
-                    }
+        StepCard(1, "ADB", if (installed) L.common.installed else null, cardBg, cardBorder) {
+            when {
+                state.adbInstalled == null -> Hint(L.settings.adbConnect.checkingTheTerminalForAdb)
+                installed -> Mono(state.adbVersion ?: "adb")
+                else -> {
+                    state.adbBroken?.let { Mono(it) }
+                    Hint(L.droidspaces.packagePath)
                 }
-                if (state.installing) {
-                    LinearProgressIndicator(Modifier.fillMaxWidth().clip(CircleShape))
-                    Hint(state.installLog.lastOrNull { !it.startsWith("$") } ?: L.common.starting)
-                }
-                if (state.installLog.isNotEmpty()) LogBox(state.installLog)
-                state.installError?.let { Text(it, fontSize = 12.sp, color = MaterialTheme.colorScheme.error) }
             }
         }
 
@@ -679,6 +653,47 @@ private fun WirelessIdleOffChoice(minutes: Int) {
                     label = { Text(if (m == 0) L.common.off else L.settings.adbConnect.idleMinutes(m), fontSize = 12.5.sp) }
                 )
             }
+        }
+    }
+}
+
+/** Local APT installs adb via its USB bundle. Keep the platform repair and server/Termux installers. */
+@Composable
+internal fun AdbPackageSetup(expected: LinuxRuntime, cardBg: Color, cardBorder: BorderStroke) {
+    val context = LocalContext.current
+    if (expected != LinuxRuntime.current() || expected is LinuxRuntime.Guest) {
+        ToolNote(L.droidspaces.packageChanged, true)
+        return
+    }
+    LaunchedEffect(expected) {
+        AdbConnectManager.init(context)
+        AdbConnectManager.refresh(quiet = true)
+    }
+    val state by AdbConnectManager.state.collectAsState()
+    val installed = state.adbInstalled == true
+    if (expected is LinuxRuntime.Ubuntu && !state.installing && state.adbBroken == null && state.installError == null) return
+    val title = if (state.adbBroken != null) L.settings.adbConnect.repairAdb else L.settings.adbConnect.installAdb
+    SearchableSetting(SettingsSection.ANDROID_DEV, L.settings.adbConnect.installAdb, keywords = "platform tools terminal") {
+        StepCard(1, title, if (installed) L.common.installed else null, cardBg, cardBorder) {
+            when {
+                state.installing -> {
+                    LinearProgressIndicator(Modifier.fillMaxWidth())
+                    Hint(state.installLog.lastOrNull { !it.startsWith("$") } ?: L.common.starting)
+                }
+                state.adbInstalled == null -> Hint(L.settings.adbConnect.checkingTheTerminalForAdb)
+                installed -> Mono(state.adbVersion ?: "adb")
+                else -> {
+                    state.adbBroken?.let { Mono(it); Hint(L.settings.adbConnect.usuallyALibraryItNeedsSuch) }
+                    Button(onClick = {
+                        if (expected == LinuxRuntime.current()) AdbConnectManager.installAdb()
+                    }) {
+                        Text(if (expected == LinuxRuntime.Termux && state.adbBroken == null)
+                            L.settings.adbConnect.installAndroidTools else title)
+                    }
+                }
+            }
+            if (state.installLog.isNotEmpty()) LogBox(state.installLog)
+            state.installError?.let { Text(it, fontSize = 12.sp, color = MaterialTheme.colorScheme.error) }
         }
     }
 }
