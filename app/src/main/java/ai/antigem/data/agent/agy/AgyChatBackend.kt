@@ -1529,6 +1529,7 @@ class AgyChatBackend(
             cascadeId = shadowId,
             hookVersion = VOICE_BRIDGE_HOOK_VERSION
         )
+        ai.antigem.data.voice.HarnessVoiceBridge.setShadowContext(shadowId, agyHubClient)
         return shadowId to modelNumber
     }
 
@@ -1557,7 +1558,7 @@ class AgyChatBackend(
     }
 
     private companion object {
-        const val VOICE_BRIDGE_HOOK_VERSION = 1
+        const val VOICE_BRIDGE_HOOK_VERSION = 2
     }
 
     fun startPersistentStream(conversationId: String) {

@@ -2,9 +2,12 @@ package ai.antigem.data.voice
 
 import ai.antigem.data.agent.AgentChatBackend
 import ai.antigem.data.jev.JevMcp
+import ai.antigem.data.preferences.AuthPreferences
+import ai.antigem.data.remote.AgyHubClient
 import ai.antigem.domain.model.AgentKind
 import ai.antigem.domain.model.MessageRole
 import android.os.SystemClock
+import android.util.Base64
 import android.util.Log
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -67,6 +70,22 @@ object HarnessVoiceBridge {
     private var lastSpokenMessageId: String? = null
     private var wasStreaming: Boolean = false
 
+    @Volatile
+    private var shadowCascadeId: String? = null
+
+    @Volatile
+    private var shadowHubClient: AgyHubClient? = null
+
+    /** Records the active shadow AGY cascade so finished replies are written for the PreInvocation relay hook. */
+    fun setShadowContext(cascadeId: String, hubClient: AgyHubClient) {
+        shadowCascadeId = cascadeId.takeIf { it.isNotBlank() }
+        shadowHubClient = hubClient
+    }
+
+    /** Resolves the real conversation ID so brand-new chats (`codex-new` / `opencode-new`) still match after creation. */
+    private fun activeChatId(target: Target): String =
+        target.backend.currentConversation.value?.id?.takeIf { it.isNotBlank() } ?: target.chatId
+
     fun attach(
         agent: AgentKind,
         chatId: String,
@@ -103,6 +122,8 @@ object HarnessVoiceBridge {
         lastPromptAtMs = 0L
         lastSpokenMessageId = null
         wasStreaming = false
+        shadowCascadeId = null
+        shadowHubClient = null
         if (prev != null) {
             Log.i(TAG, "Detached voice bridge from ${prev.agent.name} chat=${prev.chatId}")
         }
@@ -181,22 +202,45 @@ object HarnessVoiceBridge {
 
             lastSpokenMessageId = message.id
             val modelTag = message.modelId?.takeIf { it.isNotBlank() }?.let { " ($it)" } ?: ""
-            val sent = AgyVoiceCall.sendText("$READBACK_PREFIX$summary", forwardToChat = false)
-            if (sent) {
-                AgyVoiceCall.noteBridgeEvent("Bridge <- ${target.agent.name}$modelTag: readback (${summary.length} chars)")
+            val shadowId = shadowCascadeId
+            val client = shadowHubClient
+            val wroteRelay = if (!shadowId.isNullOrBlank() && client != null) {
+                writeReplyForHook(client, shadowId, summary)
             } else {
-                Log.w(TAG, "Voice call not ready to read summary for ${target.agent.name}")
-                AgyVoiceCall.noteBridgeEvent("Bridge <- ${target.agent.name}$modelTag: readback skipped (call not ready)")
+                false
+            }
+            if (wroteRelay) {
+                AgyVoiceCall.openBridgeAudio(20_000L)
+                AgyVoiceCall.noteBridgeEvent("Bridge <- ${target.agent.name}$modelTag: readback queued (${summary.length} chars)")
+            } else {
+                val sent = AgyVoiceCall.sendText("$READBACK_PREFIX$summary", forwardToChat = false)
+                if (sent) {
+                    AgyVoiceCall.noteBridgeEvent("Bridge <- ${target.agent.name}$modelTag: readback (${summary.length} chars)")
+                } else {
+                    Log.w(TAG, "Voice call not ready to read summary for ${target.agent.name}")
+                    AgyVoiceCall.noteBridgeEvent("Bridge <- ${target.agent.name}$modelTag: readback skipped (call not ready)")
+                }
             }
         }
     }
 
+    private suspend fun writeReplyForHook(client: AgyHubClient, shadowId: String, summary: String): Boolean {
+        val hub = AuthPreferences.currentHubUrl
+        val homeUri = client.getLocalUserInfo(hub).getOrNull()?.second
+            ?.trim()?.trimEnd('/')?.takeIf { it.isNotBlank() } ?: return false
+        val replyUri = "$homeUri/.antigem/voice-bridge-ws/reply-$shadowId.txt"
+        val b64 = Base64.encodeToString(summary.toByteArray(Charsets.UTF_8), Base64.NO_WRAP)
+        return client.writeFile(uri = replyUri, base64Content = b64, overwrite = true, hubUrl = hub).isSuccess
+    }
+
     private fun latestAssistantMessage(target: Target) =
-        target.backend.messages.value.lastOrNull {
-            it.conversationId == target.chatId &&
-                it.role == MessageRole.ASSISTANT &&
-                it.author == null &&
-                it.content.isNotBlank()
+        activeChatId(target).let { currentId ->
+            target.backend.messages.value.lastOrNull {
+                it.conversationId == currentId &&
+                    it.role == MessageRole.ASSISTANT &&
+                    it.author == null &&
+                    it.content.isNotBlank()
+            }
         }
 
     internal fun toSpokenSummary(raw: String, maxChars: Int = MAX_SUMMARY_CHARS): String {

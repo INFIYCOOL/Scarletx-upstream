@@ -228,7 +228,7 @@ Per `AGENTS.md`: **do not run `./gradlew` locally** (GitHub Actions builds debug
 
 ## 5. Current Status (2026-12-19)
 
-### Done (compiled with 0 errors on `OCI VM`, `check_fork_locks.py` passes)
+### Done (pushed to `origin/merge-test`, tip `e8717d5e`, `check_fork_locks.py` passes)
 - **Phase 1: UI Button + Bridge Core**
   - Added `app/src/main/java/ai/antigem/data/voice/HarnessVoiceBridge.kt` (`attach()`, `detach()`, `finalUserSpeech` forwarding with 1.5s debounce, `isStreaming` completion watcher, 700-char cleaned summary with `"Full details are in the chat."` truncation cue).
   - Updated `app/src/main/java/ai/antigem/data/voice/AgyVoiceCall.kt` (`finalUserSpeech`, `bridgeMode`, `isBridgeCall`, `StartRequest` preserving `bridgeMode` across `retry()`, `noteBridgeEvent()`, `Bridge target:` logged at `00:00`, guarded `conversationMoved` / `rememberCallChat` / `AgyVoiceChats.refresh`, `HarnessVoiceBridge.detach()` on teardown).
@@ -236,25 +236,34 @@ Per `AGENTS.md`: **do not run `./gradlew` locally** (GitHub Actions builds debug
   - Updated `app/src/main/java/ai/antigem/data/agent/agy/AgyChatBackend.kt` (`resolveShadowFlashModelEnum()`, `prepareShadowVoiceCall()`).
   - Updated `app/src/main/java/ai/antigem/ui/chat/ChatScreen.kt` (`bridgeBackend`, `supportsVoiceCall`, guarded `attach()` / `beginVoiceCall`, `conversationMoved` and `agyPickedModel` guards, headphone button enabled for non-AGY chats).
 - **Phase 2: Bundled Zero-Token Hook, Sidebar Visibility & Call Log**
-  - Added `app/src/main/assets/voice-bridge/hooks.json` (inline POSIX `sh -c` outputting `{"terminationBehavior":"terminate"}\n`; verified locally).
+  - Added `app/src/main/assets/voice-bridge/hooks.json` (inline POSIX `sh -c` outputting `{"terminationBehavior":"terminate"}\n`; verified live on device — `0` AGY task replies).
   - Added `AgyHubClient.writeFile()` delegate and `ensureShadowVoiceHook()` inside `AgyChatBackend.kt` to auto-deploy `hooks.json` to `$HOME/.antigem/voice-bridge-ws/.agents/hooks.json` (fails open).
   - Updated `app/src/main/java/ai/antigem/ui/drawer/ChatHistoryDrawer.kt` to keep shadow voice-bridge chats **visible** and **pinned to the bottom** (`VOICE_BRIDGE_GROUP` and `DateSection.VOICE_BRIDGE`, with inline comments).
-  - Wired bridge routing events (`Bridge target:`, `Bridge -> <AGENT>:`, `Bridge <- <AGENT> (<modelId>): readback`) directly into the **Call log** sheet instead of adding a toast.
+  - Wired bridge routing events (`Bridge target:`, `Bridge -> <AGENT>:`, `Bridge <- <AGENT> (<modelId>): readback`, `Bridge (Jev): kept on Gemini -> ...`) directly into the **Call log** sheet.
+- **Fixes & Hardening from Device Testing (`6dc51fd8`, `dd5e2e04`, `e8717d5e`)**
+  - Fixed readback echo loop (`AgyVoiceCall.sendText(..., forwardToChat = false)`).
+  - Stripped full `<!-- thought -->...<!-- /thought -->`, `<details>...</details>`, and HTML comment blocks in `HarnessVoiceBridge.toSpokenSummary()`.
+  - Guarded `JarvisMcp.kt` (`NEED_ID` text + rejecting guessed `manager_id: "voice"` on `ACTING` tools unless `JarvisController.isVoiceChatBusy()` is true). Verified live via `/jarvis` MCP call.
+  - Added bridge audio gate (`bridgeAudioOpenUntilMs`), `openBridgeAudio()`, `closeBridgeAudio()` (prevents stale trivia windows from leaking filler on routed tasks), and `playBridgeAck()` (`Chimes.pulse`).
+  - Wired in-process Kotlin `JevMcp.call("jev_yes_no", ...)` input routing (`1.5s` timeout, fail-open to harness, threshold `0.35`, includes last 2 chat messages in `state`).
+  - Wired `CrossHarnessLinks.refresh()` into `AgyChatBackend.syncAgyConversations()` and `ChatViewModel.onAppForegrounded()` so `chat-links.json` actually refreshes.
+  - Installed mechanical `/home/antigem/bin/delegate` (symlinked at `/home/antigem/.local/bin/delegate`) for direct `codex exec` / `opencode run` handoffs with automatic `chat-links.json` linking (verified on both Codex and OpenCode).
 
-### Pending
-- Commit & push only the voice-bridge files (+ this blueprint) to `origin/merge-test` (exclude unrelated untracked `FloatingChatOverlayService.kt` / `FloatingBubbleView.kt` etc. so CI builds cleanly).
-- Verify on device (Motorola Edge 70 Fusion) after CI debug APK install:
-  - Codex chat: headphone button visible, connects without leaving chat, speech routes to Codex, Call log shows harness + model, short summary read back.
-  - OpenCode chat: same checks.
-  - Confirm zero heavy Gemini task calls in `/home/antigem/.gemini/antigravity-cli/cli.log`.
+### Pending (verify on `e8717d5e` debug APK)
+- Install the new `e8717d5e` debug APK once GitHub Actions finishes.
+- Verify on device:
+  - **Cross-harness nesting:** confirm `01a28e1c-7885-7f52-a4f6-99ac6e503bbc` and `ses_d71a20930ffej6kxKRpGfI6CIL` nest under `2ef5e9c9-1d7a-4fdd-ba23-9b77838b40c8` in the sidebar.
+  - **Jev routing + chime + audio gate:** trivial Q&A (`"What is 2 + 2?"`) stays on Gemini Live (`Bridge (Jev): kept on Gemini`); device/coding task plays `Chimes.pulse`, stays silent while executing, and reads back only the cleaned final reply (no thought monologue, no premature *"I can't do that"*).
+  - **Back-to-back turn check:** trivia followed immediately by a task closes the stale audio window cleanly.
 - Remove temporary `.agents/` test hook files only after the user asks to clean them up.
 
 ### Intentionally Deferred (post-test follow-ups)
+- Auto-saving the phone-side **Call log** to disk on call end (currently in-memory only during the live call).
+- Evaluating whether to keep or revert DeepFilterNet (`b24968eb`, +28 MiB APK) after noisy-environment testing.
 - Auto-clearing or recreating a shadow mapping if the paired chat is deleted or its shadow cascade is removed server-side.
 - Separate AGY-hub reachability check vs. non-AGY backend readiness inside `onStartVoiceCall`.
-- Optional Jev `yes/no` intent gate on `finalUserSpeech` to drop background noise / filler utterances before hitting Codex/OpenCode.
 - Optional in-call harness + model selector UI (e.g., inside the Voice sheet or subtitle chip).
-- Extending `VoiceCallLauncher` (tile/shortcut) beyond AGY-only `lastCallChat` to resume the last `(agent, chatId)` or honor a default-harness setting.
+- Extending `VoiceCallLauncher` (tile/shortcut) beyond AGY-only `lastCallChat`.
 - Adding `scripts/check_fork_locks.py` checks for the new multi-harness voice-bridge files once verified on device.
 
 ---
