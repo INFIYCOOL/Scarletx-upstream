@@ -367,7 +367,7 @@ object AgyVoiceCall {
         s.send(VoiceClientMessage(settings_update = VoiceClientMessage.SettingsUpdate(plan_model = m)))
     }
 
-    fun sendText(text: String): Boolean {
+    fun sendText(text: String, forwardToChat: Boolean = true): Boolean {
         val trimmed = text.trim()
         if (trimmed.isEmpty()) return false
         val s = session
@@ -379,20 +379,24 @@ object AgyVoiceCall {
                 )
             )
         ) == true
-        // Forward typed command directly to the active chat so the agent receives it
-        val vm = ai.antigem.ui.chat.ChatViewModelHolder.peek()
+        // Forward typed command directly to the active chat so the agent receives it.
+        // Bridge readbacks pass forwardToChat = false to avoid re-triggering the backend in a loop.
+        val vm = if (forwardToChat) ai.antigem.ui.chat.ChatViewModelHolder.peek() else null
         if (vm != null) {
             vm.sendMessage(trimmed)
         }
         if (sentToVoice || vm != null) {
-            if (s != null) note(s, "Typed: $trimmed")
-            _state.update { st ->
-                val nextKey = lineKeys.incrementAndGet()
-                val nextSeq = (st.lines.lastOrNull()?.seq ?: 0) + 1
-                st.copy(lines = (st.lines + Line(nextKey, Role.USER, nextSeq, trimmed, interim = false)).takeLast(40))
+            if (forwardToChat) {
+                if (s != null) note(s, "Typed: $trimmed")
+                _state.update { st ->
+                    val nextKey = lineKeys.incrementAndGet()
+                    val nextSeq = (st.lines.lastOrNull()?.seq ?: 0) + 1
+                    st.copy(lines = (st.lines + Line(nextKey, Role.USER, nextSeq, trimmed, interim = false)).takeLast(40))
+                }
             }
             return true
         }
+        if (!forwardToChat) return false
         _state.update { st ->
             val nextKey = lineKeys.incrementAndGet()
             val nextSeq = (st.lines.lastOrNull()?.seq ?: 0) + 1

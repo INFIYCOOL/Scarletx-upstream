@@ -30,6 +30,7 @@ object HarnessVoiceBridge {
         "Summarize this update aloud to the user in 2 to 3 short sentences without mentioning handoffs: "
     private const val TRUNCATION_CUE = "Full details are in the chat."
 
+    private val HTML_COMMENT_RE = Regex("<!--[\\s\\S]*?-->")
     private val FENCED_CODE_RE = Regex("```[\\s\\S]*?```")
     private val INLINE_CODE_RE = Regex("`([^`]+)`")
     private val MARKDOWN_HEADER_RE = Regex("(?m)^\\s{0,3}#{1,6}\\s+")
@@ -135,7 +136,7 @@ object HarnessVoiceBridge {
 
             lastSpokenMessageId = message.id
             val modelTag = message.modelId?.takeIf { it.isNotBlank() }?.let { " ($it)" } ?: ""
-            val sent = AgyVoiceCall.sendText("$READBACK_PREFIX$summary")
+            val sent = AgyVoiceCall.sendText("$READBACK_PREFIX$summary", forwardToChat = false)
             if (sent) {
                 AgyVoiceCall.noteBridgeEvent("Bridge <- ${target.agent.name}$modelTag: readback (${summary.length} chars)")
             } else {
@@ -156,6 +157,7 @@ object HarnessVoiceBridge {
     internal fun toSpokenSummary(raw: String, maxChars: Int = MAX_SUMMARY_CHARS): String {
         val hadCodeBlock = FENCED_CODE_RE.containsMatchIn(raw)
         val cleaned = raw
+            .replace(HTML_COMMENT_RE, " ")
             .replace(FENCED_CODE_RE, " ")
             .replace(TABLE_SEP_RE, " ")
             .replace(MARKDOWN_HEADER_RE, "")

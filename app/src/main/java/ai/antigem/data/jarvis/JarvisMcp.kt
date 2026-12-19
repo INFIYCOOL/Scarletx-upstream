@@ -42,8 +42,7 @@ object JarvisMcp {
     private const val POLL_STOP = "Stop polling. The task is still working, and checking again will not make it faster. END YOUR TURN now " +
         "(start any other independent task first): the app sends you a <jarvis_events> message the moment it finishes, fails or needs you."
 
-    private const val NEED_ID = "Pass manager_id: it is in the [Jarvis] note at the top of your latest message (\"voice\" in the voice chat). " +
-        "Several Jarvis chats are working right now, so I can't tell which one is calling."
+    private const val NEED_ID = "This tool is only for active /jarvis chats. Do not call jarvis_* tools from a regular chat unless the user explicitly invoked /jarvis."
 
     /** Tools that act for one Jarvis chat (start, steer or stop its work): they must know for certain which chat calls. */
     private val ACTING = setOf(
@@ -434,6 +433,10 @@ object JarvisMcp {
         val session = args.optString("_mcp_session").ifBlank { null }
         args.remove("_mcp_session")
         var who = JarvisManagers.resolveCaller(args.optString("manager_id").ifBlank { null }, session)
+        // Reject guessed manager_id="voice" from regular chats unless a Jarvis voice turn is actually active.
+        if (who.key == JarvisManagers.VOICE && name in ACTING && !JarvisController.isVoiceChatBusy()) {
+            return error(NEED_ID)
+        }
         // never act for the wrong Jarvis chat: when it is not certain who calls, ask for the manager_id
         if (!who.sure && name in ACTING) return error(NEED_ID)
         if (!who.sure && (name == "jarvis_speak" || name == "jarvis_ask")) {
