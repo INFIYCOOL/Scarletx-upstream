@@ -1,0 +1,11 @@
+{
+  "voice-bridge-zero-token": {
+    "PreInvocation": [
+      {
+        "type": "command",
+        "command": "sh -c 'printf \"{\\\"terminationBehavior\\\":\\\"terminate\\\"}\\n\"'",
+        "timeout": 5
+      }
+    ]
+  }
+}

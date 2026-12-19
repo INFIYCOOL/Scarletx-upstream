@@ -1489,6 +1489,76 @@ class AgyChatBackend(
         return id to planModelNumber()
     }
 
+    /** Lowest-cost Gemini Flash model enum available on the hub for shadow voice-bridge calls. */
+    private fun resolveShadowFlashModelEnum(): String =
+        _availableModels.value.firstOrNull {
+            it.displayName.contains("flash", ignoreCase = true) ||
+                it.key.contains("flash", ignoreCase = true) ||
+                it.id.contains("flash", ignoreCase = true)
+        }?.id ?: AgyHubClient.resolveModelEnum("flash")
+
+    /**
+     * Voice bridge call for non-AGY chats (Codex, OpenCode, etc.): maintains a persisted 1-to-1 shadow AGY cascade
+     * per `(agent, chatId)` on the hub using a Flash model. Does not attach [startPersistentStream] to the main UI.
+     */
+    suspend fun prepareShadowVoiceCall(
+        agent: AgentKind,
+        chatId: String,
+        workspaceUri: String,
+        label: String
+    ): Pair<String, Int> {
+        val hub = ai.antigem.data.preferences.AuthPreferences.currentHubUrl
+        val modelEnum = resolveShadowFlashModelEnum()
+        val modelNumber = runCatching { exa.language_server_pb.Model.valueOf(modelEnum).value }.getOrDefault(0)
+        val cached = ai.antigem.data.voice.AgyVoicePreferences.shadowCascade(hub, agent.name, chatId)
+        if (cached != null && cached.hookVersion == VOICE_BRIDGE_HOOK_VERSION) {
+            knownDaemonCascadeIds.add(cached.cascadeId)
+            return cached.cascadeId to modelNumber
+        }
+
+        val shadowId = UUID.randomUUID().toString()
+        val ws = ensureShadowVoiceHook(hub) ?: ai.antigem.data.remote.HostFileUri.of(workspaceUri)
+        agyHubClient.startCascade(cascadeId = shadowId, modelEnum = modelEnum, workspaceUri = ws)
+            .exceptionOrNull()?.let { if (!isAlreadyOnHub(it.message)) throw it }
+        knownDaemonCascadeIds.add(shadowId)
+        ai.antigem.data.voice.AgyVoicePreferences.putShadowCascade(
+            hub = hub,
+            agent = agent.name,
+            chatId = chatId,
+            cascadeId = shadowId,
+            hookVersion = VOICE_BRIDGE_HOOK_VERSION
+        )
+        return shadowId to modelNumber
+    }
+
+    /**
+     * Deploys the bundled zero-token `PreInvocation` hook to `$HOME/.antigem/voice-bridge-ws/.agents/hooks.json`
+     * over the existing hub connection. Returns the shadow workspace URI, or null to fail open.
+     */
+    private suspend fun ensureShadowVoiceHook(hub: String): String? {
+        val homeUri = agyHubClient.getLocalUserInfo(hub).getOrNull()?.second
+            ?.trim()?.trimEnd('/')?.takeIf { it.isNotBlank() } ?: return null
+        val shadowWsUri = "$homeUri/.antigem/voice-bridge-ws"
+        val hookUri = "$shadowWsUri/.agents/hooks.json"
+        val hookBytes = runCatching {
+            application.assets.open("voice-bridge/hooks.json").use { it.readBytes() }
+        }.getOrElse { err ->
+            Log.w("AgyChatBackend", "Missing bundled voice-bridge hook asset: ${err.message}")
+            return null
+        }
+        val b64 = android.util.Base64.encodeToString(hookBytes, android.util.Base64.NO_WRAP)
+        val writeRes = agyHubClient.writeFile(uri = hookUri, base64Content = b64, overwrite = true, hubUrl = hub)
+        if (writeRes.isFailure) {
+            Log.w("AgyChatBackend", "Failed to deploy voice-bridge hook to $hookUri: ${writeRes.exceptionOrNull()?.message}")
+            return null
+        }
+        return shadowWsUri
+    }
+
+    private companion object {
+        const val VOICE_BRIDGE_HOOK_VERSION = 1
+    }
+
     fun startPersistentStream(conversationId: String) {
         Log.d("CHAT_OPEN_DEBUG", "🌊 [ChatViewModel.startPersistentStream] convId=$conversationId, current activeId=$activeStreamConversationId, jobActive=${persistentStreamJob?.isActive}")
         if (conversationId.isBlank()) return

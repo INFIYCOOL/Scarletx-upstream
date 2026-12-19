@@ -29,6 +29,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.HeadsetMic
 import kotlinx.coroutines.delay
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.material.icons.outlined.FolderOpen
@@ -105,6 +106,14 @@ import ai.antigem.ui.components.a11yMinTouchTarget
 
 /** Group key of the pinned chats when grouping by workspace (can't clash with a folder name). */
 private const val PINNED_GROUP = "\u0000pinned"
+/**
+ * Group key of shadow voice-bridge chats (non-AGY voice calls routed through `$HOME/.antigem/voice-bridge-ws`).
+ * Intentionally kept visible (not hidden) and ordered last so users can audit bridge history without crowding top chats.
+ */
+private const val VOICE_BRIDGE_GROUP = "\u0001voice-bridge"
+
+private fun isVoiceBridgeChat(conv: Conversation): Boolean =
+    conv.workspaceUri.contains("/voice-bridge-ws")
 
 @Composable
 fun ChatHistoryDrawer(
@@ -312,16 +321,20 @@ fun ChatHistoryDrawer(
         mergedDateSections(topLevelChats, visibleTeamChats, pinnedIds.toSet())
     }
 
-    // grouped by workspace: pinned chats get their own "Pinned" group above the workspaces
+    // grouped by workspace: pinned chats first, normal workspaces next, voice-bridge chats pinned to the bottom
     val grouped = remember(topLevelChats, pinnedIds) {
-        topLevelChats.groupBy { conv ->
-            if (conv.id in pinnedIds) {
-                PINNED_GROUP
-            } else if (conv.workspaceUri.isNotBlank()) {
-                ai.antigem.data.remote.HostFileUri.name(conv.workspaceUri).ifBlank { L.common.workspace }
-            } else {
-                "General"
+        val raw = topLevelChats.groupBy { conv ->
+            when {
+                conv.id in pinnedIds -> PINNED_GROUP
+                isVoiceBridgeChat(conv) -> VOICE_BRIDGE_GROUP
+                conv.workspaceUri.isNotBlank() -> ai.antigem.data.remote.HostFileUri.name(conv.workspaceUri).ifBlank { L.common.workspace }
+                else -> "General"
             }
+        }
+        buildMap {
+            raw[PINNED_GROUP]?.let { put(PINNED_GROUP, it) }
+            raw.forEach { (k, v) -> if (k != PINNED_GROUP && k != VOICE_BRIDGE_GROUP) put(k, v) }
+            raw[VOICE_BRIDGE_GROUP]?.let { put(VOICE_BRIDGE_GROUP, it) }
         }
     }
     var expandedGroups by remember { mutableStateOf(setOf<String>()) }
@@ -1287,6 +1300,7 @@ fun ChatHistoryDrawer(
                                             Icon(
                                                 imageVector = when (groupName) {
                                                     PINNED_GROUP -> Icons.Outlined.PushPin
+                                                    VOICE_BRIDGE_GROUP -> Icons.Rounded.HeadsetMic
                                                     "General" -> Icons.Outlined.Public
                                                     else -> Icons.Default.Folder
                                                 },
@@ -1298,6 +1312,7 @@ fun ChatHistoryDrawer(
                                             Text(
                                                 text = when (groupName) {
                                                     PINNED_GROUP -> L.drawer.chatHistoryDrawer.pinned
+                                                    VOICE_BRIDGE_GROUP -> "Voice Bridge"
                                                     "General" -> L.drawer.chatHistoryDrawer.general // group key stays English
                                                     else -> groupName
                                                 },
@@ -1688,8 +1703,11 @@ private fun formatRelativeTime(timestampMillis: Long): String {
     }
 }
 
-/** The chat list's date sections (when it isn't grouped by workspace), in their order on screen. */
-private enum class DateSection { PINNED, TODAY, YESTERDAY, WEEK, MONTH, OLDER }
+/**
+ * The chat list's date sections (when it isn't grouped by workspace), in their order on screen.
+ * Keep VOICE_BRIDGE last so shadow voice-bridge chats stay visible and pinned to the bottom.
+ */
+private enum class DateSection { PINNED, TODAY, YESTERDAY, WEEK, MONTH, OLDER, VOICE_BRIDGE }
 
 private fun DateSection.label(): String = when (this) {
     DateSection.PINNED -> L.drawer.chatHistoryDrawer.pinned
@@ -1698,6 +1716,7 @@ private fun DateSection.label(): String = when (this) {
     DateSection.WEEK -> L.drawer.chatHistoryDrawer.previous7Days
     DateSection.MONTH -> L.drawer.chatHistoryDrawer.previous30Days
     DateSection.OLDER -> L.drawer.chatHistoryDrawer.older
+    DateSection.VOICE_BRIDGE -> "Voice Bridge"
 }
 
 /**
@@ -1722,6 +1741,7 @@ private fun dateSections(chats: List<Conversation>, pinnedIds: Set<String>): Lis
         val t = c.updatedAt
         when {
             c.id in pinnedIds -> DateSection.PINNED
+            isVoiceBridgeChat(c) -> DateSection.VOICE_BRIDGE
             t >= today -> DateSection.TODAY
             t >= yesterday -> DateSection.YESTERDAY
             t >= week -> DateSection.WEEK
@@ -3004,6 +3024,7 @@ private fun mergedDateSections(
         val t = e.updatedAt
         when {
             e.pinKey in pinnedIds -> DateSection.PINNED
+            e is DrawerDateEntry.ConvItem && isVoiceBridgeChat(e.conv) -> DateSection.VOICE_BRIDGE
             t >= today -> DateSection.TODAY
             t >= yesterday -> DateSection.YESTERDAY
             t >= week -> DateSection.WEEK

@@ -112,6 +112,8 @@ object AgyVoiceCall {
         val problem: Problem = Problem.NONE,
         val lines: List<Line> = emptyList(),
         val minimized: Boolean = false,
+        /** True when this call is bridged to a non-AGY chat (Codex, OpenCode, etc.) via [HarnessVoiceBridge]. */
+        val isBridgeCall: Boolean = false,
         /** What happened in the call, newest last ("mm:ss  text"): to see why the voice did or did not answer. */
         val log: List<String> = emptyList()
     ) {
@@ -136,10 +138,16 @@ object AgyVoiceCall {
     private val _conversationMoved = MutableSharedFlow<String>(extraBufferCapacity = 4)
     val conversationMoved: SharedFlow<String> = _conversationMoved.asSharedFlow()
 
+    /** Finalized user speech transcripts for bridged non-AGY calls ([HarnessVoiceBridge]). */
+    private val _finalUserSpeech = MutableSharedFlow<String>(extraBufferCapacity = 16)
+    val finalUserSpeech: SharedFlow<String> = _finalUserSpeech.asSharedFlow()
+
     private val lineKeys = AtomicLong(0)
 
+    private data class StartRequest(val title: String, val bridgeMode: Boolean, val prepare: suspend () -> Pair<String, Int>)
+
     @Volatile private var session: Session? = null
-    private var lastStart: Pair<String, suspend () -> Pair<String, Int>>? = null
+    private var lastStart: StartRequest? = null
     /** "Try again" keeps the failed attempt's log (its details) above the new attempt's. */
     private var carryLog: List<String> = emptyList()
 
@@ -167,7 +175,7 @@ object AgyVoiceCall {
      * Starts a call. [prepare] makes sure the chat exists on the hub and returns its id and the model the agent plans
      * with (a `Model` number); it runs after the call screen is up. A call already running is just brought back.
      */
-    fun start(context: Context, title: String, prepare: suspend () -> Pair<String, Int>) {
+    fun start(context: Context, title: String, bridgeMode: Boolean = false, prepare: suspend () -> Pair<String, Int>) {
         val cur = _state.value
         if (cur.inCall || cur.phase == Phase.ENDING) {
             _state.update { it.copy(minimized = false) }
@@ -176,10 +184,10 @@ object AgyVoiceCall {
         val app = context.applicationContext
         AgyVoicePreferences.init(app)
         session?.let { teardown(it) }
-        lastStart = title to prepare
+        lastStart = StartRequest(title, bridgeMode, prepare)
         val voice = AgyVoicePreferences.voice.value
         val language = AgyVoicePreferences.language.value
-        val s = Session(app, voice)
+        val s = Session(app, voice, bridgeMode)
         s.language = language
         session = s
         _micLevel.value = 0f
@@ -191,9 +199,15 @@ object AgyVoiceCall {
             language = language,
             statusText = L.voice.agyVoiceCall.gettingTheChatReady,
             startedAtWall = System.currentTimeMillis(),
+            isBridgeCall = bridgeMode,
             log = carryLog
         )
         carryLog = emptyList()
+        if (bridgeMode) {
+            HarnessVoiceBridge.activeTarget.value?.let { t ->
+                note(s, "Bridge target: ${t.agent.name} (chat ${t.chatId.take(8)})")
+            }
+        }
         runCatching { AgyVoiceCallService.start(app) }.onFailure { Log.w(TAG, "foreground service: ${it.message}") }
         s.job = scope.launch {
             val (cid, model) = try {
@@ -243,10 +257,10 @@ object AgyVoiceCall {
 
     /** Starts the last call again (after it failed). */
     fun retry(context: Context) {
-        val (title, prepare) = lastStart ?: return
+        val req = lastStart ?: return
         carryLog = (_state.value.log + L.voice.agyVoiceCall.tryAgain).takeLast(LOG_MAX)
         _state.value = State()
-        start(context, title, prepare)
+        start(context, req.title, req.bridgeMode, req.prepare)
     }
 
     /** Hangs up (or closes the screen of a failed call). */
@@ -319,6 +333,12 @@ object AgyVoiceCall {
         val line = "%02d:%02d  %s".format(sec / 60, sec % 60, text)
         Log.i(TAG, text)
         _state.update { it.copy(log = (it.log + line).takeLast(LOG_MAX)) }
+    }
+
+    /** Appends a voice-bridge routing event (harness, model, readback) to the active Call log. */
+    internal fun noteBridgeEvent(text: String) {
+        val s = session ?: return
+        note(s, text)
     }
 
     fun selectAudioOutput(output: AudioOutput): Boolean =
@@ -545,7 +565,11 @@ object AgyVoiceCall {
                 s.player.clear()
             }
             m.user_speech != null -> {
-                if (!m.user_speech.interim && m.user_speech.text.isNotBlank()) note(s, L.voice.agyVoiceCall.heardYouTrim(m.user_speech.text.trim().take(80)))
+                if (!m.user_speech.interim && m.user_speech.text.isNotBlank()) {
+                    val trimmed = m.user_speech.text.trim()
+                    note(s, L.voice.agyVoiceCall.heardYouTrim(trimmed.take(80)))
+                    _finalUserSpeech.tryEmit(trimmed)
+                }
                 onUserSpeech(m.user_speech)
             }
             m.voice_transcript != null -> {
@@ -564,8 +588,10 @@ object AgyVoiceCall {
         st.cascade_id.takeIf { it.isNotBlank() && it != s.conversationId }?.let { id ->
             s.conversationId = id
             _state.update { it.copy(conversationId = id) }
-            _conversationMoved.tryEmit(id)
-            AgyVoicePreferences.rememberCallChat(AuthPreferences.currentHubUrl, id)
+            if (!s.bridgeMode) {
+                _conversationMoved.tryEmit(id)
+                AgyVoicePreferences.rememberCallChat(AuthPreferences.currentHubUrl, id)
+            }
             note(s, L.voice.agyVoiceCall.theVoiceAgentMovedTheCall)
         }
         note(s, L.voice.agyVoiceCall.voiceAgentState(when (st.state) {
@@ -714,13 +740,16 @@ object AgyVoiceCall {
         s.job?.cancel()
         runCatching { s.ws?.cancel() }
         s.release()
-        if (session === s) session = null
+        if (session === s) {
+            session = null
+            if (s.bridgeMode) HarnessVoiceBridge.detach()
+        }
         _micLevel.value = 0f
         _voiceLevel.value = 0f
         // the call service sees the call end and stops itself
         // the hub saves the call when it ends: the chat's call marker and transcript update from it
         val cid = s.conversationId
-        if (cid.isNotBlank()) scope.launch {
+        if (!s.bridgeMode && cid.isNotBlank()) scope.launch {
             delay(1500)
             AgyVoiceChats.refresh(cid)
         }
@@ -728,7 +757,7 @@ object AgyVoiceCall {
 
     // ------------------------------------------------------------------------------------------------ one call
 
-    private class Session(val app: Context, voice: String) {
+    private class Session(val app: Context, voice: String, val bridgeMode: Boolean = false) {
         @Volatile var voice: String = voice
         @Volatile var language: String = AgyVoicePreferences.LANGUAGE_AUTO
         val startedAt = SystemClock.elapsedRealtime()
