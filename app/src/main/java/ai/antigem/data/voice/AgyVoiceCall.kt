@@ -847,6 +847,7 @@ object AgyVoiceCall {
             // no automatic gain, as the Antigravity app: it lifts room noise in your pauses, so the voice agent keeps
             // waiting for you to finish instead of answering
             val agc = if (AutomaticGainControl.isAvailable()) runCatching { AutomaticGainControl.create(rec.audioSessionId)?.apply { enabled = false } }.getOrNull() else null
+            val dfn = DeepFilterAudioProcessor(app, MIC_RATE) { msg -> note(this, msg) }
             try {
                 rec.startRecording()
                 if (rec.recordingState != AudioRecord.RECORDSTATE_RECORDING) {
@@ -873,11 +874,12 @@ object AgyVoiceCall {
                         bytes[2 * i] = (v and 0xff).toByte()
                         bytes[2 * i + 1] = ((v shr 8) and 0xff).toByte()
                     }
+                    val outBytes = dfn.processChunk(buf, bytes, MIC_CHUNK_SAMPLES, muted)
                     val raw = min(1f, (sqrt(sum / MIC_CHUNK_SAMPLES) / 32768.0 * 7.0).toFloat())
                     level = max(raw, level * 0.8f)
                     _micLevel.value = level
                     // between sockets (reconnecting) the audio is dropped
-                    send(VoiceClientMessage(mic_audio = bytes.toByteString()))
+                    send(VoiceClientMessage(mic_audio = outBytes.toByteString()))
                 }
             } catch (e: Exception) {
                 if (micRunning && !endRequested) {
@@ -885,6 +887,7 @@ object AgyVoiceCall {
                     fail(this, L.voice.agyVoiceCall.theMicrophoneStoppedMessage(e.message), Problem.MIC)
                 }
             } finally {
+                runCatching { dfn.release() }
                 runCatching { rec.stop() }
                 rec.release()
                 runCatching { aec?.release() }

@@ -125,6 +125,15 @@ object AgyVoicePreferences {
         sp?.edit()?.putBoolean("bubble", on)?.apply()
     }
 
+    /** Debug A/B switch: record side-by-side raw.wav and filtered.wav during voice calls to compare audio quality. */
+    private val _recordComparisonWav = MutableStateFlow(false)
+    val recordComparisonWav: StateFlow<Boolean> = _recordComparisonWav.asStateFlow()
+
+    fun setRecordComparisonWav(on: Boolean) {
+        _recordComparisonWav.value = on
+        sp?.edit()?.putBoolean("record_comparison_wav", on)?.apply()
+    }
+
     private const val CALL_CHATS_MAX = 20
 
     /**
@@ -204,6 +213,7 @@ object AgyVoicePreferences {
         _captions.value = p.getBoolean("captions", true)
         _picked.value = p.getBoolean("picked", false)
         _bubble.value = p.getBoolean("bubble", false)
+        _recordComparisonWav.value = p.getBoolean("record_comparison_wav", false)
         _language.value = p.getString("language", LANGUAGE_AUTO)?.takeIf { t -> t == LANGUAGE_AUTO || languages.any { it.first == t } } ?: LANGUAGE_AUTO
     }
 

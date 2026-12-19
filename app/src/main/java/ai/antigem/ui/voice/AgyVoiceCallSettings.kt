@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.BubbleChart
+import androidx.compose.material.icons.outlined.GraphicEq
 import androidx.compose.material.icons.outlined.HeadsetMic
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -57,6 +58,7 @@ fun AgyVoiceCallSettingsCard(modifier: Modifier = Modifier) {
     val context = LocalContext.current
     remember { AgyVoicePreferences.init(context) }
     val bubbleOn by AgyVoicePreferences.bubble.collectAsState()
+    val wavOn by AgyVoicePreferences.recordComparisonWav.collectAsState()
     // "Display over other apps" can change in Android's settings: checked again whenever this page comes back
     var canDraw by remember { mutableStateOf(Settings.canDrawOverlays(context)) }
     val owner = LocalLifecycleOwner.current
@@ -147,6 +149,25 @@ fun AgyVoiceCallSettingsCard(modifier: Modifier = Modifier) {
                     Spacer(Modifier.height(6.dp))
                     OutlinedButton(onClick = openOverlaySettings) { Text(L.common.allow) }
                 }
+            }
+        }
+        Surface(
+            shape = RoundedCornerShape(14.dp), color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.05f),
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Column(Modifier.padding(14.dp)) {
+                val onToggleWav: (Boolean) -> Unit = { AgyVoicePreferences.setRecordComparisonWav(it) }
+                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.toggleRowSemantics(wavOn, onToggleWav)) {
+                    Icon(Icons.Outlined.GraphicEq, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(20.dp))
+                    Spacer(Modifier.width(10.dp))
+                    Text("Record A/B test WAVs", fontWeight = FontWeight.Bold, fontSize = 14.sp, modifier = Modifier.weight(1f))
+                    Switch(checked = wavOn, onCheckedChange = onToggleWav, modifier = Modifier.mergedIntoRow())
+                }
+                Spacer(Modifier.height(6.dp))
+                Text(
+                    "DeepFilterNet noise suppression is always on. Turn this on during a call to save raw_*.wav and filtered_*.wav in Android/data/antigem.ai/files/Music/antigem-voice-test/.",
+                    fontSize = 12.sp, color = subtleText()
+                )
             }
         }
     }
