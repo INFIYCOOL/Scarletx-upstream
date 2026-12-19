@@ -137,6 +137,14 @@ internal fun DroidspacesDialog(
         }
     }
 
+    suspend fun startAndRefresh(stopped: Droidspaces.Container) {
+        client.start(stopped, status?.projects)
+        // PID 1 can be live before the distribution is ready to answer.
+        delay(500)
+        refresh(stopped.name)
+        if (selected?.pid == null) throw Droidspaces.Failure(Droidspaces.Problem.START_FAILED)
+    }
+
     fun back() {
         if (busy != null) return
         if (selected == null) onClose()
@@ -205,7 +213,10 @@ internal fun DroidspacesDialog(
     }
     stop?.let { running ->
         val sessions by LocalTerminalManager.sessions.collectAsState()
-        val count = sessions.count { it.droidspaces?.runtime?.container == running }
+        val count = sessions.count {
+            val tab = it.droidspaces?.runtime?.container
+            tab?.name == running.name && tab.pid == running.pid
+        }
         val label = if (restart) t.optRestart else t.stop
         val connected = activeWorkspace?.target?.container?.name == running.name
         AlertDialog(onDismissRequest = { stop = null },
@@ -227,8 +238,7 @@ internal fun DroidspacesDialog(
                             val stopped = requireNotNull(selected)
                             if (stopped.pid != null || stopped.managed != running.managed)
                                 throw Droidspaces.Failure(Droidspaces.Problem.CHANGED)
-                            client.start(stopped, status?.projects)
-                            refresh(stopped.name)
+                            startAndRefresh(stopped)
                         }
                     }
                 }) { Text(label) }
@@ -299,7 +309,7 @@ internal fun DroidspacesDialog(
                                 Droidspaces.Problem.MISSING, Droidspaces.Problem.OUTDATED -> t.missing
                                 Droidspaces.Problem.UNBUNDLED -> t.unbundled
                                 Droidspaces.Problem.CONFLICT -> t.conflict
-                                Droidspaces.Problem.IN_USE -> t.inUse
+                                Droidspaces.Problem.IN_USE -> if (guest != null) t.optBusy else t.inUse
                                 Droidspaces.Problem.WORKSPACE -> t.workspaceFailed
                                 Droidspaces.Problem.ARCHIVE -> t.archiveFailed
                                 Droidspaces.Problem.DOWNLOAD -> t.downloadFailed
@@ -367,7 +377,7 @@ internal fun DroidspacesDialog(
                                 if (managed != null && user == managed) {
                                     val activeIde = activeWorkspace
                                     val target = LinuxRuntime.Guest(info.container, managed)
-                                    val taken = activeIde != null && activeIde?.target != target
+                                    val taken = activeIde != null && activeIde.target != target
                                     val connected = activeIde?.workspace?.status?.collectAsState()?.value ==
                                         ai.antigem.data.daemon.DaemonStatus.RUNNING && !taken
                                     OutlinedButton(onClick = {
@@ -466,13 +476,7 @@ internal fun DroidspacesDialog(
                         }
                     } else if (guest != null && guest.pid == null) {
                         Button(onClick = {
-                            perform(t.starting) {
-                                client.start(guest, status?.projects)
-                                // PID 1 can be live before the distribution is ready to answer.
-                                delay(500)
-                                refresh(guest.name)
-                                if (selected?.pid == null) throw Droidspaces.Failure(Droidspaces.Problem.START_FAILED)
-                            }
+                            perform(t.starting) { startAndRefresh(guest) }
                         }, modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp)) {
                             Text(t.start)
                         }

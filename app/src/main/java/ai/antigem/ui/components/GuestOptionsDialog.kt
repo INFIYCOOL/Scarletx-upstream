@@ -16,6 +16,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.input.KeyboardType
@@ -141,8 +142,9 @@ internal fun GuestOptionsPanel(
         ConfirmOptions(guest, current, edit, action, { pending = null }) { update(action, it) }
     }
     Dialog(onDismissRequest = ::back, properties = DialogProperties(usePlatformDefaultWidth = false)) {
-        Surface(Modifier.widthIn(max = 540.dp).fillMaxWidth(.94f).fillMaxHeight(.87f), shape = RoundedCornerShape(22.dp)) {
-            Column(Modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        val limit = LocalConfiguration.current.screenHeightDp.dp * .87f
+        Surface(Modifier.widthIn(max = 540.dp).fillMaxWidth(.94f).heightIn(max = limit), shape = RoundedCornerShape(22.dp)) {
+            Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     IconButton(onClick = ::back, enabled = working == null) {
                         Icon(Icons.AutoMirrored.Outlined.ArrowBack, L.common.back)
@@ -172,7 +174,7 @@ internal fun GuestOptionsPanel(
                 } else if (current != null && edit != null) {
                     val editable = !running && section in listOf(Section.SYSTEM, Section.FOLDERS)
                     key(section) {
-                        Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()),
+                        Column(Modifier.weight(1f, fill = false).fillMaxWidth().verticalScroll(rememberScrollState()),
                             verticalArrangement = Arrangement.spacedBy(12.dp)) {
                             when (section) {
                                 Section.HOME -> OptionsOverview(guest, current, live, ::navigate)
@@ -208,6 +210,11 @@ private fun OptionsOverview(guest: Droidspaces.Container, state: GuestOptions, l
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Text("${guest.managed?.label} · systemd · NAT", style = MaterialTheme.typography.titleMedium)
             Text(if (state.isolated) t.unprivileged else t.privilegedType, style = MaterialTheme.typography.bodySmall)
+            if (!running && state.image > 0) {
+                HorizontalDivider()
+                Metric(t.optUsage, storage(state.allocated))
+                Metric(t.optCapacity, storage(state.image))
+            }
             if (running) {
                 HorizontalDivider()
                 if (live == null) Text(t.optNoVitals) else {
@@ -261,11 +268,11 @@ private fun storage(bytes: Long): String = if (bytes >= 1L shl 30) "%.2f GiB".fo
 private fun SystemOptions(state: GuestOptions, edit: GuestSettings, running: Boolean, change: (GuestSettings) -> Unit) {
     val t = L.droidspaces
     Text(if (running) t.optOffline else t.optNext, color = MaterialTheme.colorScheme.primary)
-    OutlinedTextField(edit.hostname, { change(edit.copy(hostname = it.take(63))) },
+    OutlinedTextField(edit.hostname, { change(edit.copy(hostname = it)) },
         readOnly = running, modifier = Modifier.fillMaxWidth(), singleLine = true,
         label = { Text(t.optHostname) }, isError = !GuestSettings.host.matches(edit.hostname),
         supportingText = { Text(t.optHostHint) })
-    OutlinedTextField(edit.dns, { change(edit.copy(dns = it.replace(" ", "").take(47))) },
+    OutlinedTextField(edit.dns, { change(edit.copy(dns = it.split(',').joinToString(",") { part -> part.trim() })) },
         readOnly = running, modifier = Modifier.fillMaxWidth(), singleLine = true,
         label = { Text(t.optDns) }, placeholder = { Text(t.optDefault) },
         isError = !GuestSettings.validDns(edit.dns), supportingText = { Text(t.optDnsHint) })
