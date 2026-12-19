@@ -89,3 +89,19 @@ Repo `INFIYCOOL/Scarletx-upstream` (main). One app from five AntiGem editions, c
 - Fork count 281 now; 7 pushed since the previous sweep, only pranay and kriz carried portable work.
 - CI: `concurrency.group` must include the variant (`${{ inputs.variant || 'push' }}`), otherwise the
   dispatch release build and the push debug build cancel each other on the same ref.
+
+## Third sweep + perf pass (2026-12-19)
+- Merged pranay's voice batch (15 commits: relay readback, PreInvocation hook, DeepFilterNet) and
+  kriz's guest batch (15 commits: package centre, Droidspaces guest settings, i18n).
+- DeepFilterNet (`io.github.kaleyravideo:android-deepfilternet:0.0.8`, Maven Central — JitPack is
+  not needed) adds `libdf.so`: 13.5 MB arm64 + 8 MB v7a, no debug sections, stored uncompressed.
+  The v7a copy is excluded in `packaging.jniLibs`; the processor falls back to raw mic without it.
+  APK 30.4 MB → 51.9 MB because of this one feature.
+- Downloads used `OkHttpClient()` per call site (ImageDownloadHelper x2, ArtifactDownloadHelper):
+  now `data/remote/core/DownloadHttpClient.kt` (pool 8, read 5 min). The hub client cannot be reused
+  for them — H2 prior-knowledge on loopback plus `readTimeout(0)`.
+- `AgyOkHttpClient.resolveCsrfToken` wraps `fetchServerStatus` in `withTimeout(5s)`.
+- Already fine, don't "optimize": chat LazyColumn has keys + contentType, Coil memory share + trim
+  hooks, transferClient 10 min timeouts, WorkManager update check has network constraints.
+- `res/fQ` (8 MB, stored) is a gzip stream — storing is correct.
+- Releases: unofficial-2.4.1 (51,934,304 bytes, versionCode 2400100).
