@@ -1,8 +1,10 @@
 {
-  "version_code": 2090009,
-  "version_name": "F2.0.10",
+  "version_code": 2100000,
+  "version_name": "F2.1.0",
   "min_supported_version_code": 2,
   "changelog": [
+    "Multi-harness voice call bridge (Phase 1 & 2): enabled the headphone voice-call button in Codex, OpenCode, Claude Code, DeepSeek Harness, and Local chats via a zero-token PreInvocation terminate hook on a per-chat shadow AGY cascade, routing spoken prompts directly to the active agent and reading back concise summaries",
+    "Voice call Call log now shows bridge routing events (target harness, forwarded prompts, replying model ID, and readback length); voice-bridge shadow chats stay visible and pinned to the bottom of the sidebar under Voice Bridge",
     "Removed the app message queue: messages sent while an agent is working now go straight to that agent (each agent's own queue applies; Stop still interrupts the current reply)",
     "Fixed out-of-memory crashes with long Antigravity chats, large images and the browser: chat memory now loads in streamed pages, images load as smaller previews in the background, and previews are freed when a reply finishes",
     "Teams: direct-message chats now show your first message and a working indicator immediately (no more flashes of the previous chat), use the agent and model you pick in New Chat, and members can look up older decisions and exact messages - including earlier DMs and their own work history. Group/team chat got a redesigned picker and more room to type",
