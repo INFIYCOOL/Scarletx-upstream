@@ -1514,6 +1514,11 @@ class AgyChatBackend(
         val cached = ai.antigem.data.voice.AgyVoicePreferences.shadowCascade(hub, agent.name, chatId)
         if (cached != null && cached.hookVersion == VOICE_BRIDGE_HOOK_VERSION) {
             knownDaemonCascadeIds.add(cached.cascadeId)
+            // The shadow may have been removed server-side: startCascade recreates it, and an
+            // already existing one is ignored. The hook workspace is re-ensured either way.
+            val ws = ensureShadowVoiceHook(hub) ?: ai.antigem.data.remote.HostFileUri.of(workspaceUri)
+            agyHubClient.startCascade(cascadeId = cached.cascadeId, modelEnum = modelEnum, workspaceUri = ws)
+                .exceptionOrNull()?.let { if (!isAlreadyOnHub(it.message)) throw it }
             return cached.cascadeId to modelNumber
         }
 
@@ -1541,24 +1546,29 @@ class AgyChatBackend(
         val homeUri = agyHubClient.getLocalUserInfo(hub).getOrNull()?.second
             ?.trim()?.trimEnd('/')?.takeIf { it.isNotBlank() } ?: return null
         val shadowWsUri = "$homeUri/.antigem/voice-bridge-ws"
-        val hookUri = "$shadowWsUri/.agents/hooks.json"
-        val hookBytes = runCatching {
-            application.assets.open("voice-bridge/hooks.json").use { it.readBytes() }
-        }.getOrElse { err ->
-            Log.w("AgyChatBackend", "Missing bundled voice-bridge hook asset: ${err.message}")
-            return null
-        }
-        val b64 = android.util.Base64.encodeToString(hookBytes, android.util.Base64.NO_WRAP)
-        val writeRes = agyHubClient.writeFile(uri = hookUri, base64Content = b64, overwrite = true, hubUrl = hub)
-        if (writeRes.isFailure) {
-            Log.w("AgyChatBackend", "Failed to deploy voice-bridge hook to $hookUri: ${writeRes.exceptionOrNull()?.message}")
-            return null
+        val files = listOf(
+            ".agents/hooks.json" to "voice-bridge/hooks.json",
+            ".agents/hook.py" to "voice-bridge/hook.py"
+        )
+        for ((target, asset) in files) {
+            val bytes = runCatching {
+                application.assets.open(asset).use { it.readBytes() }
+            }.getOrElse { err ->
+                Log.w("AgyChatBackend", "Missing bundled voice-bridge asset $asset: ${err.message}")
+                return null
+            }
+            val b64 = android.util.Base64.encodeToString(bytes, android.util.Base64.NO_WRAP)
+            val writeRes = agyHubClient.writeFile(uri = "$shadowWsUri/$target", base64Content = b64, overwrite = true, hubUrl = hub)
+            if (writeRes.isFailure) {
+                Log.w("AgyChatBackend", "Failed to deploy voice-bridge file $target: ${writeRes.exceptionOrNull()?.message}")
+                return null
+            }
         }
         return shadowWsUri
     }
 
     private companion object {
-        const val VOICE_BRIDGE_HOOK_VERSION = 2
+        const val VOICE_BRIDGE_HOOK_VERSION = 4
     }
 
     fun startPersistentStream(conversationId: String) {

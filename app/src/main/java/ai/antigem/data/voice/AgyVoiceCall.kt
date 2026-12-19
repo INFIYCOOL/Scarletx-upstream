@@ -389,6 +389,12 @@ object AgyVoiceCall {
         bridgeAudioOpenUntilMs = 0L
     }
 
+    /** Barge-in: drops queued/playing readback audio and shuts the gate. */
+    fun stopSpeaking() {
+        session?.player?.clear()
+        closeBridgeAudio()
+    }
+
     fun sendText(text: String, forwardToChat: Boolean = true): Boolean {
         val trimmed = text.trim()
         if (trimmed.isEmpty()) return false

@@ -3,8 +3,8 @@
     "PreInvocation": [
       {
         "type": "command",
-        "command": "python3 -c 'import json,os,sys,time; d=json.load(sys.stdin); inv=int(d.get(\"invocationNum\",0)); cid=str(d.get(\"conversationId\",\"\")).strip(); p=os.path.join(os.path.expanduser(\"~\"),\".antigem\",\"voice-bridge-ws\",f\"reply-{cid}.txt\"); out={\"terminationBehavior\":\"terminate\"}; end=time.time()+60; \nif inv==0 and cid:\n while time.time()<end:\n  if os.path.exists(p):\n   txt=open(p,encoding=\"utf-8\").read().strip()\n   os.unlink(p)\n   if txt:\n    out={\"injectSteps\":[{\"systemMessage\":{\"systemMessage\":\"Reply with ONLY the following text verbatim, no extra words, no tools:\\n\"+txt}}]}\n   break\n  time.sleep(0.25)\nprint(json.dumps(out))'",
-        "timeout": 65
+        "command": "python3 hook.py",
+        "timeout": 10
       }
     ]
   }
