@@ -1,6 +1,6 @@
 package ai.antigem.data.agent
 
-import ai.antigem.data.model.Conversation
+import ai.antigem.domain.model.Conversation
 import ai.antigem.data.preferences.AuthPreferences
 import ai.antigem.data.remote.AgyHubClient
 import android.util.Base64
