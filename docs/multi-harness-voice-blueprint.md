@@ -256,3 +256,30 @@ Per `AGENTS.md`: **do not run `./gradlew` locally** (GitHub Actions builds debug
 - Optional in-call harness + model selector UI (e.g., inside the Voice sheet or subtitle chip).
 - Extending `VoiceCallLauncher` (tile/shortcut) beyond AGY-only `lastCallChat` to resume the last `(agent, chatId)` or honor a default-harness setting.
 - Adding `scripts/check_fork_locks.py` checks for the new multi-harness voice-bridge files once verified on device.
+
+---
+
+## 6. Cross-Harness Sub-Chat Nesting & Mechanical Delegation (2026-12-19)
+
+### Shipped (`F2.1.0` / commit `7ec59d60`, CI run `50473343185`)
+- **Direct CLI handoff proven**: running `codex exec` from shell wrote straight into Codex's native session store and automatically appeared as a real, visible, resumable chat in AntiGem (`gpt-6-luna`, session `01a28db4-f44a-7f90-8161-c9987a10b1e1`) with **2 model calls total** and zero Jarvis/MCP overhead.
+- **Cross-harness parent-child nesting** (no new UI components, reuses the existing `[1 ^]` fork/sub-chat row):
+  - Added `app/src/main/java/ai/antigem/data/agent/CrossHarnessLinks.kt` reading `$HOME/.antigem/chat-links.json` (`{ "<childId>": "<parentId>" }`) over `AgyHubClient.readFileAsBase64`, throttled to 3s.
+  - Wired `CrossHarnessLinks.refresh(agyHubClient, force = force)` into `ChatViewModel.syncAgyConversations()`.
+  - Updated `ChatHistoryDrawer.kt` (`archivedIds`, `subagentsByParent`, `topLevelChats`, and `LaunchedEffect(currentConversationId)`) to resolve `CrossHarnessLinks.effectiveParentId(conv, crossHarnessParents)` with cycle guard.
+
+### Design Principle
+- Default behavior stays in the **same harness** when the user says something vague like "give this to another agent".
+- Cross-harness delegation happens only when the user explicitly names another harness (`codex`, `opencode`, `claude`).
+- Avoid bloated global rules/prompts; keep linking **mechanical** via a lightweight CLI wrapper (e.g. `/home/antigem/bin/delegate`) that:
+  1. Reads the caller's chat ID from env.
+  2. Runs the target CLI (`codex exec`, `opencode run`, `claude -p`).
+  3. Parses the child session ID from CLI output.
+  4. Atomically writes `"<childId>": "<parentId>"` to `$HOME/.antigem/chat-links.json`.
+
+### Next (after CI run `50473343185` installs)
+1. Install the `F2.1.0` APK (`7ec59d60`).
+2. Test voice bridge on Codex and OpenCode chats (Phase 3 checklist above).
+3. Test cross-harness nesting by mapping `01a28db4-f44a-7f90-8161-c9987a10b1e1` to a parent chat ID in `/home/antigem/.antigem/chat-links.json`, refreshing conversations, and confirming it nests under the parent with the existing `[1 ^]` row.
+4. Tighten `CrossHarnessLinks.refresh()` trigger only if there is noticeable delay before nesting snaps in.
+5. Build the mechanical `/home/antigem/bin/delegate` wrapper once nesting is verified on device.
