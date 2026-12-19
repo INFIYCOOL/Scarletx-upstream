@@ -125,6 +125,15 @@ object AgyVoicePreferences {
         sp?.edit()?.putBoolean("bubble", on)?.apply()
     }
 
+    /** Debug A/B switch: record side-by-side raw.wav and filtered.wav during voice calls to compare audio quality. */
+    private val _recordComparisonWav = MutableStateFlow(false)
+    val recordComparisonWav: StateFlow<Boolean> = _recordComparisonWav.asStateFlow()
+
+    fun setRecordComparisonWav(on: Boolean) {
+        _recordComparisonWav.value = on
+        sp?.edit()?.putBoolean("record_comparison_wav", on)?.apply()
+    }
+
     private const val CALL_CHATS_MAX = 20
 
     /**
@@ -154,6 +163,46 @@ object AgyVoicePreferences {
         (0 until arr.length()).map { i -> arr.getJSONObject(i).let { it.optString("hub") to it.optString("id") } }.filter { it.second.isNotBlank() }
     }.getOrDefault(emptyList())
 
+    /** Persisted 1-to-1 shadow AGY cascade linked to a non-AGY chat (`agent:chatId`). */
+    data class ShadowCascadeEntry(val cascadeId: String, val hookVersion: Int)
+
+    private fun shadowKey(hub: String, agent: String, chatId: String) = "${hubKey(hub)}|$agent:$chatId"
+
+    fun shadowCascade(hub: String, agent: String, chatId: String): ShadowCascadeEntry? {
+        val p = sp ?: return null
+        if (chatId.isBlank()) return null
+        return runCatching {
+            val obj = org.json.JSONObject(p.getString("shadow_cascades", null) ?: "{}")
+            val entry = obj.optJSONObject(shadowKey(hub, agent, chatId)) ?: return null
+            val cid = entry.optString("cascadeId")
+            if (cid.isBlank()) null else ShadowCascadeEntry(cid, entry.optInt("hookVersion", 0))
+        }.getOrNull()
+    }
+
+    fun putShadowCascade(hub: String, agent: String, chatId: String, cascadeId: String, hookVersion: Int) {
+        val p = sp ?: return
+        if (chatId.isBlank() || cascadeId.isBlank()) return
+        runCatching {
+            val obj = org.json.JSONObject(p.getString("shadow_cascades", null) ?: "{}")
+            obj.put(
+                shadowKey(hub, agent, chatId),
+                org.json.JSONObject().put("cascadeId", cascadeId).put("hookVersion", hookVersion)
+            )
+            p.edit().putString("shadow_cascades", obj.toString()).apply()
+        }
+    }
+
+    fun clearShadowCascade(hub: String, agent: String, chatId: String) {
+        val p = sp ?: return
+        if (chatId.isBlank()) return
+        runCatching {
+            val obj = org.json.JSONObject(p.getString("shadow_cascades", null) ?: "{}")
+            if (obj.remove(shadowKey(hub, agent, chatId)) != null) {
+                p.edit().putString("shadow_cascades", obj.toString()).apply()
+            }
+        }
+    }
+
     fun init(context: Context) {
         if (sp != null) return
         val p = context.applicationContext.getSharedPreferences("agy_voice_call", Context.MODE_PRIVATE)
@@ -164,6 +213,7 @@ object AgyVoicePreferences {
         _captions.value = p.getBoolean("captions", true)
         _picked.value = p.getBoolean("picked", false)
         _bubble.value = p.getBoolean("bubble", false)
+        _recordComparisonWav.value = p.getBoolean("record_comparison_wav", false)
         _language.value = p.getString("language", LANGUAGE_AUTO)?.takeIf { t -> t == LANGUAGE_AUTO || languages.any { it.first == t } } ?: LANGUAGE_AUTO
     }
 

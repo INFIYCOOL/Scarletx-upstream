@@ -67,6 +67,8 @@ object RemoteServerManager {
 
     @Volatile private var control: Session? = null
     private var supervisor: Job? = null
+    @Volatile private var reverseRetryJob: Job? = null
+    @Volatile private var reverseRetrySession: Session? = null
     @Volatile private var appContext: Context? = null
 
     val isRemote: Boolean get() = AuthPreferences.currentRemoteMode
@@ -257,12 +259,16 @@ object RemoteServerManager {
         try { s.delPortForwardingR("127.0.0.1", remotePort) } catch (_: Exception) {}
         try {
             s.setPortForwardingR("127.0.0.1", remotePort, "127.0.0.1", localPort)
+            reverseRetryJob?.cancel()
+            reverseRetryJob = null
+            reverseRetrySession = null
             active += "server 127.0.0.1:$remotePort → phone :$localPort (phone tools)"
             // sshd with "GatewayPorts yes" binds it on every interface anyway: say so (only the phone tools key is left)
             if (listensOnAllInterfaces(s, remotePort)) active += L.remote.serverManager.serverPortPortIsOpenTo(remotePort)
         } catch (e: Exception) {
             Log.w(TAG, "Reverse forward $remotePort failed: ${e.message}")
             active += "port $remotePort not forwarded (${e.message?.take(60)})"
+            scheduleReverseRetry(s)
         }
 
         // local: the app talks to the browser-plugin host that runs on the server
@@ -286,6 +292,39 @@ object RemoteServerManager {
             local.startsWith("0.0.0.0:") || local.startsWith("*:") || local.startsWith("[::]:") || local.startsWith(":::") || local == "*.$port"
         }
     }.getOrDefault(false)
+
+    /** Retries the phone MCP reverse forward every 15s (up to 75s) when an old sshd session still holds the port. */
+    private fun scheduleReverseRetry(s: Session) {
+        if (reverseRetryJob?.isActive == true && reverseRetrySession === s) return
+        reverseRetryJob?.cancel()
+        reverseRetrySession = s
+        reverseRetryJob = scope.launch {
+            val remotePort = AndroidLocalBridgeServer.DEFAULT_PORT
+            for (attempt in 1..5) {
+                delay(15_000L)
+                if (!isActive || control !== s || !s.isConnected || !isRemote) return@launch
+                val localPort = AndroidLocalBridgeServer.instance.boundPort
+                val ok = synchronized(this@RemoteServerManager) {
+                    try { s.delPortForwardingR("127.0.0.1", remotePort) } catch (_: Exception) {}
+                    try {
+                        s.setPortForwardingR("127.0.0.1", remotePort, "127.0.0.1", localPort)
+                        val line = "server 127.0.0.1:$remotePort → phone :$localPort (phone tools)"
+                        val extra = if (listensOnAllInterfaces(s, remotePort)) L.remote.serverManager.serverPortPortIsOpenTo(remotePort) else null
+                        val updated = _tunnels.value.filterNot { it.startsWith("port $remotePort not forwarded") || it.startsWith("server 127.0.0.1:$remotePort ") }.toMutableList()
+                        updated += line
+                        if (extra != null && extra !in updated) updated += extra
+                        _tunnels.value = updated
+                        Log.i(TAG, "Reverse forward $remotePort recovered on retry #$attempt")
+                        true
+                    } catch (e: Exception) {
+                        Log.w(TAG, "Reverse forward $remotePort retry #$attempt failed: ${e.message}")
+                        false
+                    }
+                }
+                if (ok) return@launch
+            }
+        }
+    }
 
     /** Re-opens the forwards, e.g. after the phone's MCP server rebound to another port. */
     fun resyncTunnels() {

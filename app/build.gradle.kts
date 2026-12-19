@@ -391,6 +391,9 @@ dependencies {
   implementation("io.noties.markwon:ext-latex:4.6.2")
   implementation("ru.noties:jlatexmath-android:0.2.0")
 
+  // DeepFilterNet on-device real-time noise suppression for AGY voice calls (bundled model, 48 kHz mono PCM)
+  implementation("io.github.kaleyravideo:android-deepfilternet:0.0.8")
+
   // Pure Java/Kotlin SSH Client (Persistent Termux SSH connection pool)
   implementation("com.github.mwiede:jsch:0.2.20")
 

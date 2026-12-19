@@ -299,16 +299,35 @@ private fun ChatFeedItem.messageIdOrNull(): String? = when (this) {
     else -> null
 }
 
-/** A jump to the newest message that stays within reach while the reader is away from the end. */
+/** A jump to the top or newest message that stays within reach while the reader is away from the end. */
 @Composable
 private fun BoxScope.ChatJumpButton(
     listState: LazyListState,
     isAtBottom: () -> Boolean,
     rowCount: Int,
-    onJump: () -> Unit
+    onJumpToTop: () -> Unit,
+    onJumpToBottom: () -> Unit
 ) {
     val config by ai.antigem.data.preferences.JumpButtonSetting.config.collectAsState()
     val visible = !isAtBottom() && rowCount > 2
+    var scrollingUp by remember(listState) { mutableStateOf(false) }
+    LaunchedEffect(listState) {
+        var prevIndex = listState.firstVisibleItemIndex
+        var prevOffset = listState.firstVisibleItemScrollOffset
+        snapshotFlow { listState.firstVisibleItemIndex to listState.firstVisibleItemScrollOffset }
+            .collect { (index, offset) ->
+                if (listState.isScrollInProgress) {
+                    if (index < prevIndex || (index == prevIndex && offset < prevOffset)) {
+                        scrollingUp = true
+                    } else if (index > prevIndex || (index == prevIndex && offset > prevOffset)) {
+                        scrollingUp = false
+                    }
+                }
+                prevIndex = index
+                prevOffset = offset
+            }
+    }
+    val showUp = scrollingUp && listState.canScrollBackward
     val enterOffset = with(LocalDensity.current) { 8.dp.roundToPx() }
     val bottomGap = config.bottomOffsetDp.dp
     val sideGap = config.sideOffsetDp.dp
@@ -351,7 +370,7 @@ private fun BoxScope.ChatJumpButton(
                 .size(38.dp)
                 .graphicsLayer { alpha = buttonAlpha }
                 .clip(CircleShape)
-                .clickable(role = Role.Button) { onJump() },
+                .clickable(role = Role.Button) { if (showUp) onJumpToTop() else onJumpToBottom() },
             shape = CircleShape,
             color = MaterialTheme.colorScheme.surfaceColorAtElevation(6.dp).copy(alpha = config.defaultOpacity),
             border = BorderStroke(1.dp, MaterialTheme.colorScheme.onSurface.copy(alpha = 0.12f))
@@ -361,8 +380,8 @@ private fun BoxScope.ChatJumpButton(
                 modifier = Modifier.fillMaxSize()
             ) {
                 Icon(
-                    imageVector = Icons.Default.ArrowDownward,
-                    contentDescription = L.chat.screen.jumpToBottom,
+                    imageVector = if (showUp) Icons.Default.ArrowUpward else Icons.Default.ArrowDownward,
+                    contentDescription = if (showUp) L.chat.screen.jumpToTop else L.chat.screen.jumpToBottom,
                     tint = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.85f),
                     modifier = Modifier.size(20.dp)
                 )
@@ -453,6 +472,15 @@ fun ChatScreen(
     val isDshChat = currentConv?.agent == ai.antigem.domain.model.AgentKind.DSH
     /** The chat on screen is Antigravity's (its hub, bridge banners and sign-in apply). */
     val isAgyChat = !isClaudeChat && !isOpenCodeChat && !isCodexChat && !isLocalChat && !isDshChat
+    val bridgeBackend: ai.antigem.data.agent.AgentChatBackend? = when (currentConv?.agent) {
+        ai.antigem.domain.model.AgentKind.CODEX -> viewModel.codexBackend
+        ai.antigem.domain.model.AgentKind.OPENCODE -> viewModel.openCodeBackend
+        ai.antigem.domain.model.AgentKind.CLAUDE -> viewModel.claudeBackend
+        ai.antigem.domain.model.AgentKind.DSH -> viewModel.dshBackend
+        ai.antigem.domain.model.AgentKind.LOCAL -> viewModel.localBackend
+        else -> null
+    }
+    val supportsVoiceCall = isAgyChat || bridgeBackend != null
     val openCodeBackend = viewModel.openCodeBackend
     val openCodePending by openCodeBackend.pendingPermissions.collectAsState()
     val openCodeState by openCodeBackend.state.collectAsState()
@@ -756,8 +784,19 @@ fun ChatScreen(
     val voiceCall by ai.antigem.data.voice.AgyVoiceCall.state.collectAsState()
     val agyPickedModel by viewModel.agyBackend.selectedModelId.collectAsState()
     val beginVoiceCall: () -> Unit = {
-        val title = currentConv?.title?.takeIf { it.isNotBlank() && it != "New Chat" } ?: L.chat.screen.voiceChat
-        ai.antigem.data.voice.AgyVoiceCall.start(context, title) { viewModel.agyBackend.prepareVoiceCall() }
+        val conv = currentConv
+        val title = conv?.title?.takeIf { it.isNotBlank() && it != "New Chat" } ?: L.chat.screen.voiceChat
+        if (isAgyChat) {
+            ai.antigem.data.voice.AgyVoiceCall.start(context, title) { viewModel.agyBackend.prepareVoiceCall() }
+        } else if (bridgeBackend != null && conv != null) {
+            val cur = ai.antigem.data.voice.AgyVoiceCall.state.value
+            if (!cur.inCall && cur.phase != ai.antigem.data.voice.AgyVoiceCall.Phase.ENDING) {
+                ai.antigem.data.voice.HarnessVoiceBridge.attach(conv.agent, conv.id, conv.workspaceUri, bridgeBackend)
+            }
+            ai.antigem.data.voice.AgyVoiceCall.start(context, title, bridgeMode = true) {
+                viewModel.agyBackend.prepareShadowVoiceCall(conv.agent, conv.id, conv.workspaceUri, title)
+            }
+        }
     }
     val voiceCallPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         if (granted) beginVoiceCall()
@@ -803,7 +842,9 @@ fun ChatScreen(
     }
     // the voice agent moved the call to another chat (it started a new one): show that chat
     LaunchedEffect(Unit) {
-        ai.antigem.data.voice.AgyVoiceCall.conversationMoved.collect { id -> viewModel.selectConversation(id) }
+        ai.antigem.data.voice.AgyVoiceCall.conversationMoved.collect { id ->
+            if (!ai.antigem.data.voice.AgyVoiceCall.state.value.isBridgeCall) viewModel.selectConversation(id)
+        }
     }
     // the Voice call tile or shortcut opened the app (it was not running, or not ready to call out of sight): once the
     // server is up, open the last chat that had a call and call as the call button does (voice picker, mic permission)
@@ -828,8 +869,10 @@ fun ChatScreen(
         }
     }
     // the model picked for the chat changed during the call: the agent plans with it from now on
-    LaunchedEffect(agyPickedModel, voiceCall.inCall) {
-        if (voiceCall.inCall) ai.antigem.data.voice.AgyVoiceCall.setPlanModel(viewModel.agyBackend.planModelNumber())
+    LaunchedEffect(agyPickedModel, voiceCall.inCall, voiceCall.isBridgeCall) {
+        if (voiceCall.inCall && !voiceCall.isBridgeCall) {
+            ai.antigem.data.voice.AgyVoiceCall.setPlanModel(viewModel.agyBackend.planModelNumber())
+        }
     }
 
     val pendingApprovals by viewModel.pendingApprovals.collectAsState()
@@ -2954,7 +2997,10 @@ fun ChatScreen(
                         listState = listState,
                         isAtBottom = { isAtBottom },
                         rowCount = feedItems.size,
-                        onJump = {
+                        onJumpToTop = {
+                            scope.launch { listState.scrollToItem(0) }
+                        },
+                        onJumpToBottom = {
                             scope.launch { listState.scrollToItem(feedItems.size) }
                         }
                     )
@@ -3588,7 +3634,7 @@ fun ChatScreen(
                     onDeleteQueued = { viewModel.deleteQueued(it) },
                     quotedText = quotedReplyText,
                     onClearQuote = { quotedReplyText = null },
-                    onStartVoiceCall = if (isAgyChat) onStartVoiceCall else null,
+                    onStartVoiceCall = if (supportsVoiceCall) onStartVoiceCall else null,
                     voiceCallActive = voiceCall.active,
                     expanded = inputExpanded,
                     onExpandedChange = { inputExpanded = it },

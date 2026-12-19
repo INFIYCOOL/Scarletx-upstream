@@ -1164,6 +1164,7 @@ class AgyChatBackend(
 
     fun syncAgyConversations(force: Boolean = false) {
         syncCloudConversations(force)
+        backendScope.launch { ai.antigem.data.agent.CrossHarnessLinks.refresh(agyHubClient, force = force) }
         if (!force && syncJob?.isActive == true) return
         syncJob?.cancel()
         syncJob = backendScope.launch {
@@ -1499,6 +1500,87 @@ class AgyChatBackend(
         }
         withContext(Dispatchers.Main) { startPersistentStream(id) }
         return id to planModelNumber()
+    }
+
+    /** Lowest-cost Gemini Flash model enum available on the hub for shadow voice-bridge calls. */
+    private fun resolveShadowFlashModelEnum(): String =
+        _availableModels.value.firstOrNull {
+            it.displayName.contains("flash", ignoreCase = true) ||
+                it.key.contains("flash", ignoreCase = true) ||
+                it.id.contains("flash", ignoreCase = true)
+        }?.id ?: AgyHubClient.resolveModelEnum("flash")
+
+    /**
+     * Voice bridge call for non-AGY chats (Codex, OpenCode, etc.): maintains a persisted 1-to-1 shadow AGY cascade
+     * per `(agent, chatId)` on the hub using a Flash model. Does not attach [startPersistentStream] to the main UI.
+     */
+    suspend fun prepareShadowVoiceCall(
+        agent: AgentKind,
+        chatId: String,
+        workspaceUri: String,
+        label: String
+    ): Pair<String, Int> {
+        val hub = ai.antigem.data.preferences.AuthPreferences.currentHubUrl
+        val modelEnum = resolveShadowFlashModelEnum()
+        val modelNumber = runCatching { exa.language_server_pb.Model.valueOf(modelEnum).value }.getOrDefault(0)
+        val cached = ai.antigem.data.voice.AgyVoicePreferences.shadowCascade(hub, agent.name, chatId)
+        if (cached != null && cached.hookVersion == VOICE_BRIDGE_HOOK_VERSION) {
+            knownDaemonCascadeIds.add(cached.cascadeId)
+            // The shadow may have been removed server-side: startCascade recreates it, and an
+            // already existing one is ignored. The hook workspace is re-ensured either way.
+            val ws = ensureShadowVoiceHook(hub) ?: ai.antigem.data.remote.HostFileUri.of(workspaceUri)
+            agyHubClient.startCascade(cascadeId = cached.cascadeId, modelEnum = modelEnum, workspaceUri = ws)
+                .exceptionOrNull()?.let { if (!isAlreadyOnHub(it.message)) throw it }
+            return cached.cascadeId to modelNumber
+        }
+
+        val shadowId = UUID.randomUUID().toString()
+        val ws = ensureShadowVoiceHook(hub) ?: ai.antigem.data.remote.HostFileUri.of(workspaceUri)
+        agyHubClient.startCascade(cascadeId = shadowId, modelEnum = modelEnum, workspaceUri = ws)
+            .exceptionOrNull()?.let { if (!isAlreadyOnHub(it.message)) throw it }
+        knownDaemonCascadeIds.add(shadowId)
+        ai.antigem.data.voice.AgyVoicePreferences.putShadowCascade(
+            hub = hub,
+            agent = agent.name,
+            chatId = chatId,
+            cascadeId = shadowId,
+            hookVersion = VOICE_BRIDGE_HOOK_VERSION
+        )
+        ai.antigem.data.voice.HarnessVoiceBridge.setShadowContext(shadowId, agyHubClient)
+        return shadowId to modelNumber
+    }
+
+    /**
+     * Deploys the bundled zero-token `PreInvocation` hook to `$HOME/.antigem/voice-bridge-ws/.agents/hooks.json`
+     * over the existing hub connection. Returns the shadow workspace URI, or null to fail open.
+     */
+    private suspend fun ensureShadowVoiceHook(hub: String): String? {
+        val homeUri = agyHubClient.getLocalUserInfo(hub).getOrNull()?.second
+            ?.trim()?.trimEnd('/')?.takeIf { it.isNotBlank() } ?: return null
+        val shadowWsUri = "$homeUri/.antigem/voice-bridge-ws"
+        val files = listOf(
+            ".agents/hooks.json" to "voice-bridge/hooks.json",
+            ".agents/hook.py" to "voice-bridge/hook.py"
+        )
+        for ((target, asset) in files) {
+            val bytes = runCatching {
+                application.assets.open(asset).use { it.readBytes() }
+            }.getOrElse { err ->
+                Log.w("AgyChatBackend", "Missing bundled voice-bridge asset $asset: ${err.message}")
+                return null
+            }
+            val b64 = android.util.Base64.encodeToString(bytes, android.util.Base64.NO_WRAP)
+            val writeRes = agyHubClient.writeFile(uri = "$shadowWsUri/$target", base64Content = b64, overwrite = true, hubUrl = hub)
+            if (writeRes.isFailure) {
+                Log.w("AgyChatBackend", "Failed to deploy voice-bridge file $target: ${writeRes.exceptionOrNull()?.message}")
+                return null
+            }
+        }
+        return shadowWsUri
+    }
+
+    private companion object {
+        const val VOICE_BRIDGE_HOOK_VERSION = 4
     }
 
     fun startPersistentStream(conversationId: String) {
@@ -3049,28 +3131,6 @@ class AgyChatBackend(
         val stepIndex = toolCall.stepIndex ?: return
         val trajectoryId = toolCall.trajectoryId?.takeIf { it.isNotBlank() }
             ?: trajectoryEngine.trajectoryId
-
-        // Jev tools execute natively via JevOrchestrator — no hub round-trip needed
-        if (trajectoryEngine.isJevTool(toolCall.name)) {
-            backendScope.launch {
-                try {
-                    val args = toolCall.command.ifBlank { "{}" }.let {
-                        try { org.json.JSONObject(it) } catch (_: Exception) { org.json.JSONObject() }
-                    }
-                    val result = trajectoryEngine.executeJevTool(toolCall.name, args)
-                    updateEngineNow(conv.id) {
-                        trajectoryEngine.markStepResponded(stepIndex)
-                        trajectoryEngine.optimisticUpdateStepStatus(stepIndex, ai.antigem.data.remote.dto.CortexStepStatuses.DONE, output = result.toString(2))
-                    }
-                } catch (e: Exception) {
-                    updateEngineNow(conv.id) {
-                        trajectoryEngine.markStepResponded(stepIndex)
-                        trajectoryEngine.optimisticUpdateStepStatus(stepIndex, ai.antigem.data.remote.dto.CortexStepStatuses.ERROR, output = e.message ?: "Jev tool failed")
-                    }
-                }
-            }
-            return
-        }
 
         updateEngineNow(conv.id) {
             trajectoryEngine.markStepResponded(stepIndex)

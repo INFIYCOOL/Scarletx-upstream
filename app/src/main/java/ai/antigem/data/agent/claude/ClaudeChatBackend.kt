@@ -596,21 +596,7 @@ class ClaudeChatBackend(
     // ------------------------------------------------------------------ approvals, plans & questions
 
     fun approveTool(toolCall: ToolCall) = respondTool(toolCall.id) { p ->
-        // Jev tools execute natively — no bridge round-trip
-        if (trajectoryEngine.isJevTool(toolCall.name)) {
-            backendScope.launch(worker) {
-                try {
-                    val args = org.json.JSONObject(toolCall.command.ifBlank { "{}" })
-                    val result = trajectoryEngine.executeJevTool(toolCall.name, args)
-                    _controlMessages.tryEmit("Jev ${toolCall.name}: ${jevResultText(result)}")
-                } catch (e: Exception) {
-                    _controlMessages.tryEmit("Jev tool ${toolCall.name} failed: ${e.message}")
-                }
-            }
-            ClaudePermissionResult(behavior = "allow", updatedInput = p.input, toolUseID = p.toolUseId) to "RUNNING"
-        } else {
-            ClaudePermissionResult(behavior = "allow", updatedInput = p.input, toolUseID = p.toolUseId) to "RUNNING"
-        }
+        ClaudePermissionResult(behavior = "allow", updatedInput = p.input, toolUseID = p.toolUseId) to "RUNNING"
     }
 
     /** Allow and remember: applies the CLI's [suggestionIndex]-th permission suggestion (a rule, a directory, a mode). */

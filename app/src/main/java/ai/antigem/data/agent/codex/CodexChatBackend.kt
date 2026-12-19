@@ -1723,29 +1723,10 @@ class CodexChatBackend(
     }
 
     fun approveTool(toolCall: ToolCall) = pendingForTool(toolCall.id) {
-        // Jev tools execute natively — no bridge round-trip
-        if (trajectoryEngine.isJevTool(toolCall.name)) {
-            backendScope.launch(worker) {
-                try {
-                    val args = org.json.JSONObject(toolCall.command.ifBlank { "{}" })
-                    val result = trajectoryEngine.executeJevTool(toolCall.name, args)
-                    _toasts.tryEmit("Jev ${toolCall.name}: ${jevResultText(result)}")
-                } catch (e: Exception) {
-                    _toasts.tryEmit("Jev tool ${toolCall.name} failed: ${e.message}")
-                }
-            }
-        } else {
-            approve(it)
-        }
+        approve(it)
     }
     fun rejectTool(toolCall: ToolCall, reason: String?) = pendingForTool(toolCall.id) {
-        if (trajectoryEngine.isJevTool(toolCall.name)) {
-            backendScope.launch(worker) {
-                _toasts.tryEmit("Jev tool ${toolCall.name} rejected: ${reason ?: "user rejected"}")
-            }
-        } else {
-            deny(it, reason)
-        }
+        deny(it, reason)
     }
 
     private fun pendingForTool(toolCallId: String, action: (String) -> Unit) {

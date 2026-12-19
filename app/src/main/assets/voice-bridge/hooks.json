@@ -1,0 +1,11 @@
+{
+  "voice-bridge-relay": {
+    "PreInvocation": [
+      {
+        "type": "command",
+        "command": "python3 hook.py",
+        "timeout": 10
+      }
+    ]
+  }
+}

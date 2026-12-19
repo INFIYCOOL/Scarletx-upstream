@@ -490,4 +490,12 @@ class AgyHubClient {
         hubUrl: String = AuthPreferences.currentHubUrl
     ): Result<List<ai.antigem.data.remote.dto.SkillDefinitionDto>> =
         pluginService.getAllSkills(workspaceUris, hubUrl)
+
+    suspend fun writeFile(
+        uri: String,
+        base64Content: String,
+        overwrite: Boolean = true,
+        hubUrl: String = AuthPreferences.currentHubUrl
+    ): Result<Unit> =
+        pluginService.writeFile(uri, base64Content, overwrite, hubUrl)
 }
